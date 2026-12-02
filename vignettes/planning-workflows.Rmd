@@ -1100,7 +1100,7 @@ If the target is the **conditional log odds ratio** for new versus usual teachin
 | -1 | 1 | New assigned the positive code | $2\hat\beta$ | $2SE(\hat\beta)$ |
 | 1 | -1 | R's `contr.sum(2)`, usual first | $-2\hat\beta$ | $2SE(\hat\beta)$ |
 
-With a teaching-by-time interaction, also specify the test occasion or the weights for averaging over occasions. For a delayed-test contrast, subtract the usual-delayed row of the source model's fixed-effect design matrix from its new-delayed row to obtain $L$. The estimate is $L\hat\beta$ and its SE is $\sqrt{L\widehat{\mathrm{Var}}(\hat\beta)L^\mathsf{T}}$. This requires the covariance between contributing coefficients. The simulation below uses one specification, including its coding, for all studies.
+With a teaching-by-time interaction, also specify the test occasion or the weights for averaging over occasions. The [worked example](#observed-study-contrast) shows how to recover a delayed-test contrast and its SE. The simulation below uses one specification, including its coding, for all studies.
 
 These two candidates both recruit 720 participants. Twelve sites administering 24 distinct words per learner require 17,280 responses. Eight sites administering 48 words require 34,560 responses. In each simulation the focal conditional logit coefficient varies across studies with SD 0.20. That SD refers to logit units for both candidates.
 
@@ -1119,6 +1119,38 @@ lapply(comparisons, function(x) x$summary[
 ```
 
 Each outer replication contains all the specified studies. The planned row compares the pooled interval with the mean true effect across the population of studies, integrating over the variation in the coefficient. The null row retains that variation and centers the mean on zero. Detection in the null row measures false positives. The joint criterion counts replications in which the interval both excludes zero and meets the width limit. Inspect coverage and the valid-fit denominator alongside attainment. A directly shared list of words would require a different sampling assumption.
+
+### Recover the same delayed-test effect from two study reports {#observed-study-contrast}
+
+Suppose two independent labs prespecified the **conditional log odds ratio of a correct delayed-test response, new versus usual teaching**. Both fit ordinary logistic models with participant and item random intercepts and the same covariate adjustments. The following coefficient summaries are illustrative. Study A measured the delayed outcome and coded usual teaching as 0 and new teaching as 1. Its slope of 0.30 and SE of 0.12 can be entered directly.
+
+Study B measured both immediate and delayed responses. It coded usual teaching as +1, new teaching as −1, immediate as 0 and delayed as 1, and fitted a teaching-by-time interaction. Its teaching coefficient is the per-unit slope at the immediate test. To obtain the delayed effect, take the condition weights from the logit plan and apply them to the source model's design rows at the delayed test. Match by condition name because studies can list their conditions in different orders.
+
+```{r delayed-study-contrast}
+effect <- synthesis_effect(specify_target(vocabulary, "teaching", scale = "logit"))
+delayed_cells <- data.frame(teach = c(-1, 1), delay = 1, row.names = c("new", "usual"))
+X <- model.matrix(~ teach * delay, data = delayed_cells)
+L <- drop(crossprod(X, effect$weights[rownames(X)]))
+L
+```
+
+The intercept and delay terms cancel. The two remaining weights are both −2, so the estimate is $-2(\hat\beta_{\rm teach} + \hat\beta_{\rm teach:delay})$. Its sampling SE is $\sqrt{L\widehat{\mathrm{Var}}(\hat\beta)L^\mathsf{T}}$. Study B supplied the relevant entries of its fixed-effect covariance matrix. When the report gives only the two individual SEs, request their covariance or the delayed contrast and its SE directly.
+
+```{r observed-study-estimates}
+b <- c(teach = -0.12, "teach:delay" = -0.08)
+V <- matrix(c(0.07^2, -0.00125, -0.00125, 0.05^2), nrow = 2,
+            dimnames = list(names(b), names(b)))
+terms_used <- names(L)[abs(L) > 1e-12]
+L <- L[terms_used]
+yi_B <- sum(L * b[terms_used])
+sei_B <- sqrt(drop(L %*% V[terms_used, terms_used, drop = FALSE] %*% L))
+
+studies <- data.frame(study = c("A", "B"), yi = c(0.30, yi_B), sei = c(0.12, sei_B))
+studies$vi <- studies$sei^2
+studies
+```
+
+Study B contributes **0.40 with SE 0.14** on the same conditional log odds scale as study A. The `yi` and `vi` columns give the effect and sampling variance for inverse-variance meta-analysis. A protocol targeting a marginal accuracy difference instead requires each lab's standardized probability contrast and its own SE.
 
 ## References
 
