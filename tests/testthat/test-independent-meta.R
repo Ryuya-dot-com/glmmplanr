@@ -25,6 +25,31 @@ test_that("existing plans describe the exact contrast and preserve the planning 
   expect_equal(synthesis_effect(unserialize(serialize(legacy, NULL))), x)
 })
 
+test_that("protocol and observed-data columns survive serialization and bind across studies", {
+  d <- design_crossed(list(teaching = c("usual", "new")))
+  g <- calibrate_dgp(d, c(.4, .55), subj_sd = .5, item_sd = .3)
+  bare <- specify_target(g, "teaching", scale = "pp")
+  bare$reporting <- NULL  # earlier serialized specifications
+  protocol <- list(effect_id = "day-7", outcome = "meaning recognition",
+    timepoint = "one week", analysis_set = "timeouts scored zero",
+    related_effects = "same learners as day 1")
+  spec <- specify_target(g, "teaching", scale = "pp", reporting = protocol)
+  e <- synthesis_effect(unserialize(serialize(spec, NULL)))
+  rows <- rbind(synthesis_effect(bare)$handoff, e$handoff)
+  expect_identical(rows$effect_id, c(NA_character_, "day-7"))
+  expect_equal(unname(rows$assumed_value), c(15, 15), tolerance = 1e-6)
+  expect_identical(rows$yi, rep(NA_real_, 2))
+  expect_identical(rows$sei, rep(NA_real_, 2))
+  expect_equal(rows$planned_ci_level, c(.95, .95))
+  expect_equal(rows$unit, rep("percentage points", 2))
+  expect_match(e$statement, "one week")
+  expect_match(e$text, "timeouts scored zero")
+  expect_true(is.na(rows$learners[2]))
+  expect_error(specify_target(g, "teaching", reporting = list(outcomme = "test")), "names")
+  expect_error(specify_target(g, "teaching", reporting = list(outcome = NA_character_)), "nonempty")
+  expect_error(specify_target(g, "teaching", reporting = list(role = "a", role = "b")), "uniquely")
+})
+
 test_that("predictor coding is distinguished from the signed effect and its scale", {
   for (scheme in c("sum", "treatment", "helmert")) {
     des <- design_crossed(list(teaching = c("new", "usual")), contrast = scheme)
@@ -124,7 +149,7 @@ test_that("unequal study sizes and partial presentation reproduce across target 
   skip_if_not_installed("metafor")
   d <- design_crossed(list(condition = c("A", "B")), allocation = "latin_square")
   g <- calibrate_dgp(d, c(.4, .55), subj_sd = .5, item_sd = .3)
-  studies <- data.frame(n_subj = c(20, 24, 26), n_item = c(10, 12, 14),
+  studies <- data.frame(study_id = c("A", "B", "C"), n_subj = c(20, 24, 26), n_item = c(10, 12, 14),
                        items_per_subject = c(NA, 8, 10))
   run <- function(unit) {
     s <- specify_target(g, "condition", scale = unit, prob_se_method = "joint_delta")
@@ -136,6 +161,18 @@ test_that("unequal study sizes and partial presentation reproduce across target 
   b <- run("pp")
   expect_identical(.Random.seed, before)
   expect_equal(a$studies$scheduled_trials, c(200, 192, 260))
+  report <- report_plan(unserialize(serialize(a, NULL)), FALSE)
+  expect_match(report, "Study B: 24 participants, 12 distinct items, 8 items per participant, 192 scheduled trials", fixed = TRUE)
+  expect_match(report, "tau) = 0.2 on the conditional logit coefficient", fixed = TRUE)
+  expect_match(report, "Type I error")
+  expect_match(report, "attainment denominator")
+  expect_identical(report, report_plan(unclass(a), FALSE))
+  expect_error(evaluate_meta_design(a$spec, transform(studies, study_id = "same")), "unique")
+  for (declared in list(list(item_sampling = "fixed_bank"), list(item_sampling = "shared_bank"),
+                        list(participant_sampling = "overlapping"))) {
+    sp <- specify_target(g, "condition", reporting = declared)
+    expect_error(evaluate_meta_design(sp, studies), "independent samples")
+  }
   expect_equal(a$replications$estimate * 100, b$replications$estimate, tolerance = 1e-5)
   expect_equal(a$replications$lower * 100, b$replications$lower, tolerance = 1e-5)
   expect_equal(a$summary$detection, b$summary$detection)

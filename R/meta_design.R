@@ -14,7 +14,8 @@
 #'   `n_subj` and `n_item` (total distinct items). Optional
 #'   `items_per_subject` changes presentation by study. An NA in this column
 #'   means full presentation. When the column is absent, the design's
-#'   presentation applies. Partial layouts condition on the design's item seed.
+#'   presentation applies. Optional unique `study_id` labels are retained in
+#'   the output. Partial layouts condition on the design's item seed.
 #' @param tau Between-study SD of the focal **conditional logit coefficient**,
 #'   even when pooling probability differences. All other coefficients and
 #'   random-effect distributions are held fixed. A new coefficient is drawn
@@ -43,6 +44,8 @@
 #' @return A list with the two-stage `summary`, pooled `replications` with usable
 #'   study counts and failure messages, normalized study sizes and scheduled
 #'   trial burdens (`studies`), the primary-study `effect`, and the settings.
+#'   [report_plan()] describes the protocol, assumptions, study allocations,
+#'   thresholds and results from the saved object.
 #' @examples
 #' des <- design_crossed(list(condition = c("A", "B")), allocation = "latin_square")
 #' dgp <- calibrate_dgp(des, c(.45, .55), subj_sd = .4, item_sd = .3)
@@ -60,6 +63,10 @@ evaluate_meta_design <- function(spec, studies, tau = 0, nsim = 100L, seed = 1L,
   }
   if (!requireNamespace("metafor", quietly = TRUE)) cli::cli_abort("Install metafor to evaluate a meta-analysis design.")
   if (!inherits(spec, "glmmplanr_spec")) cli::cli_abort("Supply a specification from specify_target().")
+  if (any(spec$reporting$item_sampling %in% c("fixed_bank", "shared_bank")) ||
+      identical(spec$reporting$participant_sampling, "overlapping")) {
+    cli::cli_abort("This simulation requires independent samples of participants and items in each study.")
+  }
   if (spec$dgp$chance != 0) cli::cli_abort("Independent-study synthesis currently supports chance = 0.")
   if (!is.numeric(tau) || length(tau) != 1L || !is.finite(tau) || tau < 0) cli::cli_abort("tau must be a finite nonnegative SD.")
   if (!is.data.frame(studies) || nrow(studies) < 2L || !all(c("n_subj", "n_item") %in% names(studies))) {
@@ -73,6 +80,13 @@ evaluate_meta_design <- function(spec, studies, tau = 0, nsim = 100L, seed = 1L,
   if (min_studies > nrow(studies)) cli::cli_abort("min_studies exceeds the specified study count.")
   des <- spec$dgp$design
   sizes <- studies[c("n_subj", "n_item")]
+  if ("study_id" %in% names(studies)) {
+    ids <- studies$study_id
+    if (!is.atomic(ids) || !is.null(dim(ids)) || anyNA(ids) ||
+        any(!nzchar(trimws(as.character(ids)))) || anyDuplicated(trimws(as.character(ids)))) {
+      cli::cli_abort("study_id must identify each study with a unique nonempty label.")
+    }
+  }
   presented <- if ("items_per_subject" %in% names(studies)) studies$items_per_subject else des$items_per_subject
   if (is.null(presented)) presented <- sizes$n_item
   sizes$items_per_subject <- rep_len(presented, nrow(sizes))
@@ -92,6 +106,7 @@ evaluate_meta_design <- function(spec, studies, tau = 0, nsim = 100L, seed = 1L,
     generate_design_schedule(d, layouts$n_subj[i], layouts$n_item[i])
   })
   sizes$scheduled_trials <- vapply(schedules, function(s) nrow(s$trials), integer(1))[layout_index]
+  if ("study_id" %in% names(studies)) sizes$study_id <- trimws(as.character(ids))
   effect <- synthesis_effect(spec)
   centers <- list(planned = spec$dgp$beta)
   if (can_define_null_target(spec)) {
@@ -152,8 +167,63 @@ evaluate_meta_design <- function(spec, studies, tau = 0, nsim = 100L, seed = 1L,
     truth <- meta_effect_mean(spec, centers[[condition]], tau)
     summarize_meta_draws(draws[draws$condition == condition, ], spec, truth, nrow(sizes))
   })
-  list(summary = do.call(rbind, summaries), replications = draws, studies = sizes, effect = effect,
-       spec = spec, tau = tau, min_studies = min_studies, seed = seed)
+  structure(list(summary = do.call(rbind, summaries), replications = draws, studies = sizes,
+    effect = effect, spec = spec, tau = tau, min_studies = min_studies, seed = seed),
+    class = c("glmmplanr_meta_design", "list"))
+}
+
+meta_design_report <- function(x) {
+  sp <- x$spec
+  d <- sp$dgp
+  e <- synthesis_effect(sp)
+  sizes <- x$studies
+  ids <- if (is.null(sizes$study_id)) seq_len(nrow(sizes)) else sizes$study_id
+  allocations <- sprintf("Study %s: %d participants, %d distinct items, %d items per participant, %d scheduled trials.",
+    ids, sizes$n_subj, sizes$n_item, sizes$items_per_subject, sizes$scheduled_trials)
+  named_values <- function(v) paste(sprintf("%s=%g", names(v), v), collapse = ", ")
+  width <- if (!is.null(sp$ci_width)) sprintf("full width <= %g %s", sp$ci_width, e$unit)
+  detection <- sprintf("detection in at least %g%%", 100 * sp$power_min)
+  precision <- sprintf("%s in at least %g%%", width, 100 * sp$ci_assurance)
+  rule <- switch(sp$criterion, power = detection, ci_width = precision,
+    both = paste(detection, "and", precision, "(separate thresholds)"),
+    joint = sprintf("detection and %s in the same replication in at least %g%%", width, 100 * sp$power_min),
+    rope = sprintf("interval outside [%g, %g] %s in at least %g%%", sp$rope[1L], sp$rope[2L],
+      e$unit, 100 * sp$power_min))
+  denominator <- if (sp$failure_policy == "conditional") {
+    sprintf("successful syntheses, with a minimum valid fraction of %g", sp$min_valid_rate)
+  } else "all replications, counting failed syntheses as misses"
+  results <- vapply(seq_len(nrow(x$summary)), function(i) {
+    row <- x$summary[i, ]
+    metrics <- c(detection = if (row$condition == "null") "Type I error" else "detection",
+      width_attainment = "width attainment", joint_attainment = "joint attainment",
+      coverage = "coverage")
+    if (sp$criterion == "rope") metrics <- c(metrics, rope_attainment = "ROPE exclusion")
+    rates <- vapply(names(metrics), function(key) {
+      if (is.na(row[[key]])) return(NA_character_)
+      sprintf("%s %.1f%% [%.1f, %.1f]", metrics[[key]], 100 * row[[key]],
+        100 * row[[paste0(key, "_lo")]], 100 * row[[paste0(key, "_hi")]])
+    }, character(1))
+    paste(c(sprintf("%s condition: population mean %g %s. Successful syntheses %d/%d, attainment denominator %d, failed study fits %d.",
+      row$condition, row$true_mean, e$unit, row$n_valid, row$nsim,
+      row$attainment_denominator, row$failed_study_fits),
+      paste(rates[!is.na(rates)], collapse = ", "),
+      if (row$n_valid) sprintf("Mean interval width %g %s.", row$mean_width, e$unit),
+      if (!is.na(row$decision_status)) sprintf("Decision: %s.", row$decision_status)), collapse = " ")
+  }, character(1))
+  paste(c("Independent-study meta-analysis plan", e$text,
+    sprintf("%d studies, %d participants and %d scheduled trials in total. Each study samples its own participants and items from common populations.",
+      nrow(sizes), sum(sizes$n_subj), sum(sizes$scheduled_trials)), allocations,
+    sprintf("Central-study marginal cell probabilities: %s. Participant SDs: %s. Item SDs: %s.",
+      named_values(d$target_cell_probs), named_values(d$tau_subj), named_values(d$tau_item)),
+    if (d$design$has_testlet) sprintf("Testlet SDs: %s. Participant-by-testlet SD: %g.",
+      named_values(d$tau_testlet), d$participant_testlet_sd),
+    sprintf("Between-study SD (tau) = %g on the conditional logit coefficient %s. The population target weights true study effects equally. Each replication pools estimates by inverse variance with REML and a Knapp-Hartung interval.",
+      x$tau, e$effect_col), analysis_description(sp),
+    sprintf("Pooled %g%% interval criterion: %s. At least %d usable studies per synthesis. Attainment uses %s. Coverage and mean width use successful syntheses.",
+      100 * (1 - sp$alpha), rule, x$min_studies, denominator),
+    sprintf("Brackets give pointwise %g%% Wilson Monte Carlo intervals. Seed %s.", 100 * sp$mc_conf_level, x$seed),
+    results, if (!"null" %in% x$summary$condition) "A zero-effect null is unattainable for this target."),
+    collapse = "\n")
 }
 
 meta_effect_mean <- function(spec, center, tau) {

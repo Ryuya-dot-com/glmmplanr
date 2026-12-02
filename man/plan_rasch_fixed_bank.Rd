@@ -21,7 +21,8 @@ plan_rasch_fixed_bank(
   mc_conf_level = 0.95,
   workers = 1L,
   parallel_backend = c("auto", "mirai", "multicore", "sequential"),
-  verbose = FALSE
+  verbose = FALSE,
+  scale_link = NULL
 )
 }
 \arguments{
@@ -94,6 +95,11 @@ tolerance(s) (default \code{0.80}).}
 or \code{"sequential"}).}
 
 \item{verbose}{Logical; display live progress bar with ETA (default \code{FALSE}).}
+
+\item{scale_link}{Optional protocol description for comparing latent levels
+across calibrations (unit and origin, anchors or identification assumptions,
+invariance and linking uncertainty). Included in \code{\link[=report_plan]{report_plan()}}.
+The recovery simulation does not estimate a between-calibration link.}
 }
 \value{
 A \code{glmmplanr_rasch} list (see \link{rasch_plan_methods}) with:

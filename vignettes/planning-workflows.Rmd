@@ -1085,9 +1085,39 @@ Suppose several laboratories will estimate the effect of new teaching versus usu
 teaching <- design_crossed(list(teaching = c("usual", "new")), allocation = "latin_square")
 vocabulary <- calibrate_dgp(teaching, c(usual = .50, new = .54), subj_sd = .6, item_sd = .4)
 pooled_target <- specify_target(vocabulary, "teaching", scale = "pp", criterion = "joint",
-  ci_width = 8, prob_se_method = "joint_delta", analysis_re = "intercept_only")
-synthesis_effect(pooled_target)$text
+  ci_width = 8, prob_se_method = "joint_delta", analysis_re = "intercept_only",
+  reporting = list(effect_id = "delayed-recognition", role = "primary",
+    outcome = "one scored meaning-recognition response (correct = 1)",
+    timepoint = "day 7 after instruction (days 6 to 8)",
+    comparison = "new versus usual teaching at the delayed test",
+    learners = "Japanese-speaking university students",
+    items = "the instructed-word pool", item_sampling = "independent",
+    analysis_set = "all assigned learners; unpresented trials excluded, presented timeouts scored 0, missed visits recorded as missing",
+    meaningful_difference = "3 percentage points", assumption_source = "illustrative design assumptions"))
+planned <- synthesis_effect(pooled_target)
+planned$statement
+planned$handoff[c("effect_id", "unit", "assumed_value", "yi", "sei")]
 ```
+
+Save the complete handoff row for each study. After collection, enter its study
+and cohort IDs, the observed contrast and sampling SE, the interval and its
+method, actual sample counts, fitted model and deviations. Keep a reference
+to the named coefficients and covariance matrix or resampling code used for
+reconstruction. For a marginal contrast record the cell predictions and how
+the target population was weighted. For related effects record the shared
+sample and the **sampling covariance between effects** or a reference to its
+calculation. Blank observed fields are missing values. The Monte Carlo
+intervals from a design simulation quantify simulation uncertainty.
+
+The protocol descriptions accompany the computed model. For example, a
+missing-visit rule does not simulate informative dropout. A planned Rasch
+comparison of latent levels can record the scale origin, unit, anchors or
+other identification assumptions, DIF and uncertainty in `scale_link`. Both
+Rasch recovery planners accept that description as well. For a within-study
+contrast record the item domain and the assumed invariance across groups.
+For an SD-standardized effect specify the denominator and its uncertainty in
+`standardization`; calculate the transformed estimate and its sampling SE
+before exporting it with its new unit.
 
 The 4-point difference is a planning assumption for a study with the central coefficient. In this design, the model codes are `usual = -0.5` and `new = 0.5`. The cell weights are `usual = -1` and `new = 1`. They instruct each lab to subtract the estimated usual-teaching accuracy from the new-teaching accuracy. If the observed difference is 0.04 with SE 0.015 in probability units, report 4 percentage points with SE 1.5. To reconstruct marginal effects, retain the model, variance components, and reference population or report the standardized contrast and its SE directly.
 
@@ -1116,6 +1146,7 @@ comparisons <- lapply(candidates, function(studies) {
 lapply(comparisons, function(x) x$summary[
   c("condition", "true_mean", "nsim", "n_valid", "detection", "mean_width",
     "joint_attainment", "joint_attainment_lo", "joint_attainment_hi", "decision_status")])
+cat(report_plan(comparisons$twelve_sites, print_output = FALSE))
 ```
 
 Each outer replication contains all the specified studies. The planned row compares the pooled interval with the mean true effect across the population of studies, integrating over the variation in the coefficient. The null row retains that variation and centers the mean on zero. Detection in the null row measures false positives. The joint criterion counts replications in which the interval both excludes zero and meets the width limit. Inspect coverage and the valid-fit denominator alongside attainment. A directly shared list of words would require a different sampling assumption.

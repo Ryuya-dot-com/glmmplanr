@@ -1,5 +1,8 @@
 # glmmplanr 0.1.1
 
+* `specify_target(reporting = list(...))` records the outcome, scoring, time window, comparison and target populations. `synthesis_effect()$handoff` returns a study-effect row with separate fields for planning assumptions and observed estimates, sampling SEs and analysis details. Rasch recovery plans can document a cross-calibration link.
+* `report_plan()` also reads independent-study meta-analysis results. It shows the allocations, heterogeneity scale, pooled decision rule, simulation denominators, and uncertainty about attainment. Declared shared items or overlapping cohorts require a corresponding dependence model.
+
 * `synthesis_effect()` and `report_plan()` show each factor's numeric level codes alongside the cell weights defining the planned effect. They identify the coefficient or probability contrast and the sampling SE to report. The numeric coding matrices are available in `synthesis_effect(spec)$level_codes`.
 * `evaluate_meta_design()` simulates independent studies with fresh participant and item samples, then evaluates detection, interval precision, and coverage of the pooled contrast under planned and null effects.
 

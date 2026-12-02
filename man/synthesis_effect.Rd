@@ -20,12 +20,34 @@ value. The generating value and both guessing floors remain available.
 On the logit scale the cell weights reconstruct the fitted coefficient
 from conditional cell linear predictors. On the response scale they apply
 to probabilities. Custom probability weights affect only response targets.
+\code{handoff} is one data-frame row per planned effect with its protocol,
+numerical definition, and empty observed-data fields including \code{yi} and
+\code{sei} (estimate and sampling SE in the indicated unit). Missing protocol
+information and unobserved results are stored as typed \code{NA} values.
 }
 \description{
 Extracts the planned primary-study estimand from a specification or saved
 GLMM plan. The assumptions describe a future analysis. After data collection,
 report the observed estimate and its sampling standard error on this scale.
 For a robust plan this uses the scenario identified in its selected row.
+}
+\details{
+Supply protocol descriptions in the optional \code{reporting} list of
+\code{\link[=specify_target]{specify_target()}}. The core fields are \code{outcome} (observation and scoring),
+\code{timepoint} (including the window), \code{comparison} (interventions and focal
+comparison), \code{learners}, \code{items} (source and scope of generalization), and
+\code{analysis_set} (eligibility, omissions, exclusions and missing responses).
+Use \code{study_id}, \code{cohort_id}, \code{effect_id}, \code{role} (primary or secondary),
+\code{adjustment} (covariates, centering, reference values or weighting),
+\code{related_effects} (overlap, shared controls, covariance and selection),
+\code{scale_link} (scale identification, anchors, linking and DIF),
+\code{standardization} (denominator, population and its uncertainty),
+\code{meaningful_difference} (include units) and \code{assumption_source} as needed.
+For between-study sampling use \code{item_sampling} ("independent",
+"fixed_bank" or "shared_bank") and \code{participant_sampling} ("independent"
+or "overlapping"). Descriptions document the protocol. Writing a covariate,
+a scale link or an SD standardization here does not fit it or transform
+the numerical target. The computed contrast and unit govern the row.
 }
 \examples{
 d <- design_crossed(list(teaching = c("usual", "new")))

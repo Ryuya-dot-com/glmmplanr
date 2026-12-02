@@ -33,6 +33,10 @@
 #' @param parallel_backend Parallel backend (`"auto"`, `"mirai"`, `"multicore"`,
 #'   or `"sequential"`).
 #' @param verbose Logical; display live progress bar with ETA (default `FALSE`).
+#' @param scale_link Optional protocol description for comparing latent levels
+#'   across calibrations (unit and origin, anchors or identification assumptions,
+#'   invariance and linking uncertainty). Included in [report_plan()].
+#'   The recovery simulation does not estimate a between-calibration link.
 #' @return A `glmmplanr_rasch` list (see [rasch_plan_methods]) with `summary` (per-target and joint attainment, counts, Wilson
 #'   bounds, and decision), `pareto` (non-dominated designs passing the joint
 #'   criterion), `replications` (errors and fit diagnostics), and the generating
@@ -63,7 +67,8 @@ plan_rasch_precision <- function(
   engine = c("cpp_laplace", "lme4"),
   workers = 1L,
   parallel_backend = c("auto", "mirai", "multicore", "sequential"),
-  verbose = FALSE
+  verbose = FALSE,
+  scale_link = NULL
 ) {
   if (uses_box_muller()) {
     return(isolated_seeded_call("plan_rasch_precision", environment(), match.call()))
@@ -76,6 +81,7 @@ plan_rasch_precision <- function(
   parallel_backend <- match.arg(parallel_backend)
   workers <- validate_positive_int(workers, "workers", 1L)
   if (!rlang::is_bool(verbose)) cli::cli_abort("{.arg verbose} must be TRUE or FALSE.")
+  if (!is.null(scale_link)) scale_link <- validate_reporting(list(scale_link = scale_link))$scale_link
 
   targets <- c("ability", "difficulty", "difficulty_max_abs_error", "person_sd",
                "item_sd", "person_variance", "item_variance")
@@ -217,7 +223,7 @@ plan_rasch_precision <- function(
     max_error = max_error,
     assurance = assurance,
     seed = seed,
-    mc_conf_level = mc_conf_level
+    mc_conf_level = mc_conf_level, scale_link = scale_link
   ), class = "glmmplanr_rasch")
 }
 
@@ -519,6 +525,10 @@ rasch_recovery_errors <- function(draw, dgp, control = NULL, engine = "cpp_lapla
 #' @param parallel_backend Parallel backend (`"auto"`, `"mirai"`, `"multicore"`,
 #'   or `"sequential"`).
 #' @param verbose Logical; display live progress bar with ETA (default `FALSE`).
+#' @param scale_link Optional protocol description for comparing latent levels
+#'   across calibrations (unit and origin, anchors or identification assumptions,
+#'   invariance and linking uncertainty). Included in [report_plan()].
+#'   The recovery simulation does not estimate a between-calibration link.
 #' @return A `glmmplanr_rasch` list (see [rasch_plan_methods]) with:
 #'   * `summary`: Per-target and `joint` attainment, `n_extreme_item_reps`,
 #'     `n_evaluable`, `rmse`, Wilson bounds (`mc_lo`, `mc_hi`), and `decision`.
@@ -561,7 +571,8 @@ plan_rasch_fixed_bank <- function(
   mc_conf_level = 0.95,
   workers = 1L,
   parallel_backend = c("auto", "mirai", "multicore", "sequential"),
-  verbose = FALSE
+  verbose = FALSE,
+  scale_link = NULL
 ) {
   if (uses_box_muller()) {
     return(isolated_seeded_call("plan_rasch_fixed_bank", environment(), match.call()))
@@ -571,6 +582,7 @@ plan_rasch_fixed_bank <- function(
   parallel_backend <- match.arg(parallel_backend)
   workers <- validate_positive_int(workers, "workers", 1L)
   if (!rlang::is_bool(verbose)) cli::cli_abort("{.arg verbose} must be TRUE or FALSE.")
+  if (!is.null(scale_link)) scale_link <- validate_reporting(list(scale_link = scale_link))$scale_link
 
   if (!is.numeric(item_difficulties) || !is.null(dim(item_difficulties)) ||
       length(item_difficulties) < 2L || any(!is.finite(item_difficulties))) {
@@ -835,7 +847,7 @@ plan_rasch_fixed_bank <- function(
     max_error = max_error,
     assurance = assurance,
     seed = seed,
-    mc_conf_level = mc_conf_level
+    mc_conf_level = mc_conf_level, scale_link = scale_link
   ), class = "glmmplanr_rasch")
 }
 

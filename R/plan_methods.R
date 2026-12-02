@@ -90,6 +90,8 @@ rasch_report <- function(x) {
   } else {
     sprintf("Examinees and items were sampled anew in every replication (%s).", x$engine)
   }
+  if (!is.null(x$scale_link)) setup <- paste(setup, "Planned cross-calibration link:", x$scale_link,
+    "The recovery results are conditional on the simulated calibration and exclude link uncertainty.")
   sched_parts <- character(0)
   if (!is.null(x$items_per_subject)) {
     sched_parts <- c(

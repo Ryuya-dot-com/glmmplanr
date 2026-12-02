@@ -24,7 +24,8 @@ and criterion here apply to the pooled confidence interval.}
 \code{n_subj} and \code{n_item} (total distinct items). Optional
 \code{items_per_subject} changes presentation by study. An NA in this column
 means full presentation. When the column is absent, the design's
-presentation applies. Partial layouts condition on the design's item seed.}
+presentation applies. Optional unique \code{study_id} labels are retained in
+the output. Partial layouts condition on the design's item seed.}
 
 \item{tau}{Between-study SD of the focal \strong{conditional logit coefficient},
 even when pooling probability differences. All other coefficients and
@@ -47,6 +48,8 @@ will pool available valid studies.}
 A list with the two-stage \code{summary}, pooled \code{replications} with usable
 study counts and failure messages, normalized study sizes and scheduled
 trial burdens (\code{studies}), the primary-study \code{effect}, and the settings.
+\code{\link[=report_plan]{report_plan()}} describes the protocol, assumptions, study allocations,
+thresholds and results from the saved object.
 }
 \description{
 Each row represents a new study drawing its own participants and items from

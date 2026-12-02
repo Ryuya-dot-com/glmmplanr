@@ -7,8 +7,8 @@
 report_plan(x, print_output = TRUE)
 }
 \arguments{
-\item{x}{A result from \code{\link[=optimize_sample_size]{optimize_sample_size()}}, \code{\link[=plan_rasch_fixed_bank]{plan_rasch_fixed_bank()}},
-or \code{\link[=plan_rasch_precision]{plan_rasch_precision()}}.}
+\item{x}{A result from \code{\link[=optimize_sample_size]{optimize_sample_size()}}, \code{\link[=evaluate_meta_design]{evaluate_meta_design()}},
+\code{\link[=plan_rasch_fixed_bank]{plan_rasch_fixed_bank()}}, or \code{\link[=plan_rasch_precision]{plan_rasch_precision()}}.}
 
 \item{print_output}{Logical; if \code{TRUE} (default), prints the formatted text
 to the console and returns it invisibly.}
@@ -29,6 +29,9 @@ cell contrast and the scale for its estimate and sampling SE (see \code{\link[=s
 \details{
 For Rasch planning, the report gives the error limits, joint attainment,
 number of evaluable studies, and confirmed designs.
+For independent-study meta-analysis plans it reports study sizes, assumed
+cell probabilities and heterogeneity, pooled decision rules, simulation
+denominators and Monte Carlo intervals.
 }
 \examples{
 # Create the five-replication demonstration plan from the optimizer help.

@@ -6,6 +6,22 @@
 #' For a robust plan this uses the scenario identified in its selected row.
 #'
 #' @param x A result of [specify_target()] or [optimize_sample_size()].
+#' @details Supply protocol descriptions in the optional `reporting` list of
+#'   [specify_target()]. The core fields are `outcome` (observation and scoring),
+#'   `timepoint` (including the window), `comparison` (interventions and focal
+#'   comparison), `learners`, `items` (source and scope of generalization), and
+#'   `analysis_set` (eligibility, omissions, exclusions and missing responses).
+#'   Use `study_id`, `cohort_id`, `effect_id`, `role` (primary or secondary),
+#'   `adjustment` (covariates, centering, reference values or weighting),
+#'   `related_effects` (overlap, shared controls, covariance and selection),
+#'   `scale_link` (scale identification, anchors, linking and DIF),
+#'   `standardization` (denominator, population and its uncertainty),
+#'   `meaningful_difference` (include units) and `assumption_source` as needed.
+#'   For between-study sampling use `item_sampling` ("independent",
+#'   "fixed_bank" or "shared_bank") and `participant_sampling` ("independent"
+#'   or "overlapping"). Descriptions document the protocol. Writing a covariate,
+#'   a scale link or an SD standardization here does not fit it or transform
+#'   the numerical target. The computed contrast and unit govern the row.
 #' @return A list with the coefficient, cell weights (in named cell order),
 #'   coding scheme, factor contrast matrices (`level_codes`, with one row per
 #'   level and one column per predictor contrast), unit, analysis link, target
@@ -16,6 +32,10 @@
 #'   On the logit scale the cell weights reconstruct the fitted coefficient
 #'   from conditional cell linear predictors. On the response scale they apply
 #'   to probabilities. Custom probability weights affect only response targets.
+#'   `handoff` is one data-frame row per planned effect with its protocol,
+#'   numerical definition, and empty observed-data fields including `yi` and
+#'   `sei` (estimate and sampling SE in the indicated unit). Missing protocol
+#'   information and unobserved results are stored as typed `NA` values.
 #' @examples
 #' d <- design_crossed(list(teaching = c("usual", "new")))
 #' g <- calibrate_dgp(d, c(.5, .6), subj_sd = .4, item_sd = .3)
@@ -78,9 +98,66 @@ synthesis_effect <- function(x) {
   text <- sprintf("For future meta-analysis, the planned %s %s is %s (%s, %s, %s). %s %s %s",
     estimand, kind, cells, if (logit) "cell linear predictors" else "cell probabilities",
     link, population, coding, assumption, reporting)
+  protocol <- validate_reporting(x$reporting)
+  core <- c("outcome", "timepoint", "comparison", "learners", "items", "analysis_set")
+  metadata <- stats::setNames(lapply(reporting_fields, function(key) {
+    if (is.null(protocol[[key]])) NA_character_ else protocol[[key]]
+  }), reporting_fields)
+  phrase <- function(key, prefix) if (!is.null(protocol[[key]])) paste(prefix, protocol[[key]])
+  statement <- paste0(paste(c("The planned", estimand, "effect",
+    phrase("outcome", "on"), phrase("timepoint", "at"), phrase("learners", "in"),
+    phrase("items", "for items from"), phrase("comparison", "for"),
+    sprintf("is %s (%s, %s)", cells, unit, population)), collapse = " "), ".")
+  annotations <- setdiff(names(protocol), c("learners", "outcome", "timepoint", "comparison", "items"))
+  notes <- if (length(annotations)) paste(paste(gsub("_", " ", annotations),
+    unlist(protocol[annotations], use.names = FALSE), sep = " = "), collapse = ". ")
+  missing_core <- setdiff(core, names(protocol))
+  unspecified <- if (length(missing_core)) paste0("Protocol fields unspecified: ",
+    toString(gsub("_", " ", missing_core)), ".")
+  handoff <- data.frame(metadata, effect_col = x$effect_col, cell_contrast = cells,
+    cell_weights = paste(sprintf("%s=%.17g", names(weights), weights), collapse = ", "),
+    level_coding = coding, estimand = estimand, population = population, scale = x$scale,
+    unit = unit, analysis_link = link, assumed_value = assumed, allocation = des$allocation,
+    planned_formula = paste(deparse(stats::formula(x)), collapse = " "),
+    planned_analysis = analysis_description(x), planned_ci_level = 1 - x$alpha,
+    yi = NA_real_, sei = NA_real_, ci_lower = NA_real_, ci_upper = NA_real_,
+    observed_se_method = NA_character_, observed_ci_level = NA_real_, observed_ci_method = NA_character_,
+    n_participants = NA_integer_, n_items = NA_integer_,
+    n_trials = NA_integer_, actual_model = NA_character_, deviations = NA_character_,
+    reconstruction_ref = NA_character_, observed_cell_probabilities = NA_character_,
+    effect_covariance_ref = NA_character_, stringsAsFactors = FALSE)
+  text <- paste(c(statement, notes, unspecified, text,
+    sprintf("After collection enter yi = [estimate] and sei = [sampling SE], both in %s.", unit)),
+    collapse = " ")
   list(effect_col = x$effect_col, weights = weights, coding = des$contrast, scale = x$scale,
        unit = unit, estimand = estimand, population = population, analysis_link = link,
        assumed_value = assumed, generating_value = x$true_effect_target,
        generating_chance = x$dgp$chance, analysis_chance = chance_fit, text = text,
-       level_codes = des$contrasts)
+       level_codes = des$contrasts, handoff = handoff, statement = statement)
+}
+
+reporting_fields <- c("study_id", "cohort_id", "effect_id", "role", "outcome", "timepoint",
+    "comparison", "learners", "items", "analysis_set", "adjustment", "related_effects",
+    "scale_link", "standardization", "meaningful_difference", "assumption_source",
+    "item_sampling", "participant_sampling")
+
+validate_reporting <- function(x) {
+  if (is.null(x) || identical(x, list())) return(list())
+  if (!is.list(x) || is.data.frame(x) || is.null(names(x)) || anyDuplicated(names(x)) ||
+      !all(names(x) %in% reporting_fields)) {
+    cli::cli_abort("Supply a uniquely named reporting list. Supported names: {toString(reporting_fields)}.")
+  }
+  for (key in names(x)) {
+    value <- x[[key]]
+    if (!is.character(value) || length(value) != 1L || !is.null(dim(value)) ||
+        is.na(value) || !nzchar(trimws(value))) {
+      cli::cli_abort("Reporting field {key} must contain a single nonempty string.")
+    }
+    x[[key]] <- trimws(unname(value))
+  }
+  if (!is.null(x$item_sampling) && !x$item_sampling %in% c("independent", "fixed_bank", "shared_bank"))
+    cli::cli_abort("item_sampling must be independent, fixed_bank or shared_bank.")
+  if (!is.null(x$participant_sampling) && !x$participant_sampling %in% c("independent", "overlapping"))
+    cli::cli_abort("participant_sampling must be independent or overlapping.")
+  x
 }
