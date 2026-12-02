@@ -1089,7 +1089,18 @@ pooled_target <- specify_target(vocabulary, "teaching", scale = "pp", criterion 
 synthesis_effect(pooled_target)$text
 ```
 
-The 4-point difference is a planning assumption for a study with the central coefficient. Each lab should report its observed difference and its sampling SE on the same scale. With interactions, retain the cell definitions and weights. To reconstruct a contrast later from coefficients, retain their covariance matrix. To reconstruct marginal effects, retain the model, variance components, and reference population or report the standardized contrast and its SE directly.
+The 4-point difference is a planning assumption for a study with the central coefficient. In this design, the model codes are `usual = -0.5` and `new = 0.5`. The cell weights are `usual = -1` and `new = 1`. They instruct each lab to subtract the estimated usual-teaching accuracy from the new-teaching accuracy. If the observed difference is 0.04 with SE 0.015 in probability units, report 4 percentage points with SE 1.5. To reconstruct marginal effects, retain the model, variance components, and reference population or report the standardized contrast and its SE directly.
+
+If the target is the **conditional log odds ratio** for new versus usual teaching under an ordinary logit, use `scale = "logit"`. For a single two-level predictor, subtract its usual-teaching code from its new-teaching code. Multiply the fitted slope by that signed difference and its SE by the absolute difference.
+
+| Usual code | New code | Example | New minus usual | Sampling SE |
+|---:|---:|---|---:|---:|
+| 0 | 1 | Treatment, usual first | $\hat\beta$ | $SE(\hat\beta)$ |
+| -0.5 | 0.5 | glmmplanr default, usual first | $\hat\beta$ | $SE(\hat\beta)$ |
+| -1 | 1 | New assigned the positive code | $2\hat\beta$ | $2SE(\hat\beta)$ |
+| 1 | -1 | R's `contr.sum(2)`, usual first | $-2\hat\beta$ | $2SE(\hat\beta)$ |
+
+With a teaching-by-time interaction, also specify the test occasion or the weights for averaging over occasions. For a delayed-test contrast, subtract the usual-delayed row of the source model's fixed-effect design matrix from its new-delayed row to obtain $L$. The estimate is $L\hat\beta$ and its SE is $\sqrt{L\widehat{\mathrm{Var}}(\hat\beta)L^\mathsf{T}}$. This requires the covariance between contributing coefficients. The simulation below uses one specification, including its coding, for all studies.
 
 These two candidates both recruit 720 participants. Twelve sites administering 24 distinct words per learner require 17,280 responses. Eight sites administering 48 words require 34,560 responses. In each simulation the focal conditional logit coefficient varies across studies with SD 0.20. That SD refers to logit units for both candidates.
 

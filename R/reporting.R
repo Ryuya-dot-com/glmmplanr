@@ -1347,6 +1347,8 @@ plot_pareto_curve <- function(x) {
 #' percentage-point and conditional logit effects, and estimation failure accounting.
 #' It reports Monte Carlo intervals (Morris et al., 2019) and available sensitivity
 #' results for alternative scenarios and random-slope assumptions.
+#' For a future meta-analysis it gives the model's level codes, the planned
+#' cell contrast and the scale for its estimate and sampling SE (see [synthesis_effect()]).
 #'
 #' For Rasch planning, the report gives the error limits, joint attainment,
 #' number of evaluable studies, and confirmed designs.

@@ -8,13 +8,48 @@ test_that("existing plans describe the exact contrast and preserve the planning 
   expect_equal(x$weights, w)
   expect_equal(x$assumed_value, 10, tolerance = 1e-6)
   expect_equal(x$unit, "percentage points")
-  expect_match(x$text, "observed estimate and its sampling SE")
+  expect_match(x$text, "Multiply both by 100 when converting from probability units", fixed = TRUE)
+  expect_match(x$text, "weighted sum of estimated cell probabilities and its sampling SE", fixed = TRUE)
+  prob <- synthesis_effect(specify_target(dgp, "teaching", scale = "prob",
+    control = target_control(contrast_weights = w)))
+  expect_match(prob$text, "its sampling SE in probability units", fixed = TRUE)
+  expect_equal(x$assumed_value, 100 * prob$assumed_value)
   b <- specify_target(dgp, "teaching:test", control = target_control(contrast_weights = w))
   e <- synthesis_effect(b)
+  expect_equal(unname(e$weights), c(1, -1, -1, 1))
+  expect_match(e$text, "teaching1 (usual = -0.5, new = 0.5), test1 (now = -0.5, later = 0.5)", fixed = TRUE)
+  expect_match(e$text, paste("report the fitted coefficient", b$effect_col, "and its sampling SE directly"), fixed = TRUE)
   expect_equal(unname(sum(e$weights * dgp$mu_cells)), e$assumed_value)
   expect_false(isTRUE(all.equal(w, e$weights)))
   legacy <- structure(list(spec = pp, optimal = data.frame()), class = "glmmplanr_result")
   expect_equal(synthesis_effect(unserialize(serialize(legacy, NULL))), x)
+})
+
+test_that("predictor coding is distinguished from the signed effect and its scale", {
+  for (scheme in c("sum", "treatment", "helmert")) {
+    des <- design_crossed(list(teaching = c("new", "usual")), contrast = scheme)
+    g <- calibrate_dgp(des, c(new = .6, usual = .4), subj_sd = .4, item_sd = .3)
+    e <- synthesis_effect(specify_target(g, "teaching"))
+    expected <- if (scheme == "treatment") c(0, 1) else c(-.5, .5)
+    expect_equal(e$level_codes$teaching[, 1], setNames(expected, c("new", "usual")))
+    expect_equal(e$weights, c(new = -1, usual = 1))
+    expect_lt(e$assumed_value, 0)
+    expect_match(e$text, sprintf("new = %g, usual = %g", expected[1], expected[2]), fixed = TRUE)
+    expect_match(e$text, "usual minus new, computed as -1 * new +1 * usual", fixed = TRUE)
+  }
+})
+
+test_that("all Helmert columns are labelled and an intercept-only design needs no level codes", {
+  des <- design_crossed(list(A = c("a", "b", "c")), contrast = "helmert")
+  g <- calibrate_dgp(des, c(.3, .4, .6), subj_sd = .4, item_sd = .3)
+  e <- synthesis_effect(specify_target(g, "A2"))
+  expect_match(e$text, "A1 (a = -0.5, b = 0.5, c = 0), A2 (a = -0.333333, b = -0.333333, c = 0.666667)", fixed = TRUE)
+  expect_equal(e$weights, c(a = -.5, b = -.5, c = 1))
+  g0 <- calibrate_dgp(design_crossed(list()), .6, subj_sd = .4, item_sd = .3)
+  e0 <- synthesis_effect(specify_target(g0, "(Intercept)", scale = "prob",
+    criterion = "ci_width", ci_width = .15))
+  expect_length(e0$level_codes, 0)
+  expect_match(e0$text, "fixed-effect model has only an intercept", fixed = TRUE)
 })
 
 test_that("guessing-adjusted and ordinary-logit coefficients are distinguished", {

@@ -11,7 +11,9 @@ synthesis_effect(x)
 }
 \value{
 A list with the coefficient, cell weights (in named cell order),
-coding, unit, analysis link, target population, assumed value and reporting
+coding scheme, factor contrast matrices (\code{level_codes}, with one row per
+level and one column per predictor contrast), unit, analysis link, target
+population, assumed value and reporting
 text. When the analysis forces an ordinary logit on data generated with a
 guessing floor, the corresponding analysis coefficient has no supplied true
 value. The generating value and both guessing floors remain available.

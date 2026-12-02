@@ -1,6 +1,6 @@
 # glmmplanr 0.1.1
 
-* `synthesis_effect()` and `report_plan()` identify the planned effect and the estimate and sampling SE to report after data collection.
+* `synthesis_effect()` and `report_plan()` show each factor's numeric level codes alongside the cell weights defining the planned effect. They identify the coefficient or probability contrast and the sampling SE to report. The numeric coding matrices are available in `synthesis_effect(spec)$level_codes`.
 * `evaluate_meta_design()` simulates independent studies with fresh participant and item samples, then evaluates detection, interval precision, and coverage of the pooled contrast under planned and null effects.
 
 # glmmplanr 0.1.0

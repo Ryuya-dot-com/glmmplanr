@@ -7,7 +7,9 @@
 #'
 #' @param x A result of [specify_target()] or [optimize_sample_size()].
 #' @return A list with the coefficient, cell weights (in named cell order),
-#'   coding, unit, analysis link, target population, assumed value and reporting
+#'   coding scheme, factor contrast matrices (`level_codes`, with one row per
+#'   level and one column per predictor contrast), unit, analysis link, target
+#'   population, assumed value and reporting
 #'   text. When the analysis forces an ordinary logit on data generated with a
 #'   guessing floor, the corresponding analysis coefficient has no supplied true
 #'   value. The generating value and both guessing floors remain available.
@@ -44,8 +46,21 @@ synthesis_effect <- function(x) {
   chance_fit <- if (identical(x$analysis_link, "logit")) 0 else x$dgp$chance
   link <- if (chance_fit == 0) "ordinary logit" else sprintf("logit above a guessing floor of %g", chance_fit)
   kind <- if (logit) paste("coefficient", x$effect_col) else prob_target_kind(x)
-  active <- abs(weights) > max(abs(weights)) * 1e-14
-  cells <- paste(sprintf("%+.6g * %s", weights[active], names(weights)[active]), collapse = " ")
+  active <- weights[abs(weights) > max(abs(weights)) * 1e-14]
+  cells <- paste(sprintf("%+.6g * %s", active, names(active)), collapse = " ")
+  if (length(active) == 2L && all(abs(sort(active) - c(-1, 1)) < 1e-14)) {
+    cells <- sprintf("%s minus %s, computed as %s", names(which.max(active)), names(which.min(active)), cells)
+  }
+  codes <- lapply(names(des$contrasts), function(factor_name) {
+    m <- des$contrasts[[factor_name]]
+    vapply(seq_len(ncol(m)), function(j) {
+      levels <- paste(sprintf("%s = %.6g", rownames(m), m[, j]), collapse = ", ")
+      sprintf("%s (%s)", des$effect_map[[factor_name]][j], levels)
+    }, character(1))
+  })
+  coding <- if (length(codes)) {
+    sprintf("The %s coding uses %s.", des$contrast, paste(unlist(codes), collapse = ", "))
+  } else "The fixed-effect model has only an intercept."
   assumed <- x$true_effect_target
   assumption <- sprintf("The assumed value is %.6g %s.", assumed, unit)
   if (logit && chance_fit != x$dgp$chance) {
@@ -54,13 +69,18 @@ synthesis_effect <- function(x) {
       "The corresponding ordinary-logit analysis coefficient needs separate calibration."),
       x$true_beta, x$dgp$chance)
   }
-  text <- sprintf(paste0("For future meta-analysis, the planned %s %s is %s (%s, %s coding, %s, %s). ",
-    "%s After data collection report the observed estimate and its sampling SE in %s. ",
-    "Supply the coefficient covariance matrix when reconstructing a contrast."),
+  reporting <- switch(x$scale,
+    logit = sprintf(paste("With this coding, report the fitted coefficient %s and its sampling SE directly in logit units.",
+      "To reconstruct the contrast under another coding, retain the fixed-effect estimates and their covariance matrix."), x$effect_col),
+    prob = "Report the weighted sum of estimated cell probabilities and its sampling SE in probability units.",
+    pp = paste("Report the weighted sum of estimated cell probabilities and its sampling SE in percentage points.",
+      "Multiply both by 100 when converting from probability units."))
+  text <- sprintf("For future meta-analysis, the planned %s %s is %s (%s, %s, %s). %s %s %s",
     estimand, kind, cells, if (logit) "cell linear predictors" else "cell probabilities",
-    des$contrast, link, population, assumption, unit)
+    link, population, coding, assumption, reporting)
   list(effect_col = x$effect_col, weights = weights, coding = des$contrast, scale = x$scale,
        unit = unit, estimand = estimand, population = population, analysis_link = link,
        assumed_value = assumed, generating_value = x$true_effect_target,
-       generating_chance = x$dgp$chance, analysis_chance = chance_fit, text = text)
+       generating_chance = x$dgp$chance, analysis_chance = chance_fit, text = text,
+       level_codes = des$contrasts)
 }
