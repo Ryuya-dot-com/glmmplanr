@@ -1,6 +1,6 @@
 Package: glmmplanr
 Title: Two-Dimensional Sample Size Planning for Crossed Binary GLMMs
-Version: 0.1.0
+Version: 0.1.1
 Authors@R: 
     person("Ryuya", "Komuro", , "ryuya.komuro.c4@tohoku.ac.jp", role = c("aut", "cre"))
 Description: Plans numbers of participants and items for studies with one binary
@@ -21,7 +21,8 @@ Description: Plans numbers of participants and items for studies with one binary
     identifies non-dominated Pareto-optimal (N_subj x N_item) designs using
     Universal Kriging monotone Gaussian process surrogates and multi-stage
     parallel 'C++' estimation. Supports both random-item and fixed-bank Rasch
-    parameter recovery planning.
+    parameter recovery planning and two-stage planning of independent studies
+    with newly sampled participants and items.
 License: MIT + file LICENSE
 URL: https://github.com/Ryuya-dot-com/glmmplanr
 BugReports: https://github.com/Ryuya-dot-com/glmmplanr/issues
@@ -48,6 +49,7 @@ Suggests:
     cmdstanr,
     glmmTMB,
     knitr,
+    metafor,
     pkgload,
     plotly,
     posterior,

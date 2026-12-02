@@ -1,5 +1,11 @@
 # Scope, Statistical Validation, and Related R Packages (`glmmplanr`)
 
+## Meta-analysis of independent studies
+
+`evaluate_meta_design()` draws study-specific condition coefficients and independently samples the participants and items within each study. It fits the final primary-study estimator and uses REML with Knapp-Hartung intervals for the between-study analysis. Proposed comparisons retain both the number of studies and their response burden. Under the effective failure policy, an unsuccessful synthesis counts as a miss for attainment. Coverage is conditional on an available interval. A narrow interval can miss the mean effect.
+
+Validation includes a same-response comparison to direct `lme4` fits and `metafor` pooling, an analytic equal-SE case, and a numerical integration check of the marginal mean and its null. The independent-study benchmark in the source repository (validation/independent_meta_design.R) compares 12 studies of 60 people and 24 items with eight studies of 90 people and 48 items. Both conditions use independent item samples and common population distributions. These validations apply to the tested inputs and estimators.
+
 ## Built-in Estimation and External Checks
 
 The default planning engines are `bayes_laplace` for crossed binary GLMM

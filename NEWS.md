@@ -1,3 +1,8 @@
+# glmmplanr 0.1.1
+
+* `synthesis_effect()` and `report_plan()` identify the planned effect and the estimate and sampling SE to report after data collection.
+* `evaluate_meta_design()` simulates independent studies with fresh participant and item samples, then evaluates detection, interval precision, and coverage of the pooled contrast under planned and null effects.
+
 # glmmplanr 0.1.0
 
 * Initial CRAN release.

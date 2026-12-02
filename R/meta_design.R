@@ -1,0 +1,238 @@
+#' Evaluate a Specified Set of Independent Participant-by-Item Studies
+#'
+#' Each row represents a new study drawing its own participants and items from
+#' the same populations. Each replication fits the planned primary-study models
+#' and pools their estimates using random-effects REML and a Knapp-Hartung
+#' interval from the suggested package **metafor**. The supported response
+#' model uses an ordinary logistic link (`chance = 0`). Shared item banks
+#' require a different dependence model.
+#'
+#' @param spec A [specify_target()] specification for the common primary-study
+#'   design, estimand, analysis and decision criterion. The width threshold
+#'   and criterion here apply to the pooled confidence interval.
+#' @param studies Data frame with one row per study and integer columns
+#'   `n_subj` and `n_item` (total distinct items). Optional
+#'   `items_per_subject` changes presentation by study. An NA in this column
+#'   means full presentation. When the column is absent, the design's
+#'   presentation applies. Partial layouts condition on the design's item seed.
+#' @param tau Between-study SD of the focal **conditional logit coefficient**,
+#'   even when pooling probability differences. All other coefficients and
+#'   random-effect distributions are held fixed. A new coefficient is drawn
+#'   independently in each study and replication.
+#' @param nsim Number of outer replications per condition.
+#' @param seed Integer seed for independent planned and null simulation streams.
+#' @param min_studies Minimum usable studies per synthesis (at least two).
+#'   Defaults to the entire specified set. Lower it explicitly if the analysis
+#'   will pool available valid studies.
+#' @param workers Number of parallel workers.
+#' @param parallel_backend Parallel backend as in [optimize_sample_size()].
+#' @details The superpopulation target is the mean true study effect, weighting
+#'   studies equally in the generating population. For probability effects we
+#'   integrate over study heterogeneity as well as the specified within-study
+#'   target population. The inverse-variance analysis can deviate from this
+#'   target when a study's precision depends on its effect. Coverage assesses
+#'   this discrepancy. The null retains `tau` and calibrates the population
+#'   mean to zero on the target scale. It is omitted when zero is unattainable.
+#'
+#'   Detection is two-sided zero exclusion, and equals the Type I error rate
+#'   under the null. Widths are full interval widths in the specified units.
+#'   Detection, width, joint and ROPE attainment follow the specification's
+#'   failure policy. Coverage and mean width use successful syntheses.
+#'   Wilson intervals quantify Monte Carlo uncertainty. Decision status
+#'   applies only to the planned condition and is pointwise for this design.
+#' @return A list with the two-stage `summary`, pooled `replications` with usable
+#'   study counts and failure messages, normalized study sizes and scheduled
+#'   trial burdens (`studies`), the primary-study `effect`, and the settings.
+#' @examples
+#' des <- design_crossed(list(condition = c("A", "B")), allocation = "latin_square")
+#' dgp <- calibrate_dgp(des, c(.45, .55), subj_sd = .4, item_sd = .3)
+#' spec <- specify_target(dgp, "condition", scale = "pp", prob_se_method = "joint_delta")
+#' if (requireNamespace("metafor", quietly = TRUE)) {
+#'   studies <- data.frame(n_subj = c(24, 32, 40), n_item = c(12, 16, 16))
+#'   evaluate_meta_design(spec, studies, tau = .15, nsim = 2)$summary
+#' }
+#' @export
+evaluate_meta_design <- function(spec, studies, tau = 0, nsim = 100L, seed = 1L,
+                                 min_studies = nrow(studies), workers = 1L,
+                                 parallel_backend = c("auto", "mirai", "multicore", "sequential")) {
+  if (uses_box_muller()) {
+    return(isolated_seeded_call("evaluate_meta_design", environment(), match.call()))
+  }
+  if (!requireNamespace("metafor", quietly = TRUE)) cli::cli_abort("Install metafor to evaluate a meta-analysis design.")
+  if (!inherits(spec, "glmmplanr_spec")) cli::cli_abort("Supply a specification from specify_target().")
+  if (spec$dgp$chance != 0) cli::cli_abort("Independent-study synthesis currently supports chance = 0.")
+  if (!is.numeric(tau) || length(tau) != 1L || !is.finite(tau) || tau < 0) cli::cli_abort("tau must be a finite nonnegative SD.")
+  if (!is.data.frame(studies) || nrow(studies) < 2L || !all(c("n_subj", "n_item") %in% names(studies))) {
+    cli::cli_abort("studies must have at least two rows with n_subj and n_item.")
+  }
+  nsim <- validate_positive_int(nsim, "nsim")
+  seed <- validate_integer_seed(seed, "seed")
+  workers <- validate_positive_int(workers, "workers")
+  parallel_backend <- match.arg(parallel_backend)
+  min_studies <- validate_positive_int(min_studies, "min_studies", 2L)
+  if (min_studies > nrow(studies)) cli::cli_abort("min_studies exceeds the specified study count.")
+  des <- spec$dgp$design
+  sizes <- studies[c("n_subj", "n_item")]
+  presented <- if ("items_per_subject" %in% names(studies)) studies$items_per_subject else des$items_per_subject
+  if (is.null(presented)) presented <- sizes$n_item
+  sizes$items_per_subject <- rep_len(presented, nrow(sizes))
+  full <- is.na(sizes$items_per_subject)
+  sizes$items_per_subject[full] <- sizes$n_item[full]
+  for (name in names(sizes)) {
+    sizes[[name]] <- vapply(sizes[[name]], validate_positive_int, integer(1), arg = name)
+  }
+  layouts <- unique(sizes)
+  key <- function(d) paste(d$n_subj, d$n_item, d$items_per_subject, sep = "/")
+  layout_index <- match(key(sizes), key(layouts))
+  schedules <- lapply(seq_len(nrow(layouts)), function(i) {
+    d <- des
+    d$items_per_subject <- layouts$items_per_subject[i]
+    if (d$items_per_subject %% d$testlet_size != 0L) cli::cli_abort("Partial presentation must use whole testlets.")
+    if (is.null(d$item_seed)) d$item_seed <- 1L
+    generate_design_schedule(d, layouts$n_subj[i], layouts$n_item[i])
+  })
+  sizes$scheduled_trials <- vapply(schedules, function(s) nrow(s$trials), integer(1))[layout_index]
+  effect <- synthesis_effect(spec)
+  centers <- list(planned = spec$dgp$beta)
+  if (can_define_null_target(spec)) {
+    centers$null <- meta_null_center(spec, tau)
+  }
+  bases <- make_lecuyer_streams(seed, 2L)
+  blocks <- split_indices(nsim, min(nsim, workers))
+  tasks <- list()
+  for (condition in names(centers)) {
+    streams <- derive_rep_substreams(bases[[match(condition, c("planned", "null"))]], nsim)
+    for (idx in blocks) tasks[[length(tasks) + 1L]] <- list(
+      condition = condition, center = centers[[condition]], rep_idx = idx, streams = streams[idx])
+  }
+  run_block <- function(task) {
+    sp <- spec
+    sp$dgp$beta <- task$center
+    sp$dgp$mu_cells[] <- drop(des$X_cells %*% task$center)
+    caches <- lapply(schedules, function(s) {
+      if (sp$engine %in% c("cpp_laplace", "bayes_laplace")) prepare_cpp_schedule_cache(sp, s)
+    })
+    rows <- lapply(seq_along(task$rep_idx), function(i) {
+      with_rng_stream(task$streams[[i]], {
+        shifts <- stats::rnorm(length(layout_index), sd = tau)
+        estimates <- vapply(seq_along(layout_index), function(j) {
+          ix <- layout_index[j]
+          study <- sp
+          study$dgp$beta[sp$effect_col] <- task$center[sp$effect_col] + shifts[j]
+          shift <- des$X_cells[, sp$effect_col] * shifts[j]
+          study$dgp$mu_cells <- sp$dgp$mu_cells + shift
+          schedule <- schedules[[ix]]
+          study$dgp$design$items_per_subject <- schedule$items_per_subject
+          if (is.null(study$dgp$design$item_seed)) study$dgp$design$item_seed <- 1L
+          cache <- caches[[ix]]
+          if (!is.null(cache)) cache$mu_trial <- study$dgp$mu_cells[cache$cell_id]
+          fit <- execute_single_replication(study, schedule, cache, sp$engine,
+            sp$analysis_re, fast_stage = FALSE, do_compare = FALSE)$primary
+          if (!isTRUE(valid_target_fit(fit$est, fit$se, fit$converged, fit$status,
+                                       fit$prob_est, fit$prob_se, effect$scale))) {
+            return(c(NA_real_, NA_real_))
+          }
+          if (effect$scale == "logit") return(c(fit$est, fit$se))
+          # A common fitting unit keeps REML stopping tolerances invariant.
+          c(fit$prob_est, fit$prob_se) * 100
+        }, numeric(2))
+        pooled <- pool_meta_estimates(estimates[1, ], estimates[2, ], min_studies, sp$alpha)
+        if (effect$scale == "prob") {
+          fields <- c("estimate", "lower", "upper")
+          pooled[fields] <- pooled[fields] / 100
+          pooled$tau2 <- pooled$tau2 / 100^2
+        }
+        pooled
+      })
+    })
+    data.frame(condition = task$condition, rep = task$rep_idx, do.call(rbind, rows))
+  }
+  draws <- do.call(rbind, run_parallel_tasks(tasks, run_block, workers, parallel_backend))
+  summaries <- lapply(names(centers), function(condition) {
+    truth <- meta_effect_mean(spec, centers[[condition]], tau)
+    summarize_meta_draws(draws[draws$condition == condition, ], spec, truth, nrow(sizes))
+  })
+  list(summary = do.call(rbind, summaries), replications = draws, studies = sizes, effect = effect,
+       spec = spec, tau = tau, min_studies = min_studies, seed = seed)
+}
+
+meta_effect_mean <- function(spec, center, tau) {
+  if (spec$scale == "logit") return(unname(center[spec$effect_col]))
+  dgp <- spec$dgp
+  dgp$beta <- center
+  q <- gh_quad_1d(dgp$n_quad)
+  values <- vapply(if (tau == 0) 0 else tau * q$nodes, function(shift) {
+    dgp$beta[spec$effect_col] <- center[spec$effect_col] + shift
+    true_prob_effect(dgp, spec$contrast_weights, spec$prob_estimand)
+  }, numeric(1))
+  value <- if (tau == 0) values else sum(q$weights * values)
+  unname(value * if (spec$scale == "pp") 100 else 1)
+}
+
+meta_null_center <- function(spec, tau) {
+  center <- null_target_spec(spec)$dgp$beta
+  if (tau == 0 || spec$scale == "logit") return(center)
+  # Shift cell logits along the signed contrast. Its mean over heterogeneity
+  # increases monotonically along this direction for any attainable zero.
+  weights <- spec$contrast_weights / max(abs(spec$contrast_weights))
+  direction <- drop(qr.solve(spec$dgp$design$X_cells, weights))
+  root <- stats::uniroot(function(s) meta_effect_mean(spec, center + s * direction, tau),
+                         c(-1, 1), extendInt = "upX", tol = 1e-12)
+  center + root$root * direction
+}
+
+pool_meta_estimates <- function(yi, sei, min_studies, alpha) {
+  ok <- is.finite(yi) & is.finite(sei) & sei > 0
+  result <- data.frame(n_usable = sum(ok), estimate = NA_real_, lower = NA_real_,
+                       upper = NA_real_, tau2 = NA_real_, failure = "")
+  if (sum(ok) < min_studies) {
+    result$failure <- "too few usable studies"
+    return(result)
+  }
+  fit <- tryCatch(metafor::rma.uni(yi = yi[ok], sei = sei[ok], method = "REML",
+    test = "knha", level = 100 * (1 - alpha)), error = identity)
+  if (inherits(fit, "error")) {
+    result$failure <- conditionMessage(fit)
+  } else if (!all(is.finite(c(fit$b, fit$ci.lb, fit$ci.ub, fit$tau2)))) {
+    result$failure <- "nonfinite pooled result"
+  } else {
+    result[c("estimate", "lower", "upper", "tau2")] <- list(as.numeric(fit$b), fit$ci.lb, fit$ci.ub, fit$tau2)
+  }
+  result
+}
+
+summarize_meta_draws <- function(draws, spec, truth, k) {
+  valid <- draws$failure == ""
+  n <- nrow(draws)
+  nv <- sum(valid)
+  denom <- if (spec$failure_policy == "conditional") nv else n
+  lo <- draws$lower[valid]
+  hi <- draws$upper[valid]
+  width <- hi - lo
+  detect <- lo > 0 | hi < 0
+  width_ok <- if (is.null(spec$ci_width)) rep(NA, nv) else width <= spec$ci_width
+  hits <- c(detection = sum(detect), width_attainment = sum(width_ok),
+    joint_attainment = sum(detect & width_ok), rope_attainment = sum(lo > spec$rope[2] | hi < spec$rope[1]),
+    coverage = sum(lo <= truth & truth <= hi))
+  if (is.null(spec$ci_width)) hits[c("width_attainment", "joint_attainment")] <- NA_integer_
+  if (!can_define_null_target(spec)) hits[c("detection", "joint_attainment")] <- NA_integer_
+  counts <- c(rep(denom, 4L), nv)
+  intervals <- vapply(seq_along(hits), function(i) {
+    wilson_mc_ci(hits[i], counts[i], spec$mc_conf_level)
+  }, numeric(2))
+  planned <- draws$condition[1] == "planned"
+  gate <- nv > 0 && (spec$failure_policy != "conditional" || nv / n >= spec$min_valid_rate)
+  out <- data.frame(condition = draws$condition[1], scale = spec$scale, true_mean = truth,
+    nsim = n, n_valid = nv, failure_rate = 1 - nv / n, attainment_denominator = denom,
+    n_studies = k, mean_usable = mean(draws$n_usable), failed_study_fits = sum(k - draws$n_usable),
+    mean_width = if (nv) mean(width) else NA_real_, decision_status = if (planned)
+      compute_decision_status(spec, gate, intervals[, 1], intervals[, 2], intervals[, 4], intervals[, 3])
+      else NA_character_)
+  for (i in seq_along(hits)) {
+    metric <- names(hits)[i]
+    out[[metric]] <- if (counts[i]) unname(hits[i]) / counts[i] else NA_real_
+    out[[paste0(metric, "_lo")]] <- intervals[1, i]
+    out[[paste0(metric, "_hi")]] <- intervals[2, i]
+  }
+  out
+}

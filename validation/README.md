@@ -1,4 +1,4 @@
-# Statistical Validation & Reproducibility Suite (`glmmplanr` 0.1.0)
+# Statistical Validation & Reproducibility Suite (`glmmplanr`)
 
 This directory archives the simulation scripts, trial-level CSVs, and summary tables supporting the benchmarks summarized in [`inst/validation-guide.md`](../inst/validation-guide.md). It is tracked in Git for full reproducibility alongside the package source, and excluded from CRAN source tarballs via `.Rbuildignore` to keep package downloads compact (the core 3AFC confirmation script and CSVs are also shipped inside `inst/validation/`).
 
@@ -18,6 +18,14 @@ benchmarks, including the 60-design vocabulary study. Those results retain
 their original executable and remain historical evidence, not confirmation
 of the corrected implementation over the entire old grid. Fixed-bank MML
 is byte-identical across this correction; its existing evidence is retained.
+
+## Independent-study synthesis (0.1.1)
+
+Run `Rscript validation/independent_meta_design.R` from the repository root with version 0.1.1 installed. The script uses independent seeds for each combination of candidate and scale, 512 outer replications per planned or null condition, fresh participant and item effects in every study, and a between-study coefficient SD of 0.20. The estimators are the native regularized Laplace fit with random intercepts and joint-delta probability SEs, followed by REML and Knapp-Hartung intervals. The joint goal uses the default 80% threshold, zero exclusion and a maximum full interval width of 8 percentage points or 0.35 logit units. Counts use all planned replications, with all specified studies required for a valid synthesis. Coverage uses valid syntheses only. The [summary CSV](independent_meta_design.csv) includes Wilson Monte Carlo intervals.
+
+Across the 4,096 syntheses all 40,960 primary fits were usable. For the marginal percentage-point contrast, the 12-site plan met the joint goal in 353/512 replications (68.9%, Wilson 64.8–72.8%), and the eight-site plan in 206/512 (40.2%, 36.1–44.5%). Mean interval widths were 6.30 and 7.59 points, with coverage of 95.5% and 96.5%. Both plans had 23/512 false detections under the marginal null (4.5%, 3.0–6.7%). Under the conditional-logit null, the eight-site design had 15/512 false detections (2.9%, 1.8–4.8%), below the nominal 5% in this benchmark. The 12-site design performed better under these assumptions. Neither design reached the 80% joint goal.
+
+The 12-site logit cell used the development installation, retaining its completed seeded results. The three remaining cells used the checked archive installation. The changes between those installations affect probability-unit conversion and reporting. The logit computation was preserved, and its initial planned and null replications replayed identically. Worker-count invariance was also checked on the installed archive.
 
 <a id="identifiability-and-ranking-repair"></a>
 

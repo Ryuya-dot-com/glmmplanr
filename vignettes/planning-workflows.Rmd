@@ -1077,6 +1077,38 @@ through shared examinees; multiple components indicate disconnected sub-banks
 or unused items. Trial missingness and participant dropout can further reduce
 overlap after scheduling.
 
+## Plan a set of studies that will be synthesized {#independent-studies}
+
+Suppose several laboratories will estimate the effect of new teaching versus usual teaching. Each lab recruits its own learners and samples new words from the same vocabulary population. Specify the effect each lab will report after data collection. Here it is the new-minus-usual difference in population-averaged accuracy, measured in percentage points.
+
+```{r meta-spec}
+teaching <- design_crossed(list(teaching = c("usual", "new")), allocation = "latin_square")
+vocabulary <- calibrate_dgp(teaching, c(usual = .50, new = .54), subj_sd = .6, item_sd = .4)
+pooled_target <- specify_target(vocabulary, "teaching", scale = "pp", criterion = "joint",
+  ci_width = 8, prob_se_method = "joint_delta", analysis_re = "intercept_only")
+synthesis_effect(pooled_target)$text
+```
+
+The 4-point difference is a planning assumption for a study with the central coefficient. Each lab should report its observed difference and its sampling SE on the same scale. With interactions, retain the cell definitions and weights. To reconstruct a contrast later from coefficients, retain their covariance matrix. To reconstruct marginal effects, retain the model, variance components, and reference population or report the standardized contrast and its SE directly.
+
+These two candidates both recruit 720 participants. Twelve sites administering 24 distinct words per learner require 17,280 responses. Eight sites administering 48 words require 34,560 responses. In each simulation the focal conditional logit coefficient varies across studies with SD 0.20. That SD refers to logit units for both candidates.
+
+```{r compare-meta-designs, eval=requireNamespace("metafor", quietly=TRUE)}
+candidates <- list(
+  twelve_sites = data.frame(n_subj = rep(60, 12), n_item = 24),
+  eight_sites = data.frame(n_subj = rep(90, 8), n_item = 48)
+)
+comparisons <- lapply(candidates, function(studies) {
+  # Small demonstration. Set nsim to resolve the decision in a real analysis.
+  evaluate_meta_design(pooled_target, studies, tau = .20, nsim = 3, seed = 4130)
+})
+lapply(comparisons, function(x) x$summary[
+  c("condition", "true_mean", "nsim", "n_valid", "detection", "mean_width",
+    "joint_attainment", "joint_attainment_lo", "joint_attainment_hi", "decision_status")])
+```
+
+Each outer replication contains all the specified studies. The planned row compares the pooled interval with the mean true effect across the population of studies, integrating over the variation in the coefficient. The null row retains that variation and centers the mean on zero. Detection in the null row measures false positives. The joint criterion counts replications in which the interval both excludes zero and meets the width limit. Inspect coverage and the valid-fit denominator alongside attainment. A directly shared list of words would require a different sampling assumption.
+
 ## References
 
 - De Boeck, P., Bakker, M., Zwitser, R., Nivard, M., Hofman, A., Tuerlinckx,

@@ -44,7 +44,7 @@ jobs:
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           dependencies: '"hard"'
-          extra-packages: any::rcmdcheck, any::knitr, any::rmarkdown, any::testthat, any::pkgload, any::plotly, any::TAM, any::glmmTMB
+          extra-packages: any::rcmdcheck, any::knitr, any::rmarkdown, any::testthat, any::pkgload, any::plotly, any::TAM, any::glmmTMB, any::metafor
 
       - uses: r-lib/actions/check-r-package@v2
         with:

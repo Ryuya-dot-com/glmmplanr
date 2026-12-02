@@ -28,6 +28,8 @@ to its specified model, estimator, and success criterion.
 | Plan examinees to calibrate a **fixed list of Rasch items** (e.g., an operational word list) | `plan_rasch_fixed_bank()` |
 | Inspect all-correct, all-incorrect, or unobserved participants/items in trial data | `response_patterns()` |
 
+For a future meta-analysis of independent studies, use `synthesis_effect(spec)` to identify the effect and sampling SE to report, and `evaluate_meta_design(spec, studies, tau)` to compare prespecified sets of study sizes. Each study samples new learners and items. The [worked example](vignettes/planning-workflows.Rmd#independent-studies) compares two allocations of the same 720 learners.
+
 For a large item bank or stimulus pool, first define admissible candidate
 sets, then compare their measurement or experimental precision and required
 sample sizes. The [150-item worked example](inst/validation-guide.md#item-pool-planning)

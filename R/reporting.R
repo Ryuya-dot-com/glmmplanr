@@ -1409,7 +1409,7 @@ report_plan <- function(x, print_output = TRUE) {
       sp$ci_width, unit_lbl, 100 * opt$aipe_prob, 100 * opt$joint_prob,
       100 * opt$joint_mc_lo, 100 * opt$joint_mc_hi))
   }
-  details <- c(details, analysis_description(sp), sprintf(
+  details <- c(details, synthesis_effect(sp)$text, analysis_description(sp), sprintf(
     "The target interval level was %g%%.", 100 * (1 - sp$alpha)))
   if (identical(x$search_meta$mc_adjustment, "bonferroni") &&
       !is.null(x$search_meta$mc_conf_level_effective)) {
