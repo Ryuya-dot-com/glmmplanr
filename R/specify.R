@@ -91,6 +91,9 @@
 #'   `failure_policy`, `min_valid_rate`, `mc_conf_level`, `stage1_engine`,
 #'   `stage1_re`, `on_singular`, `analysis_link`, `lkj_eta`, `prior_beta_sd`,
 #'   `prior_tau_sd`, `prob_boot`).
+#' @param reporting Optional named list of protocol descriptions (one string
+#'   per field) for the future evidence synthesis. See [synthesis_effect()]
+#'   for field names. These descriptions accompany the numerical specification.
 #' @return An S3 object of class `"glmmplanr_spec"`.
 #' @examples
 #' des <- design_crossed(list(condition = c("a", "b")))
@@ -109,7 +112,8 @@ specify_target <- function(
   engine = c("bayes_laplace", "cpp_laplace", "lme4", "lme4_fast", "glmmTMB", "stan_hmc"),
   analysis_re = c("match_dgp", "maximal", "uncorrelated", "intercept_only"),
   prob_se_method = c("bootstrap", "joint_delta"),
-  control = target_control()
+  control = target_control(),
+  reporting = NULL
 ) {
   if (!inherits(dgp, "glmmplanr_dgp")) {
     cli::cli_abort("{.arg dgp} must be a {.cls glmmplanr_dgp} object.")
@@ -247,6 +251,7 @@ specify_target <- function(
     list(
       dgp = dgp,
       effect_input = effect,
+      reporting = validate_reporting(reporting),
       effect_col = effect_col,
       scale = scale,
       prob_estimand = prob_estimand,

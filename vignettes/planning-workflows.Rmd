@@ -1077,6 +1077,197 @@ through shared examinees; multiple components indicate disconnected sub-banks
 or unused items. Trial missingness and participant dropout can further reduce
 overlap after scheduling.
 
+## Plan a set of studies that will be synthesized {#independent-studies}
+
+Suppose several laboratories will estimate the effect of new teaching versus usual teaching. Each lab recruits its own learners and samples new words from the same vocabulary population. Specify the effect each lab will report after data collection. Here it is the new-minus-usual difference in population-averaged accuracy, measured in percentage points.
+
+```{r meta-spec}
+teaching <- design_crossed(list(teaching = c("usual", "new")), allocation = "latin_square")
+vocabulary <- calibrate_dgp(teaching, c(usual = .50, new = .54), subj_sd = .6, item_sd = .4)
+pooled_target <- specify_target(vocabulary, "teaching", scale = "pp", criterion = "joint",
+  ci_width = 8, prob_se_method = "joint_delta", analysis_re = "intercept_only",
+  reporting = list(effect_id = "delayed-recognition", role = "primary",
+    outcome = "one scored meaning-recognition response (correct = 1)",
+    timepoint = "day 7 after instruction (days 6 to 8)",
+    comparison = "new versus usual teaching at the delayed test",
+    learners = "Japanese-speaking university students",
+    items = "the instructed-word pool", item_sampling = "independent",
+    analysis_set = "all assigned learners; unpresented trials excluded, presented timeouts scored 0, missed visits recorded as missing",
+    meaningful_difference = "3 percentage points", assumption_source = "illustrative design assumptions"))
+planned <- synthesis_effect(pooled_target)
+planned$statement
+planned$handoff[c("effect_id", "unit", "assumed_value", "yi", "sei")]
+```
+
+Save the complete handoff row for each study. After collection, enter its study
+and cohort IDs, the observed contrast and sampling SE, the interval and its
+method, actual sample counts, fitted model and deviations. Keep a reference
+to the named coefficients and covariance matrix or resampling code used for
+reconstruction. For a marginal contrast record the cell predictions and how
+the target population was weighted. For related effects record the shared
+sample and the **sampling covariance between effects** or a reference to its
+calculation. Blank observed fields are missing values. The Monte Carlo
+intervals from a design simulation quantify simulation uncertainty.
+
+The protocol descriptions accompany the computed model. For example, a
+missing-visit rule does not simulate informative dropout. A planned Rasch
+comparison of latent levels can record the scale origin, unit, anchors or
+other identification assumptions, DIF and uncertainty in `scale_link`. Both
+Rasch recovery planners accept that description as well. For a within-study
+contrast record the item domain and the assumed invariance across groups.
+For an SD-standardized effect specify the denominator and its uncertainty in
+`standardization`; calculate the transformed estimate and its sampling SE
+before exporting it with its new unit.
+
+The 4-point difference is a planning assumption for a study with the central coefficient. In this design, the model codes are `usual = -0.5` and `new = 0.5`. The cell weights are `usual = -1` and `new = 1`. They instruct each lab to subtract the estimated usual-teaching accuracy from the new-teaching accuracy. If the observed difference is 0.04 with SE 0.015 in probability units, report 4 percentage points with SE 1.5. To reconstruct marginal effects, retain the model, variance components, and reference population or report the standardized contrast and its SE directly.
+
+If the target is the **conditional log odds ratio** for new versus usual teaching under an ordinary logit, use `scale = "logit"`. For a single two-level predictor, subtract its usual-teaching code from its new-teaching code. Multiply the fitted slope by that signed difference and its SE by the absolute difference.
+
+| Usual code | New code | Example | New minus usual | Sampling SE |
+|---:|---:|---|---:|---:|
+| 0 | 1 | Treatment, usual first | $\hat\beta$ | $SE(\hat\beta)$ |
+| -0.5 | 0.5 | glmmplanr default, usual first | $\hat\beta$ | $SE(\hat\beta)$ |
+| -1 | 1 | New assigned the positive code | $2\hat\beta$ | $2SE(\hat\beta)$ |
+| 1 | -1 | R's `contr.sum(2)`, usual first | $-2\hat\beta$ | $2SE(\hat\beta)$ |
+
+With a teaching-by-time interaction, also specify the test occasion or the weights for averaging over occasions. The [worked example](#observed-study-contrast) shows how to recover a delayed-test contrast and its SE. The simulation below uses one specification, including its coding, for all studies.
+
+These two candidates both recruit 720 participants. Twelve sites administering 24 distinct words per learner require 17,280 responses. Eight sites administering 48 words require 34,560 responses. In each simulation the focal conditional logit coefficient varies across studies with SD 0.20. That SD refers to logit units for both candidates.
+
+```{r compare-meta-designs, eval=requireNamespace("metafor", quietly=TRUE)}
+candidates <- list(
+  twelve_sites = data.frame(n_subj = rep(60, 12), n_item = 24),
+  eight_sites = data.frame(n_subj = rep(90, 8), n_item = 48)
+)
+comparisons <- lapply(candidates, function(studies) {
+  # Small demonstration. Set nsim to resolve the decision in a real analysis.
+  evaluate_meta_design(pooled_target, studies, tau = .20, nsim = 3, seed = 4130)
+})
+lapply(comparisons, function(x) x$summary[
+  c("condition", "true_mean", "nsim", "n_valid", "detection", "mean_width",
+    "joint_attainment", "joint_attainment_lo", "joint_attainment_hi", "decision_status")])
+cat(report_plan(comparisons$twelve_sites, print_output = FALSE))
+```
+
+```{r plot-meta-candidates, eval=requireNamespace("metafor", quietly=TRUE), fig.width=9, fig.height=3.4, fig.alt="Two pooled designs compared by usable intervals, detection, width, joint attainment and coverage"}
+plot_meta_designs(comparisons)
+```
+
+Use `plot(comparisons$twelve_sites, condition = "null")` for one candidate's
+false-positive rate or `plot_meta_designs(comparisons, condition = "null")`
+for both. Counts show how many replications were eligible for each rate.
+
+Each outer replication contains all the specified studies. The planned row compares the pooled interval with the mean true effect across the population of studies, integrating over the variation in the coefficient. The null row retains that variation and centers the mean on zero. Detection in the null row measures false positives. The joint criterion counts replications in which the interval both excludes zero and meets the width limit. The report counts usable primary-study estimates across all attempts and shows how many pooled intervals cover the population mean. For example, if only 30 of 4,096 replications yield a usable interval and all 30 cover the truth, conditional coverage is 30/30 and the chance of obtaining a covering interval is estimated as 30/4,096. A directly shared list of words would require a different sampling assumption.
+
+### When each learner answers the same item before and after teaching {#observed-pretest}
+
+Suppose the usual and new methods are assigned between learners. Every learner
+answers the same 20 questions at Pre and Post. We plan two distinct contrasts.
+The first compares posttest accuracy after standardizing both arms to a
+population with 40% observed pre-correct responses. The second compares
+posttest accuracy among the pairs that answered incorrectly at Pre.
+
+```{r observed-pretest}
+paired <- evaluate_prepost_design(
+  n_per_arm = 24, n_item = 20, pre_prob = .40,
+  post_pre0 = c(control = .30, treatment = .42),
+  post_pre1 = c(control = .80, treatment = .82),
+  nsim = 3, seed = 481,
+  reporting = list(outcome = "meaning recognition (correct = 1)", timepoint = "day 7"))
+paired$handoff[c("analysis", "baseline_stratum", "reference_pre_correct",
+                "assumed_value", "yi", "sei")]
+```
+
+The assumed teaching advantage is 12 percentage points after a pretest error
+and 2 after a correct response. The population-weighted advantage is therefore
+8 points. Both analyses use the same simulated responses. The first fits an
+arm-by-pretest interaction, the second fits arm in the pre-incorrect subset.
+See `paired$summary` for coverage, full interval width and zero exclusion, and
+`paired$replications` for retained learners, items and pairs. Three replications
+illustrate the interface. Choose the replication count for the desired Monte
+Carlo precision. To evaluate false positives, set the two arms equal in each
+pretest stratum. Vary `pre_post_cor` to examine shared learner and item effects
+across occasions. With a nonzero correlation, stratifying on Pre selects the
+posttest random intercepts, so assess coverage against the generating truth.
+
+Kurokawa and Uchihara reported absolute and relative gains descriptively,
+and fitted posttest GLMMs to learner–word pairs answered incorrectly at Pre
+([TESOL Quarterly, 2026](https://doi.org/10.1002/tesq.70081)).
+Consider a learner scoring 8/20 at Pre and 12/20 at Post, with six responses
+switching from incorrect to correct and two switching from correct to
+incorrect. Absolute gain is 4/20 (20 percentage points), relative gain is
+4/12 (33.3% of the available gain), and accuracy on pre-incorrect items is
+6/12 (50%). Only the last uses the same response definition as the second
+GLMM. For a gain-based protocol, `reporting$gain_numerator` and
+`reporting$gain_denominator` can document the score formula, participant
+weighting, and rule for pretest ceilings. The standard GLMM handoff continues
+to report its computed model contrast. An individual relative gain requires
+an estimate and SE for that ratio-based endpoint. When jointly synthesizing
+the two overlapping GLMM estimates, obtain their sampling covariance from
+the observed study.
+
+### Six larger or twelve smaller pre/post studies {#prepost-meta}
+
+Suppose 576 learners are available and each answers 20 items twice. Six
+studies can enroll 48 learners per arm, or twelve studies can enroll 24 per
+arm. Each study samples its own learners and words. The twelve-study plan
+therefore samples 240 item slots across studies, compared with 120 for the
+six-study plan. Recruitment totals and response counts are the same.
+
+```{r prepost-meta, eval=requireNamespace("metafor", quietly=TRUE)}
+layouts <- list(six = data.frame(n_per_arm = rep(48L, 6), n_item = 20L),
+                twelve = data.frame(n_per_arm = rep(24L, 12), n_item = 20L))
+pooled <- lapply(layouts, function(studies)
+  evaluate_prepost_meta_design(paired, studies, pre0_sd_pp = 6, width_pp = 8,
+                               nsim = 2, seed = 934L))
+pooled$twelve$summary[c("condition", "analysis", "true_mean", "n_valid",
+  "detection", "mean_width", "width_attainment", "coverage")]
+```
+
+The hypothetical treatment effect among observed pre-incorrect pairs is
+either 6 or 18 points with equal probability in each planned study. The
+standardized effects are 4.4 and 11.6 points. Coverage is evaluated against
+the population means of 12 and 8 points, respectively. Under the null both
+means are zero and the spread persists. The two draws above illustrate
+the API. Use the simulated frequency of a full interval width at most
+8 points alongside coverage and false positives when choosing a design.
+Inspect `study_fits` for missing primary estimates. Pools with fewer than
+`min_studies` usable estimates count as misses for attainment. Each study
+contributes once to each of the two separate analyses.
+
+
+### Recover the same delayed-test effect from two study reports {#observed-study-contrast}
+
+Suppose two independent labs prespecified the **conditional log odds ratio of a correct delayed-test response, new versus usual teaching**. Both fit ordinary logistic models with participant and item random intercepts and the same covariate adjustments. The following coefficient summaries are illustrative. Study A measured the delayed outcome and coded usual teaching as 0 and new teaching as 1. Its slope of 0.30 and SE of 0.12 can be entered directly.
+
+Study B measured both immediate and delayed responses. It coded usual teaching as +1, new teaching as −1, immediate as 0 and delayed as 1, and fitted a teaching-by-time interaction. Its teaching coefficient is the per-unit slope at the immediate test. To obtain the delayed effect, take the condition weights from the logit plan and apply them to the source model's design rows at the delayed test. Match by condition name because studies can list their conditions in different orders.
+
+```{r delayed-study-contrast}
+effect <- synthesis_effect(specify_target(vocabulary, "teaching", scale = "logit"))
+delayed_cells <- data.frame(teach = c(-1, 1), delay = 1, row.names = c("new", "usual"))
+X <- model.matrix(~ teach * delay, data = delayed_cells)
+L <- drop(crossprod(X, effect$weights[rownames(X)]))
+L
+```
+
+The intercept and delay terms cancel. The two remaining weights are both −2, so the estimate is $-2(\hat\beta_{\rm teach} + \hat\beta_{\rm teach:delay})$. Its sampling SE is $\sqrt{L\widehat{\mathrm{Var}}(\hat\beta)L^\mathsf{T}}$. Study B supplied the relevant entries of its fixed-effect covariance matrix. When the report gives only the two individual SEs, request their covariance or the delayed contrast and its SE directly.
+
+```{r observed-study-estimates}
+b <- c(teach = -0.12, "teach:delay" = -0.08)
+V <- matrix(c(0.07^2, -0.00125, -0.00125, 0.05^2), nrow = 2,
+            dimnames = list(names(b), names(b)))
+terms_used <- names(L)[abs(L) > 1e-12]
+L <- L[terms_used]
+yi_B <- sum(L * b[terms_used])
+sei_B <- sqrt(drop(L %*% V[terms_used, terms_used, drop = FALSE] %*% L))
+
+studies <- data.frame(study = c("A", "B"), yi = c(0.30, yi_B), sei = c(0.12, sei_B))
+studies$vi <- studies$sei^2
+studies
+```
+
+Study B contributes **0.40 with SE 0.14** on the same conditional log odds scale as study A. The `yi` and `vi` columns give the effect and sampling variance for inverse-variance meta-analysis. A protocol targeting a marginal accuracy difference instead requires each lab's standardized probability contrast and its own SE.
+
 ## References
 
 - De Boeck, P., Bakker, M., Zwitser, R., Nivard, M., Hofman, A., Tuerlinckx,
@@ -1090,3 +1281,46 @@ overlap after scheduling.
   learning rounds: Effects on retrieval practice and context dependence in
   digital flashcard foreign language vocabulary learning. *Behavioral Sciences*,
   15(11), 1540. https://doi.org/10.3390/bs15111540 (CC BY 4.0)
+
+## Randomized direct comparison on fixed words {#fixed-word-direct}
+
+Suppose every learner studies list A by semantic clustering. Learners are
+randomly assigned to learn the same B words by paired association or gap
+filling. Only the B responses enter the direct difference. The researcher
+can change the allocation of the vocabulary as well as the number of learners.
+
+```{r fixed-word-example}
+layouts <- data.frame(design_id = c("pilot", "classroom"),
+                      n_reference = c(5, 24), n_comparison = c(5, 24),
+                      words_a = c(3, 10), words_b = c(2, 10))
+direct <- evaluate_fixed_word_design(layouts,
+  post_prob = c(paired_association = .62, gap_filling = .67), nsim = 8, seed = 4130)
+direct$summary[c("design_id", "condition", "truth_pp", "valid", "attempted",
+                 "detected", "covered", "within_width", "detected_within_width")]
+synthesis_effect(direct)$handoff[c("design_id", "comparison", "assumed_value", "yi", "sei")]
+```
+
+```{r plot-direct-candidates, fig.width=9, fig.height=3.4, fig.alt="Two fixed-word designs compared using their saved simulation rates and eligible counts"}
+plot(direct)
+```
+
+`plot(direct, condition = "null")` shows the false-positive rate and coverage
+under zero effect. When no intervals are usable, conditional coverage is
+marked as not estimable. The horizontal bars quantify Monte Carlo uncertainty.
+To customize a figure, add e.g. `ggplot2::labs(title = "Planned vocabulary study")`.
+
+Eight replications illustrate the output. Use the Monte Carlo intervals in
+`report_plan(direct)` to judge the precision of a real comparison. The
+assumed marginal difference is 5 percentage points. After data collection
+enter the estimated B difference and its sampling SE for the chosen design.
+Very small groups can have constant word responses or zero estimated learner
+variance. Those arm-level outcomes remain in `direct$replications`. Candidate
+rows are alternative plans for one study. Inference is conditional on the
+chosen B words.
+
+To use pilot difficulties, supply a list-column, for example
+`layouts$b_difficulty <- list(c(w1 = .8, w2 = -.2), NULL)`. Higher logit
+difficulties describe harder words. The same difficulties apply to both
+methods, with a common method shift on the logit scale. If semantic
+similarity changes the method effect itself, or performance on A affects
+subsequent B responses, this simulation does not represent that mechanism.

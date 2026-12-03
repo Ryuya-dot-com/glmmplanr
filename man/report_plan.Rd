@@ -7,8 +7,8 @@
 report_plan(x, print_output = TRUE)
 }
 \arguments{
-\item{x}{A result from \code{\link[=optimize_sample_size]{optimize_sample_size()}}, \code{\link[=plan_rasch_fixed_bank]{plan_rasch_fixed_bank()}},
-or \code{\link[=plan_rasch_precision]{plan_rasch_precision()}}.}
+\item{x}{A result from \code{\link[=optimize_sample_size]{optimize_sample_size()}}, \code{\link[=evaluate_meta_design]{evaluate_meta_design()}}, \code{\link[=evaluate_prepost_meta_design]{evaluate_prepost_meta_design()}}, \code{\link[=evaluate_prepost_design]{evaluate_prepost_design()}},
+\code{\link[=evaluate_fixed_word_design]{evaluate_fixed_word_design()}}, \code{\link[=plan_rasch_fixed_bank]{plan_rasch_fixed_bank()}}, or \code{\link[=plan_rasch_precision]{plan_rasch_precision()}}.}
 
 \item{print_output}{Logical; if \code{TRUE} (default), prints the formatted text
 to the console and returns it invisibly.}
@@ -22,11 +22,19 @@ Writes an English sample size justification describing the experimental design,
 scheduled and expected post-attrition trials, the Pareto trade-off frontier,
 percentage-point and conditional logit effects, and estimation failure accounting.
 It reports Monte Carlo intervals (Morris et al., 2019) and available sensitivity
-results for alternative scenarios and random-slope assumptions.
+results for alternative scenarios and random-slope assumptions. GLMM reports show
+event counts alongside their denominators. Coverage uses valid intervals. Detection
+and width attainment follow the plan's failure policy. When fits fail, the report
+also counts attempts that produced an interval covering the true effect.
+For a future meta-analysis it gives the model's level codes, the planned
+cell contrast and the scale for its estimate and sampling SE (see \code{\link[=synthesis_effect]{synthesis_effect()}}).
 }
 \details{
 For Rasch planning, the report gives the error limits, joint attainment,
 number of evaluable studies, and confirmed designs.
+For independent-study meta-analysis plans it reports study sizes, assumed
+cell probabilities and heterogeneity, pooled decision rules, simulation
+denominators and Monte Carlo intervals.
 }
 \examples{
 # Create the five-replication demonstration plan from the optimizer help.

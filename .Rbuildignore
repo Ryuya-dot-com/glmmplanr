@@ -7,10 +7,12 @@
 ^README\.Rmd$
 ^cran-comments\.md$
 ^LICENSE\.md$
+^\.git$
 ^\.github$
 ^_pkgdown\.yml$
 ^docs$
 ^validation$
+^artifacts$
 ^AGENTS\.md$
 ^ROADMAP\.md$
 ^src/.*\.(o|so|dll)$

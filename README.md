@@ -21,12 +21,20 @@ to its specified model, estimator, and success criterion.
 
 | Your planning goal | Start here |
 |---|---|
+| Compare the precision of pooling 6 larger or 12 smaller independent pre/post studies | [Pre/post meta-analysis example](vignettes/planning-workflows.Rmd#prepost-meta) |
+| Plan adjusted posttest accuracy and accuracy after a pretest error in two arms | [`evaluate_prepost_design()` example](vignettes/planning-workflows.Rmd#observed-pretest) |
 | Find combinations of **participants × items** that achieve target power or CI width | `design_crossed()` → `calibrate_dgp()` → `specify_target()` → `optimize_sample_size()` |
 | Check Type I error, power, and CI coverage at **one specific design** `(N_subj, N_item)` | `validate_design_point()` |
 | Plan for **passages / testlets** (multiple questions nested per reading/listening text) | `design_testlet()` (replaces `design_crossed()`) |
 | Plan participants and items for **random-item Rasch** recovery (new people & new items) | `plan_rasch_precision()` |
 | Plan examinees to calibrate a **fixed list of Rasch items** (e.g., an operational word list) | `plan_rasch_fixed_bank()` |
 | Inspect all-correct, all-incorrect, or unobserved participants/items in trial data | `response_patterns()` |
+
+For a randomized comparison on the same fixed vocabulary, `evaluate_fixed_word_design()` compares candidate allocations and word lists. It reports how often both arms yield a usable interval, how often that interval detects the specified difference, and how often it meets a full-width target. See the [fixed-word example](vignettes/planning-workflows.Rmd#fixed-word-direct).
+
+For a future meta-analysis of independent studies, use `synthesis_effect(spec)` to identify the effect and sampling SE to report, and `evaluate_meta_design(spec, studies, tau)` to compare prespecified sets of study sizes. Each study samples new learners and items. The [worked example](vignettes/planning-workflows.Rmd#independent-studies) compares two allocations of the same 720 learners.
+
+Use `plot(plan)` and `plot(plan, condition = "null")` on either a fixed-word direct plan or an independent-study synthesis plan. To compare saved syntheses together, use `plot_meta_designs(list(A = plan_a, B = plan_b))`. The figures return editable `ggplot` objects with pointwise Monte Carlo intervals and event counts.
 
 For a large item bank or stimulus pool, first define admissible candidate
 sets, then compare their measurement or experimental precision and required
@@ -43,6 +51,9 @@ whole bank, and known-bank scoring precision from item recalibration.
 ```r
 # install.packages("remotes")
 remotes::install_github("Ryuya-dot-com/glmmplanr")
+
+# For independent-study and pre/post meta-analysis planning
+install.packages("metafor")
 
 # Optional: also build local vignettes (requires knitr, rmarkdown, and pandoc)
 remotes::install_github("Ryuya-dot-com/glmmplanr", build_vignettes = TRUE)

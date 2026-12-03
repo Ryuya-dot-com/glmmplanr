@@ -15,7 +15,8 @@ specify_target(
   engine = c("bayes_laplace", "cpp_laplace", "lme4", "lme4_fast", "glmmTMB", "stan_hmc"),
   analysis_re = c("match_dgp", "maximal", "uncorrelated", "intercept_only"),
   prob_se_method = c("bootstrap", "joint_delta"),
-  control = target_control()
+  control = target_control(),
+  reporting = NULL
 )
 }
 \arguments{
@@ -110,6 +111,10 @@ settings (\code{prob_estimand}, \code{contrast_weights}, \code{ci_assurance}, \c
 \code{failure_policy}, \code{min_valid_rate}, \code{mc_conf_level}, \code{stage1_engine},
 \code{stage1_re}, \code{on_singular}, \code{analysis_link}, \code{lkj_eta}, \code{prior_beta_sd},
 \code{prior_tau_sd}, \code{prob_boot}).}
+
+\item{reporting}{Optional named list of protocol descriptions (one string
+per field) for the future evidence synthesis. See \code{\link[=synthesis_effect]{synthesis_effect()}}
+for field names. These descriptions accompany the numerical specification.}
 }
 \value{
 An S3 object of class \code{"glmmplanr_spec"}.

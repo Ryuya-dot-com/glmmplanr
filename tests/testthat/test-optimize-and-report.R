@@ -123,6 +123,7 @@ test_that("2D GP surrogate optimizer is worker-invariant, monotone, and generate
 
   report <- report_plan(res_w1, print_output = FALSE)
   expect_match(report, "Sample Size Justification")
+  expect_match(report, synthesis_effect(res_w1)$text, fixed = TRUE)
   expect_match(report, "approximate moment updates")
   printed_plan <- paste(testthat::capture_messages(capture.output(print(res_w1))), collapse = "\n")
   expect_match(printed_plan, "approximate moment updates")

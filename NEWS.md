@@ -1,3 +1,19 @@
+# glmmplanr 0.1.1
+
+* `plot()` now displays planned and null rates for fixed-word direct comparisons and independent-study synthesis plans. `plot_meta_designs()` compares saved synthesis candidates with event counts, eligible denominators and Monte Carlo intervals.
+* `evaluate_fixed_word_design()` evaluates randomized comparisons on a prespecified word list. The plan retains arm-level failure reasons, marginal Post differences and SEs, counts under the planned and null effects, and an observed-effect handoff.
+
+* GLMM planning reports show the counts behind detection, coverage and prespecified precision targets, including the number of attempts yielding a usable interval that covers the truth. Independent-study reports also count usable primary-study estimates across replications.
+
+* `evaluate_prepost_meta_design()` compares specified sets of independent pre/post studies. Each replication fits the original binary-response GLMMs and separately pools their adjusted and pre-incorrect probability differences. Study fits, pooled intervals, heterogeneous nulls, coverage and precision attainment are available for inspection.
+* `evaluate_prepost_design()` evaluates one binary pretest and one posttest on the same learner-item pairs in two arms. It reports separate sample-size performance and observed-data handoffs for an all-pair standardized posttest difference and a difference among observed pre-incorrect pairs. Baseline and gain definitions can be recorded in the existing GLMM protocol fields.
+
+* `specify_target(reporting = list(...))` records the outcome, scoring, time window, comparison and target populations. `synthesis_effect()$handoff` returns a study-effect row with separate fields for planning assumptions and observed estimates, sampling SEs and analysis details. Rasch recovery plans can document a cross-calibration link.
+* `report_plan()` also reads independent-study meta-analysis results. It shows the allocations, heterogeneity scale, pooled decision rule, simulation denominators, and uncertainty about attainment. Declared shared items or overlapping cohorts require a corresponding dependence model.
+
+* `synthesis_effect()` and `report_plan()` show each factor's numeric level codes alongside the cell weights defining the planned effect. They identify the coefficient or probability contrast and the sampling SE to report. The numeric coding matrices are available in `synthesis_effect(spec)$level_codes`.
+* `evaluate_meta_design()` simulates independent studies with fresh participant and item samples, then evaluates detection, interval precision, and coverage of the pooled contrast under planned and null effects.
+
 # glmmplanr 0.1.0
 
 * Initial CRAN release.

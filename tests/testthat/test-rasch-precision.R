@@ -7,7 +7,9 @@ test_that("Rasch losses agree with direct IRT simulation and an independent fitt
               person_variance = 0.25, item_variance = 0.25)
   set.seed(231)
   old_seed <- .Random.seed
-  plan <- plan_rasch_precision(g, sizes, limits, nsim = 3, seed = 64, engine = "lme4")
+  plan <- plan_rasch_precision(g, sizes, limits, nsim = 3, seed = 64, engine = "lme4",
+    scale_link = "invariant common items")
+  expect_match(report_plan(plan, FALSE), "invariant common items")
   expect_identical(.Random.seed, old_seed)
   schedule <- generate_design_schedule(design, 48, 16)
   stream <- derive_rep_substreams(allocate_stage_point_streams(64, 1L, 1L, 1L)[[1L]], 1L)[[1L]]
@@ -109,7 +111,8 @@ test_that("fixed-bank diagnostics count each item's observed rows, including fai
   n <- tabulate(trials$item_id, length(b))
   yes <- tabulate(trials$item_id[trials$y == 1], length(b))
   out <- plan_rasch_fixed_bank(b, 12L, c(difficulty = 1), items_per_subject = 2L,
-                               nsim = 1L, seed = 1L)
+                               nsim = 1L, seed = 1L, scale_link = "reference calibration")
+  expect_match(report_plan(out, FALSE), "reference calibration")
   expect_equal(out$item_summary$n_zero_correct, as.integer(n > 0 & yes == 0))
   expect_equal(out$item_summary$n_all_correct, as.integer(n > 0 & n == yes))
   for (value in 0:1) {

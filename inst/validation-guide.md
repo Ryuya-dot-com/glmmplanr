@@ -1,5 +1,46 @@
 # Scope, Statistical Validation, and Related R Packages (`glmmplanr`)
 
+## Randomized direct comparisons on fixed words
+
+`evaluate_fixed_word_design()` estimates the marginal Post difference between
+methods on the same B words. Under the default assumptions (62% versus 67%,
+learner SD 0.8, difficulty scale 0.6), two B words with four learners per
+arm give zero usable intervals. With five per arm, only two of 56 possible
+response tables have an interior fit in an arm. The exact probability that
+both arms supply the planned interval is 0.665% under the 5-point effect
+and 0.805% under the null. Even the admissible pairs cannot detect a difference
+at the two-sided 5% level. These results apply to the specified group-specific
+fixed-item Rasch estimator. Adding A words alone increases response burden.
+
+The source repository includes the validation script and simulation counts
+in `validation/fixed_word_direct.R` and `validation/fixed_word_direct.csv`.
+The tests enumerate all small response tables. A separate unequal-arm check
+uses adaptive quadrature and numerical derivatives for the estimate and SE.
+
+## Meta-analysis of independent studies
+
+`evaluate_meta_design()` draws study-specific condition coefficients and independently samples the participants and items within each study. It fits the final primary-study estimator and uses REML with Knapp-Hartung intervals for the between-study analysis. Proposed comparisons retain both the number of studies and their response burden. Under the effective failure policy, an unsuccessful synthesis counts as a miss for attainment. Coverage is conditional on an available interval. A narrow interval can miss the mean effect.
+
+Validation includes a same-response comparison to direct `lme4` fits and `metafor` pooling, an analytic equal-SE case, and a numerical integration check of the marginal mean and its null. The independent-study benchmark in the source repository (validation/independent_meta_design.R) compares 12 studies of 60 people and 24 items with eight studies of 90 people and 48 items. Both conditions use independent item samples and common population distributions. These validations apply to the tested inputs and estimators.
+
+For binary pre/post studies, `evaluate_prepost_meta_design()` uses the fixed
+standardization weights of a plan from `evaluate_prepost_design()`. Each study
+contributes one estimate to the adjusted synthesis and one to a separate
+pre-incorrect synthesis. In the 576-learner comparison each participant
+answers 20 items twice. With pre/post random-intercept correlation 0.6 and
+between-study SD of 6 pp in the treatment pre-incorrect transition, the
+initial 1,024 draws gave mean full widths of 9.45 versus 6.82 pp for the
+adjusted effect and 14.40 versus 9.86 pp for pre-incorrect effects (six
+versus twelve studies). A shared word bank and repeated use of the same
+learners across studies introduce dependence beyond this simulation.
+For twelve studies with this heterogeneity, an independent 8,192-replication
+follow-up found 80.29% joint detection and width attainment for the adjusted
+effect at correlation 0.6 (95% Monte Carlo interval 79.41–81.13%) and
+14.64% for the pre-incorrect effect. The adjusted null false-positive rate
+was 5.55%. Study fits and pooled intervals are retained by the public function.
+The source repository includes the inputs and summary tables under
+`validation/prepost_meta_design.R` and `validation/prepost_meta_followup.R`.
+
 ## Built-in Estimation and External Checks
 
 The default planning engines are `bayes_laplace` for crossed binary GLMM
@@ -180,6 +221,13 @@ MC intervals are retained in the repository's validation suite.
 <a id="visualization"></a>
 
 ## Reading and Customizing Simulation Figures
+
+For fixed-word comparisons and independent-study synthesis plans, use
+`plot(plan)` for the planned effect and `plot(plan, condition = "null")` for
+false-positive rates. Use `plot_meta_designs()` for a named list of synthesis
+candidates. Events/eligible gives the denominator used for each plotted
+rate. Coverage is unavailable when zero intervals were obtained. The
+pointwise Monte Carlo intervals describe uncertainty in each simulated rate.
 
 Static plots use `ggplot2::theme_bw()` with automatic titles, subtitles and
 captions hidden by default. This styling choice follows the package user's
@@ -716,6 +764,8 @@ In a complete-presentation vocabulary-learning benchmark with 2,048 datasets per
 A complementary L2 vocabulary benchmark uses 3,072 datasets per generating model and 1,536 scheduled responses per dataset. At the word-dominant slope setting, spreading 96 participants' responses across 48 words in linked lists reduced mean interval width from 12.67 to 10.81 percentage points compared with giving everyone the same 16 words. Linked and disjoint lists gave similar precision for the marginal method effect under the common-form assumptions. An allocation with identical participant and word margins still produced about 12.9 points of bias when compatible participant–word pairs were overrepresented in one arm. Modeling observed compatibility corrected that bias in the benchmark. Outcome-dependent missingness left bias after adjustment. This benchmark uses precomputed balanced schedules and internal interfaces to the native estimator. [Partial-presentation and compatibility benchmark](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#4d-partial-presentation-and-participantword-compatibility)
 
 In a related 2,048-dataset-per-scenario benchmark, a 48-word bank supplied initial 16-word lists to 96 participants. When known-word rates were 30% at −1 vocabulary SD and 70% at +1 SD, topping up to 16 words under perfect screening raised eight-point unknown-word power from 56.7% to 82.1%. The top vocabulary quartile screened an average of 46.1 words to learn 12.0 genuinely unknown words. With 90% sensitivity and 95% specificity, the same quartile learned 10.7 genuinely unknown words, and population unknown-word power fell to 73.9%. The analysis uses a common generating reference distribution for the unknown-word contrast and internal covariate matrices. [Prior knowledge and screening benchmark](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#4e-prior-word-knowledge-and-vocabulary-screening)
+
+`evaluate_prepost_design()` evaluates observed binary pretest adjustment and restriction on the same simulated learner–item pairs. In a two-arm, 20-item example the all-pair target is 8 points and the pre-incorrect target is 12 points. At 48 learners per arm with pre/post random-intercept correlation .6, pre-incorrect intervals excluded zero in 81 of 1,024 null studies (7.9%, 95% Wilson interval 6.4–9.7%). An independent recheck gave 57/1,024 (5.6%, 4.3–7.1%). The recheck was selected after inspecting the first simulation. Check coverage and false positives before using detection rates to select a sample size. [Benchmark and independent recheck](https://github.com/Ryuya-dot-com/glmmplanr/blob/d0c8306/validation/prepost_design.csv)
 
 In a floor and ceiling vocabulary benchmark with 2,048 datasets per scenario, 96 learners studied 16 words each from a 48-word bank. At reference accuracies of 10%, 42%, and 90%, detection of a fixed five-point effect was 78.8%, 48.6%, and 93.7%. Holding the conditional log odds ratio constant gave smaller true effects at the endpoints and detection of 19.7%, 48.6%, and 17.7%. The benchmark compares 14 allocations and also examines concentrated learner and word extremes, random-slope and correlation sensitivity, and measured covariates. It reports counts of all-correct and all-wrong learners or words alongside the observations per unit. [Floor and ceiling benchmark](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#4f-vocabulary-recall-at-the-floor-and-ceiling)
 

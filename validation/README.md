@@ -1,4 +1,4 @@
-# Statistical Validation & Reproducibility Suite (`glmmplanr` 0.1.0)
+# Statistical Validation & Reproducibility Suite (`glmmplanr`)
 
 This directory archives the simulation scripts, trial-level CSVs, and summary tables supporting the benchmarks summarized in [`inst/validation-guide.md`](../inst/validation-guide.md). It is tracked in Git for full reproducibility alongside the package source, and excluded from CRAN source tarballs via `.Rbuildignore` to keep package downloads compact (the core 3AFC confirmation script and CSVs are also shipped inside `inst/validation/`).
 
@@ -18,6 +18,46 @@ benchmarks, including the 60-design vocabulary study. Those results retain
 their original executable and remain historical evidence, not confirmation
 of the corrected implementation over the entire old grid. Fixed-bank MML
 is byte-identical across this correction; its existing evidence is retained.
+
+## Randomized direct comparison on fixed B words
+
+The [direct planned](design_plots/fixed-word-planned.png), [direct null](design_plots/fixed-word-null.png),
+[synthesis planned](design_plots/synthesis-planned.png) and [synthesis null](design_plots/synthesis-null.png)
+figures use the saved benchmark summaries. Run `Rscript --vanilla validation/design_plots.R`
+from the source root with the package installed to reproduce all four without rerunning simulations.
+
+Run `Rscript --vanilla validation/fixed_word_direct.R validation/fixed_word_direct.csv`
+with the package installed and `lme4`, `numDeriv` and `statmod` available.
+The script reconstructs both conditions of a 108-versus-144 learner design
+with four named, unequally difficult B words. It checks the public estimates
+and sampling SEs against separate adaptive-quadrature fits and numerical
+derivatives of the marginal response likelihood. It calculates the exact
+probability of an interval with two words and five learners per arm, then
+compares fresh Monte Carlo counts against that probability and against earlier
+4,096-replication benchmarks for ten B words. The CSV gives counts and
+pointwise Wilson intervals for each design and condition.
+Append `--verify` to check the saved counts, exact probabilities and
+independent fits without repeating the Monte Carlo runs.
+
+## Independent-study synthesis (0.1.1)
+
+The release review checked the population contrast under large between-study
+SDs as well as the benchmark setting. For treatment coding, central marginal
+probabilities 0.02 and 0.20, learner/item SDs 0.6 and 0.4, and a logit
+coefficient SD of 10, the mean difference is 42.0264 percentage points.
+The former nested 21-node rule gave 39.7540 and its null retained a
+-1.9221-point difference. The release integrates the sum of the Gaussian
+effects in each cell adaptively. Independent integration over the logistic
+error checks the planned and zero-mean contrasts at SDs 0, 5 and 10 for
+both marginal and conditional probabilities in `tests/testthat/test-independent-meta.R`.
+This checks the population targets used to evaluate simulations. Pooled
+interval coverage and detection remain empirical properties of each design.
+
+Run `Rscript validation/independent_meta_design.R` from the repository root with version 0.1.1 installed. The script uses independent seeds for each combination of candidate and scale, 512 outer replications per planned or null condition, fresh participant and item effects in every study, and a between-study coefficient SD of 0.20. The estimators are the native regularized Laplace fit with random intercepts and joint-delta probability SEs, followed by REML and Knapp-Hartung intervals. The joint goal uses the default 80% threshold, zero exclusion and a maximum full interval width of 8 percentage points or 0.35 logit units. Counts use all planned replications, with all specified studies required for a valid synthesis. Coverage uses valid syntheses only. The [summary CSV](independent_meta_design.csv) includes Wilson Monte Carlo intervals.
+
+Across the 4,096 syntheses all 40,960 primary fits were usable. For the marginal percentage-point contrast, the 12-site plan met the joint goal in 353/512 replications (68.9%, Wilson 64.8–72.8%), and the eight-site plan in 206/512 (40.2%, 36.1–44.5%). Mean interval widths were 6.30 and 7.59 points, with coverage of 95.5% and 96.5%. Both plans had 23/512 false detections under the marginal null (4.5%, 3.0–6.7%). Under the conditional-logit null, the eight-site design had 15/512 false detections (2.9%, 1.8–4.8%), below the nominal 5% in this benchmark. The 12-site design performed better under these assumptions. Neither design reached the 80% joint goal.
+
+The 12-site logit cell used the development installation, retaining its completed seeded results. The three remaining cells used the checked archive installation. The changes between those installations affect probability-unit conversion and reporting. The logit computation was preserved, and its initial planned and null replications replayed identically. Worker-count invariance was also checked on the installed archive.
 
 <a id="identifiability-and-ranking-repair"></a>
 
@@ -2398,6 +2438,124 @@ With 90% sensitivity and 95% specificity, the 10%/50% profile gave unknown-effec
 At 75% sensitivity and 85% specificity in the same high-knowledge profile, upper-quartile participants learned an apparent 15.60 words on average after screening just 38.57, yet only 8.41 of these words were truly unknown. The corresponding estimated acquisition effect averaged 6.48 pp, with 61.3% detection and 93.9% coverage. The oracle fit on genuinely unknown top-up words averaged 8.14 pp, with 73.4% detection. Across the benchmark, nominal-null detection ranged from 2.7% to 5.0%. Good null calibration can coexist with attenuation when the true effect is positive.
 
 With effect modification, the calibrated eight-point acquisition contrast averages over truly unknown pairs. Its true value at vocabulary size −1 SD is +2.78 pp and at +1 SD is +16.68 pp. The same model family supports a marginal null with opposing subgroup effects (−5.12 and +8.62 pp). This separates effect modification in acquisition from the changing contribution of retention to posttest scores.
+
+#### Posttest adjustment versus restriction using observed pretest correctness
+
+[`prepost_design.R`](prepost_design.R) evaluates two equally sized arms, 20
+items shared within a study, one pretest and one posttest. The public
+`evaluate_prepost_design()` fits two crossed logistic random-intercept models
+to the same responses. The all-pair model includes arm, observed pretest and
+their interaction, then averages probability differences with fixed weights
+0.60/0.40. The second analysis keeps observed pre-incorrect pairs and fits arm.
+The assumed control posttest probabilities are .30 after an error and .80
+after a correct response. Under the alternative, treatment probabilities
+are .42 and .82. The respective true differences are 8 and 12 percentage
+points. In the null cases both within-stratum treatment differences are zero.
+
+The design crosses 24 or 48 learners per arm with pre/post correlations of
+0 or .6 in the learner and item intercepts (SDs .6 and .4). The posttest
+intercepts are calibrated against the distribution selected by the observed
+pretest. With shared effects this distribution differs by pretest stratum,
+while the working GLMM marginalizes over Gaussian posttest intercepts.
+Detection, coverage, bias, mean full interval width and retained pair counts
+are in [the results](prepost_design.csv), with one row per estimand. Rate
+intervals are pointwise 95% Wilson Monte Carlo intervals. A separate seed
+repeats the null case at 48 learners per arm and correlation .6.
+
+All 18,432 fits were valid across the nine cases. With zero pre/post
+intercept correlation, increasing from 24 to 48 learners per arm raised
+detection from 50.3% to 77.8% for the 8-point all-pair effect and from
+63.1% to 90.0% for the 12-point pre-incorrect effect. Mean full widths were
+16.05 to 11.39 and 20.29 to 14.37 points, respectively. The subset has fewer
+observations and a larger assumed effect. These detection rates cannot rank
+the two estimators for a common target.
+
+At 48 per arm and correlation .6 the pre-incorrect null detection rate was
+81/1,024 (7.9%, Wilson interval 6.4–9.7%) and 57/1,024 on the independent
+recheck (5.6%, 4.3–7.1%). The corresponding all-pair counts were 69 and
+52. The recheck was chosen after inspecting the first run. Neither the exact
+size of that first deviation nor blanket 95% coverage is established.
+Source tests also compare calibrated probabilities to independent numerical
+integration and replay both estimates against separate `lme4` fits.
+
+Reproduce from the repository root with the matching package installed:
+
+```sh
+Rscript validation/prepost_design.R
+```
+
+#### Two-stage synthesis of observed pre/post effects across independent studies
+
+The design comparison holds total recruitment (576 learners), items per
+learner (20), and scored responses (23,040 across two occasions) constant.
+Six studies sample 120 item slots in total and twelve sample 240. Each study
+draws its own learners and items. The study-level models, observed pretest
+strata, and fixed 40% pre-correct standardization match the single-study
+example above. Subject and item logit SDs are 0.6 and 0.4. The pre/post
+random-intercept correlations are 0 and 0.6. With study differences, the
+treatment pre-incorrect transition is equally likely to be six points above
+or below its central value. The population SD of the standardized contrast
+is then 3.6 points. Planned population means are 8 points (adjusted) and
+12 points (pre-incorrect). Under the null both means are zero at the same
+between-study SDs.
+
+The [grid script](prepost_meta_design.R) draws new binary responses and fits
+both GLMMs in every primary study, then pools each contrast separately using
+REML and an unmodified Knapp-Hartung t interval. The comparison uses 1,024
+independent meta-analyses per layout, correlation, spread and condition. The
+[32 summary rows](prepost_meta_design.csv) include all 294,912 valid primary
+fits and 32,768 pooled intervals. Detection and width attainment count all
+attempts. Coverage counts intervals containing the population mean among
+successful syntheses. Width is the full 95% interval width in percentage
+points. Each rate has a pointwise Wilson interval. The shared summary also
+reports the fraction of intervals wholly outside the package default range
+of −3 to +3 points (`rope_attainment`). The decision in this comparison uses
+joint detection and width attainment.
+
+| Planned effect, pre/post correlation 0.6 | Between-study SD for pre-incorrect effect (pp) | Studies | Detection | Mean width (pp) | Width ≤8 pp | Coverage |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Adjusted | 0 | 6 | 100% | 5.92 | 85.6% | 95.9% |
+| Adjusted | 0 | 12 | 100% | 5.16 | 98.9% | 94.5% |
+| Pre-incorrect | 0 | 6 | 100% | 7.37 | 62.2% | 94.2% |
+| Pre-incorrect | 0 | 12 | 100% | 6.43 | 87.5% | 94.4% |
+| Adjusted | 6 | 6 | 93.9% | 9.45 | 28.7% | 93.3% |
+| Adjusted | 6 | 12 | 99.8% | 6.82 | 81.5% | 94.8% |
+| Pre-incorrect | 6 | 6 | 94.7% | 14.40 | 4.2% | 94.0% |
+| Pre-incorrect | 6 | 12 | 100% | 9.86 | 15.3% | 95.2% |
+
+Three of the 32 pointwise coverage intervals had an upper bound below 95%.
+These were the homogeneous 12-study adjusted null at correlation 0 (93.6%),
+the heterogeneous six-study pre-incorrect null at correlation 0 (93.6%),
+and the heterogeneous six-study adjusted alternative at correlation 0.6
+(93.3%). The first was selected for an [independent null recheck](prepost_meta_null_recheck.csv)
+after the homogeneous simulation. Its original false-positive rate was
+66/1,024 (6.45%, Wilson 5.10–8.12%). The recheck gave 203/4,096 (4.96%,
+4.33–5.66%). These are pointwise assessments across different scenarios.
+
+The two heterogeneous 12-study adjusted designs had initial joint-attainment
+intervals spanning 80%. An [independent precision follow-up](prepost_meta_precision_recheck.csv)
+used 8,192 replications per correlation and condition. At correlation 0,
+joint attainment was 81.60% (95% Wilson 80.75–82.43%). At 0.6 it was
+80.29% (79.41–81.13%), leaving the 80% decision indeterminate. At 0.6
+the pre-incorrect joint rate was 14.64%. All 12 studies were required.
+Two of 8,192 planned adjusted syntheses at correlation 0.6 lacked an
+interval because one primary fit reached its iteration limit in each.
+Those two attempts count as misses for attainment. Planned adjusted coverage
+was 94.79% among the 8,190 valid intervals. Across both correlations the
+heterogeneous null false-positive rates were 5.55–5.73% for both targets.
+For example, the adjusted null at correlation 0.6 gave 5.55% (5.08–6.07%).
+The follow-ups were chosen after inspecting the grid and are reported
+separately. Their pointwise intervals do not account for selecting scenarios.
+
+Reproduce the grid from the repository root with the matching package
+installed. Checkpoints retain every primary estimate, SE, population truth,
+and pooled interval. Worker count affects execution order only.
+
+```sh
+Rscript validation/prepost_meta_design.R checkpoints/grid 10 all
+Rscript validation/prepost_meta_followup.R checkpoints/null 10 null
+Rscript validation/prepost_meta_followup.R checkpoints/precision 10 precision
+```
 
 ### 4F. Vocabulary recall at the floor and ceiling
 
