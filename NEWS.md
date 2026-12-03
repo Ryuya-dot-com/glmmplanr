@@ -1,5 +1,7 @@
 # glmmplanr 0.1.1
 
+* GLMM planning reports show the counts behind detection, coverage and prespecified precision targets, including the number of attempts yielding a usable interval that covers the truth. Independent-study reports also count usable primary-study estimates across replications.
+
 * `evaluate_prepost_meta_design()` compares specified sets of independent pre/post studies. Each replication fits the original binary-response GLMMs and separately pools their adjusted and pre-incorrect probability differences. Study fits, pooled intervals, heterogeneous nulls, coverage and precision attainment are available for inspection.
 * `evaluate_prepost_design()` evaluates one binary pretest and one posttest on the same learner-item pairs in two arms. It reports separate sample-size performance and observed-data handoffs for an all-pair standardized posttest difference and a difference among observed pre-incorrect pairs. Baseline and gain definitions can be recorded in the existing GLMM protocol fields.
 

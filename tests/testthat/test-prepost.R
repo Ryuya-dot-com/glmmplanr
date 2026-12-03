@@ -40,6 +40,9 @@ test_that("pre/post reports keep the two estimands, denominators and observed fi
   expect_equal(x$summary$coverage, x$summary$covered / x$summary$valid)
   empty <- evaluate_prepost_design(2,2,.999, c(.1,.2),c(.8,.9),
     reference_pre=1, subj_sd=0, item_sd=0, nsim=1)
+  txt <- report_plan(empty, FALSE)
+  expect_match(txt, "Coverage not estimable (0 eligible replications)", fixed = TRUE)
+  expect_match(txt, "Zero exclusion 0.0% (0/1)", fixed = TRUE)
   expect_equal(empty$replications$n_pairs, c(8,0))
   expect_equal(empty$summary$detection, c(0,0))
   expect_true(all(is.na(empty$summary$coverage)))

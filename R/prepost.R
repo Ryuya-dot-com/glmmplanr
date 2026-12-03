@@ -234,10 +234,10 @@ prepost_report <- function(x) {
   protocol <- intersect(c("outcome", "timepoint", "comparison", "learners", "items", "analysis_set"), names(h))
   protocol <- protocol[!is.na(h[1, protocol])]
   lines <- sprintf(paste0("%s: %s. True treatment-minus-control difference %.2f pp, mean analyzed pairs %.1f. ",
-    "Valid fits %d/%d. Coverage %.1f%% [%.1f, %.1f], mean full 95%% interval width %.2f pp. ",
-    "Zero exclusion %.1f%% [%.1f, %.1f]."), a$analysis, h$baseline_use, a$truth_pp, a$mean_pairs,
-    a$valid, a$attempted, 100*a$coverage, 100*a$coverage_lo, 100*a$coverage_hi, a$mean_width_pp,
-    100*a$detection, 100*a$detection_lo, 100*a$detection_hi)
+    "%s Coverage %s, mean full 95%% interval width %.2f pp. ",
+    "Zero exclusion %s."), a$analysis, h$baseline_use, a$truth_pp, a$mean_pairs,
+    report_interval_yield(a$valid, a$attempted, a$coverage), report_mc_rate(a$coverage, a$valid, a$coverage_lo, a$coverage_hi), a$mean_width_pp,
+    report_mc_rate(a$detection, a$attempted, a$detection_lo, a$detection_hi))
   paste(c(sprintf("One binary pretest and posttest on each of %d items for each of %d learners per arm.", s$n_item, s$n_per_arm),
     if (length(protocol)) paste(paste(protocol, unlist(h[1, protocol]), sep = " = "), collapse = ". "),
     sprintf("Pre-correct probability %g. Post probabilities (control, treatment): pre0 (%g, %g), pre1 (%g, %g).",

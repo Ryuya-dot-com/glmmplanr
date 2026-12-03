@@ -195,4 +195,27 @@ test_that("failed meta-analyses remain in the effective denominator", {
   r <- summarize_meta_draws(d, sp, .4, 2L)
   expect_equal(c(r$detection, r$joint_attainment, r$attainment_denominator), c(1,1,1))
   expect_equal(r$decision_status, "fail")
+
+  dgp <- calibrate_dgp(design_crossed(list(condition = c("A","B"))), c(.4,.55), subj_sd = .5, item_sd = .3)
+  for (policy in c("effective","conditional")) {
+    spec <- specify_target(dgp, "condition", criterion = "joint", ci_width = 1,
+      control = target_control(failure_policy = policy))
+    sizes <- data.frame(n_subj = c(16,16), n_item = c(8,8), items_per_subject = c(8,8),
+      scheduled_trials = c(128,128))
+    plan <- list(studies = sizes, summary = summarize_meta_draws(d, spec, .4, 2L),
+      replications = d, tau = 0, min_studies = 2, spec = spec, seed = 1)
+    txt <- report_plan(plan, FALSE)
+    expect_match(txt, "Usable primary-study estimates 3/4 (1 failed)", fixed = TRUE)
+    expect_match(txt, "coverage 100.0% (1/1)", fixed = TRUE)
+    expect_match(txt, "covering truth in 1/2 attempts", fixed = TRUE)
+    fraction <- if (policy == "effective") "50.0% (1/2)" else "100.0% (1/1)"
+    expect_match(txt, paste("joint attainment", fraction), fixed = TRUE)
+    empty <- transform(d, lower = NA_real_, upper = NA_real_, failure = "too few usable studies", n_usable = 1L)
+    plan$summary <- summarize_meta_draws(empty, spec, .4, 2L)
+    empty_txt <- report_plan(plan, FALSE)
+    expect_match(empty_txt, "coverage not estimable (0 eligible replications)", fixed = TRUE)
+    expect_match(empty_txt, "covering truth in 0/2 attempts", fixed = TRUE)
+    zero <- if (policy == "effective") "0.0% (0/2)" else "not estimable (0 eligible replications)"
+    expect_match(empty_txt, paste("detection", zero), fixed = TRUE)
+  }
 })

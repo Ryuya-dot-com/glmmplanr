@@ -22,7 +22,10 @@ Writes an English sample size justification describing the experimental design,
 scheduled and expected post-attrition trials, the Pareto trade-off frontier,
 percentage-point and conditional logit effects, and estimation failure accounting.
 It reports Monte Carlo intervals (Morris et al., 2019) and available sensitivity
-results for alternative scenarios and random-slope assumptions.
+results for alternative scenarios and random-slope assumptions. GLMM reports show
+event counts alongside their denominators. Coverage uses valid intervals. Detection
+and width attainment follow the plan's failure policy. When fits fail, the report
+also counts attempts that produced an interval covering the true effect.
 For a future meta-analysis it gives the model's level codes, the planned
 cell contrast and the scale for its estimate and sampling SE (see \code{\link[=synthesis_effect]{synthesis_effect()}}).
 }

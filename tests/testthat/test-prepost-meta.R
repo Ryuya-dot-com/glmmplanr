@@ -49,6 +49,9 @@ test_that("missing pretest strata count as misses and coverage keeps its denomin
   p <- evaluate_prepost_design(2, 2, 1-1e-8, c(.1,.2), c(.8,.9),
     reference_pre = 1, subj_sd = 0, item_sd = 0, nsim = 1)
   x <- evaluate_prepost_meta_design(p, data.frame(n_per_arm = c(2,2), n_item = 2), nsim = 2)
+  txt <- report_plan(x, FALSE)
+  expect_match(txt, "Usable primary-study estimates 0/4", fixed = TRUE)
+  expect_match(txt, "joint attainment 0.0% (0/2)", fixed = TRUE)
   expect_true(all(x$replications$failure == "too few usable studies"))
   expect_true(all(x$summary$n_valid == 0 & x$summary$failed_study_fits == 4))
   expect_true(all(x$summary$joint_attainment == 0 & x$summary$detection == 0))

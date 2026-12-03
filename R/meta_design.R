@@ -199,13 +199,14 @@ meta_design_report <- function(x) {
       coverage = "coverage")
     if (sp$criterion == "rope") metrics <- c(metrics, rope_attainment = "ROPE exclusion")
     rates <- vapply(names(metrics), function(key) {
-      if (is.na(row[[key]])) return(NA_character_)
-      sprintf("%s %.1f%% [%.1f, %.1f]", metrics[[key]], 100 * row[[key]],
-        100 * row[[paste0(key, "_lo")]], 100 * row[[paste0(key, "_hi")]])
+      if (key %in% c("width_attainment", "joint_attainment") && is.null(sp$ci_width)) return(NA_character_)
+      if (key %in% c("detection", "joint_attainment") && !can_define_null_target(sp)) return(NA_character_)
+      denom <- if (key == "coverage") row$n_valid else row$attainment_denominator
+      paste(metrics[[key]], report_mc_rate(row[[key]], denom, row[[paste0(key, "_lo")]], row[[paste0(key, "_hi")]]))
     }, character(1))
-    paste(c(sprintf("%s condition: population mean %g %s. Successful syntheses %d/%d, attainment denominator %d, failed study fits %d.",
-      row$condition, row$true_mean, e$unit, row$n_valid, row$nsim,
-      row$attainment_denominator, row$failed_study_fits),
+    paste(c(sprintf("%s condition: population mean %g %s. %s The attainment denominator is %d. Usable primary-study estimates %.0f/%.0f (%d failed).",
+      row$condition, row$true_mean, e$unit, report_interval_yield(row$n_valid, row$nsim, row$coverage),
+      row$attainment_denominator, row$n_studies * as.double(row$nsim) - row$failed_study_fits, row$n_studies * as.double(row$nsim), row$failed_study_fits),
       paste(rates[!is.na(rates)], collapse = ", "),
       if (row$n_valid) sprintf("Mean interval width %g %s.", row$mean_width, e$unit),
       if (!is.na(row$decision_status)) sprintf("Decision: %s.", row$decision_status)), collapse = " ")

@@ -1340,13 +1340,36 @@ plot_pareto_curve <- function(x) {
     ggplot2::theme_bw(base_size = 11)
 }
 
+# Stored rates are full-precision event fractions, including in saved plans.
+report_mc_rate <- function(rate, denominator, lo = NULL, hi = NULL) {
+  if (is.null(rate)) rate <- NA_real_
+  value <- ifelse(denominator == 0, "not estimable (0 eligible replications)",
+    ifelse(is.finite(rate), sprintf("%.1f%% (%.0f/%.0f)", 100 * rate,
+      round(rate * denominator), denominator), "not available"))
+  if (is.null(lo) || is.null(hi)) return(value)
+  ifelse(is.finite(lo) & is.finite(hi), sprintf("%s [%.1f, %.1f]", value, 100 * lo, 100 * hi), value)
+}
+
+report_interval_yield <- function(valid, attempted, coverage) {
+  available <- sprintf("Usable intervals %d/%d.", valid, attempted)
+  # A missing interval cannot contribute to the yield of intervals covering truth.
+  if (is.null(coverage)) coverage <- NA_real_
+  covered <- ifelse(valid == 0, 0, round(coverage * valid))
+  ifelse(valid < attempted & is.finite(covered),
+    paste(available, sprintf("Interval obtained and covering truth in %.0f/%d attempts.", covered, attempted)),
+    available)
+}
+
 #' Write a Sample Size Justification
 #'
 #' Writes an English sample size justification describing the experimental design,
 #' scheduled and expected post-attrition trials, the Pareto trade-off frontier,
 #' percentage-point and conditional logit effects, and estimation failure accounting.
 #' It reports Monte Carlo intervals (Morris et al., 2019) and available sensitivity
-#' results for alternative scenarios and random-slope assumptions.
+#' results for alternative scenarios and random-slope assumptions. GLMM reports show
+#' event counts alongside their denominators. Coverage uses valid intervals. Detection
+#' and width attainment follow the plan's failure policy. When fits fail, the report
+#' also counts attempts that produced an interval covering the true effect.
 #' For a future meta-analysis it gives the model's level codes, the planned
 #' cell contrast and the scale for its estimate and sampling SE (see [synthesis_effect()]).
 #'
@@ -1458,6 +1481,16 @@ report_plan <- function(x, print_output = TRUE) {
   }
   has_null <- can_define_null_target(sp)
   cov_val <- if (sp$scale == "logit") opt$coverage else opt$prob_coverage
+  denom <- if (identical(sp$failure_policy, "conditional")) opt$n_valid else opt$nsim
+  counts <- c(report_interval_yield(opt$n_valid, opt$nsim, cov_val),
+    sprintf("Coverage %s.", report_mc_rate(cov_val, opt$n_valid)),
+    if (has_null) sprintf("Detection %s.", report_mc_rate(opt$power, denom)),
+    if (!is.null(sp$ci_width) && !is.null(opt$aipe_prob))
+      sprintf("Width attainment %s.", report_mc_rate(opt$aipe_prob, denom)),
+    if (has_null && !is.null(sp$ci_width) && !is.null(opt$joint_prob))
+      sprintf("Detection and width in the same replication %s.", report_mc_rate(opt$joint_prob, denom)),
+    if (sp$criterion == "rope") sprintf("ROPE exclusion %s.", report_mc_rate(opt$rope_excl_prob, denom)))
+  details <- c(paste(counts, collapse = " "), details)
   val_info <- assess_inferential_validity(cov_val, opt$n_valid, sp$alpha, has_null = has_null)
   if (identical(val_info$status, "caution_low_coverage")) {
     details <- c(details, sprintf(
