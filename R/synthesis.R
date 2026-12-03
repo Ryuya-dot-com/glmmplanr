@@ -17,6 +17,10 @@
 #'   `scale_link` (scale identification, anchors, linking and DIF),
 #'   `standardization` (denominator, population and its uncertainty),
 #'   `meaningful_difference` (include units) and `assumption_source` as needed.
+#'   For baseline-dependent effects record `baseline_unit`, `baseline_use`,
+#'   `baseline_stratum`, and `reference_weights`. For a gain specify
+#'   `gain_numerator` and `gain_denominator`, including the aggregation order
+#'   and handling of zero denominators. These are reporting fields.
 #'   For between-study sampling use `item_sampling` ("independent",
 #'   "fixed_bank" or "shared_bank") and `participant_sampling` ("independent"
 #'   or "overlapping"). Descriptions document the protocol. Writing a covariate,
@@ -127,6 +131,8 @@ synthesis_effect <- function(x) {
     reconstruction_ref = NA_character_, observed_cell_probabilities = NA_character_,
     effect_covariance_ref = NA_character_, stringsAsFactors = FALSE)
   text <- paste(c(statement, notes, unspecified, text,
+    if (any(c("gain_numerator", "gain_denominator") %in% names(protocol)))
+      "The gain definition documents the protocol. The computed handoff uses the stated model contrast and unit; a nonlinear relative gain requires a separate estimate and sampling SE.",
     sprintf("After collection enter yi = [estimate] and sei = [sampling SE], both in %s.", unit)),
     collapse = " ")
   list(effect_col = x$effect_col, weights = weights, coding = des$contrast, scale = x$scale,
@@ -139,7 +145,8 @@ synthesis_effect <- function(x) {
 reporting_fields <- c("study_id", "cohort_id", "effect_id", "role", "outcome", "timepoint",
     "comparison", "learners", "items", "analysis_set", "adjustment", "related_effects",
     "scale_link", "standardization", "meaningful_difference", "assumption_source",
-    "item_sampling", "participant_sampling")
+    "item_sampling", "participant_sampling", "baseline_unit", "baseline_use",
+    "baseline_stratum", "reference_weights", "gain_numerator", "gain_denominator")
 
 validate_reporting <- function(x) {
   if (is.null(x) || identical(x, list())) return(list())

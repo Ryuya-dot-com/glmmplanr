@@ -1,5 +1,7 @@
 # glmmplanr 0.1.1
 
+* `evaluate_prepost_design()` evaluates one binary pretest and one posttest on the same learner-item pairs in two arms. It reports separate sample-size performance and observed-data handoffs for an all-pair standardized posttest difference and a difference among observed pre-incorrect pairs. Baseline and gain definitions can be recorded in the existing GLMM protocol fields.
+
 * `specify_target(reporting = list(...))` records the outcome, scoring, time window, comparison and target populations. `synthesis_effect()$handoff` returns a study-effect row with separate fields for planning assumptions and observed estimates, sampling SEs and analysis details. Rasch recovery plans can document a cross-calibration link.
 * `report_plan()` also reads independent-study meta-analysis results. It shows the allocations, heterogeneity scale, pooled decision rule, simulation denominators, and uncertainty about attainment. Declared shared items or overlapping cohorts require a corresponding dependence model.
 

@@ -2407,6 +2407,51 @@ At 75% sensitivity and 85% specificity in the same high-knowledge profile, upper
 
 With effect modification, the calibrated eight-point acquisition contrast averages over truly unknown pairs. Its true value at vocabulary size −1 SD is +2.78 pp and at +1 SD is +16.68 pp. The same model family supports a marginal null with opposing subgroup effects (−5.12 and +8.62 pp). This separates effect modification in acquisition from the changing contribution of retention to posttest scores.
 
+#### Posttest adjustment versus restriction using observed pretest correctness
+
+[`prepost_design.R`](prepost_design.R) evaluates two equally sized arms, 20
+items shared within a study, one pretest and one posttest. The public
+`evaluate_prepost_design()` fits two crossed logistic random-intercept models
+to the same responses. The all-pair model includes arm, observed pretest and
+their interaction, then averages probability differences with fixed weights
+0.60/0.40. The second analysis keeps observed pre-incorrect pairs and fits arm.
+The assumed control posttest probabilities are .30 after an error and .80
+after a correct response. Under the alternative, treatment probabilities
+are .42 and .82. The respective true differences are 8 and 12 percentage
+points. In the null cases both within-stratum treatment differences are zero.
+
+The design crosses 24 or 48 learners per arm with pre/post correlations of
+0 or .6 in the learner and item intercepts (SDs .6 and .4). The posttest
+intercepts are calibrated against the distribution selected by the observed
+pretest. With shared effects this distribution differs by pretest stratum,
+while the working GLMM marginalizes over Gaussian posttest intercepts.
+Detection, coverage, bias, mean full interval width and retained pair counts
+are in [the results](prepost_design.csv), with one row per estimand. Rate
+intervals are pointwise 95% Wilson Monte Carlo intervals. A separate seed
+repeats the null case at 48 learners per arm and correlation .6.
+
+All 18,432 fits were valid across the nine cases. With zero pre/post
+intercept correlation, increasing from 24 to 48 learners per arm raised
+detection from 50.3% to 77.8% for the 8-point all-pair effect and from
+63.1% to 90.0% for the 12-point pre-incorrect effect. Mean full widths were
+16.05 to 11.39 and 20.29 to 14.37 points, respectively. The subset has fewer
+observations and a larger assumed effect. These detection rates cannot rank
+the two estimators for a common target.
+
+At 48 per arm and correlation .6 the pre-incorrect null detection rate was
+81/1,024 (7.9%, Wilson interval 6.4–9.7%) and 57/1,024 on the independent
+recheck (5.6%, 4.3–7.1%). The corresponding all-pair counts were 69 and
+52. The recheck was chosen after inspecting the first run. Neither the exact
+size of that first deviation nor blanket 95% coverage is established.
+Source tests also compare calibrated probabilities to independent numerical
+integration and replay both estimates against separate `lme4` fits.
+
+Reproduce from the repository root with the matching package installed:
+
+```sh
+Rscript validation/prepost_design.R
+```
+
 ### 4F. Vocabulary recall at the floor and ceiling
 
 The target is the average retrieval-practice minus restudy difference in delayed binary meaning recall for new learners and words. All learner–word pairs are initially unknown. Give each learner the same number of opportunities per word and hold the feedback and test delay fixed. A layout `N_J_m` uses `N` learners, a `J`-word bank, and `m` taught words per learner. Cross 48, 96, and 144 learners with 16-, 32-, and 48-word banks at `m = 16`. Add `96_48_8`, `96_48_24`, `32_48_48`, `48_32_32`, and `64_24_24`. The 14 layouts let us vary the number of learners, distinct words, and observations per word. Partial presentation uses overlapping lists of four-word blocks, with two equally frequent method versions per list. All schedules have one connected component and exactly `m/2` responses per learner per method and `N*m/(2*J)` per word per method. Each observed learner–word pair contributes one response.

@@ -1355,7 +1355,7 @@ plot_pareto_curve <- function(x) {
 #'   For independent-study meta-analysis plans it reports study sizes, assumed
 #'   cell probabilities and heterogeneity, pooled decision rules, simulation
 #'   denominators and Monte Carlo intervals.
-#' @param x A result from [optimize_sample_size()], [evaluate_meta_design()],
+#' @param x A result from [optimize_sample_size()], [evaluate_meta_design()], [evaluate_prepost_design()],
 #'   [plan_rasch_fixed_bank()], or [plan_rasch_precision()].
 #' @param print_output Logical; if `TRUE` (default), prints the formatted text
 #'   to the console and returns it invisibly.
@@ -1375,14 +1375,14 @@ report_plan <- function(x, print_output = TRUE) {
   meta <- inherits(x, "glmmplanr_meta_design") || (is.list(x) &&
     all(c("studies", "summary", "replications", "tau", "min_studies") %in% names(x)) &&
     inherits(x$spec, "glmmplanr_spec"))
-  if (meta || inherits(x, "glmmplanr_rasch")) {
-    txt <- if (meta) meta_design_report(x) else rasch_report(x)
+  if (meta || inherits(x, c("glmmplanr_prepost", "glmmplanr_rasch"))) {
+    txt <- if (meta) meta_design_report(x) else if (inherits(x, "glmmplanr_prepost")) prepost_report(x) else rasch_report(x)
     if (!print_output) return(txt)
     cat(txt, "\n")
     return(invisible(txt))
   }
   if (!inherits(x, "glmmplanr_result")) {
-    cli::cli_abort("Supply a GLMM, independent-study meta-analysis, or Rasch planning result.")
+    cli::cli_abort("Supply a GLMM, pre/post, independent-study meta-analysis, or Rasch planning result.")
   }
   opt <- x$optimal
   sp <- x$spec
