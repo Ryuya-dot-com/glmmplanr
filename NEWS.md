@@ -1,5 +1,6 @@
 # glmmplanr 0.1.1
 
+* `plot()` now displays planned and null rates for fixed-word direct comparisons and independent-study synthesis plans. `plot_meta_designs()` compares saved synthesis candidates with event counts, eligible denominators and Monte Carlo intervals.
 * `evaluate_fixed_word_design()` evaluates randomized comparisons on a prespecified word list. The plan retains arm-level failure reasons, marginal Post differences and SEs, counts under the planned and null effects, and an observed-effect handoff.
 
 * GLMM planning reports show the counts behind detection, coverage and prespecified precision targets, including the number of attempts yielding a usable interval that covers the truth. Independent-study reports also count usable primary-study estimates across replications.

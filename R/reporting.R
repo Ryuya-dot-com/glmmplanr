@@ -1394,10 +1394,7 @@ report_plan <- function(x, print_output = TRUE) {
     cli::cli_abort("{.arg print_output} must be TRUE or FALSE.")
   }
 
-  # The first 0.1.1 meta-design results were saved as plain lists.
-  meta <- inherits(x, "glmmplanr_meta_design") || (is.list(x) &&
-    all(c("studies", "summary", "replications", "tau", "min_studies") %in% names(x)) &&
-    inherits(x$spec, "glmmplanr_spec"))
+  meta <- is_meta_design(x)
   if (meta || inherits(x, c("glmmplanr_prepost_meta", "glmmplanr_prepost", "glmmplanr_fixed_word", "glmmplanr_rasch"))) {
     txt <- if (meta) meta_design_report(x) else if (inherits(x, "glmmplanr_prepost_meta")) {
       prepost_meta_report(x)

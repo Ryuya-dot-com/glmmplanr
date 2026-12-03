@@ -50,6 +50,7 @@ study counts and failure messages, normalized study sizes and scheduled
 trial burdens (\code{studies}), the primary-study \code{effect}, and the settings.
 \code{\link[=report_plan]{report_plan()}} describes the protocol, assumptions, study allocations,
 thresholds and results from the saved object.
+Use \code{\link[=plot_meta_designs]{plot_meta_designs()}} to plot one or more saved candidates.
 }
 \description{
 Each row represents a new study drawing its own participants and items from

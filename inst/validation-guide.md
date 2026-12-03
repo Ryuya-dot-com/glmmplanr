@@ -222,6 +222,13 @@ MC intervals are retained in the repository's validation suite.
 
 ## Reading and Customizing Simulation Figures
 
+For fixed-word comparisons and independent-study synthesis plans, use
+`plot(plan)` for the planned effect and `plot(plan, condition = "null")` for
+false-positive rates. Use `plot_meta_designs()` for a named list of synthesis
+candidates. Events/eligible gives the denominator used for each plotted
+rate. Coverage is unavailable when zero intervals were obtained. The
+pointwise Monte Carlo intervals describe uncertainty in each simulated rate.
+
 Static plots use `ggplot2::theme_bw()` with automatic titles, subtitles and
 captions hidden by default. This styling choice follows the package user's
 preference; the papers below do not prescribe this ggplot theme. Axis names,

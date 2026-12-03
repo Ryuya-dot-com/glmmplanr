@@ -21,6 +21,11 @@ is byte-identical across this correction; its existing evidence is retained.
 
 ## Randomized direct comparison on fixed B words
 
+The [direct planned](design_plots/fixed-word-planned.png), [direct null](design_plots/fixed-word-null.png),
+[synthesis planned](design_plots/synthesis-planned.png) and [synthesis null](design_plots/synthesis-null.png)
+figures use the saved benchmark summaries. Run `Rscript --vanilla validation/design_plots.R`
+from the source root with the package installed to reproduce all four without rerunning simulations.
+
 Run `Rscript --vanilla validation/fixed_word_direct.R validation/fixed_word_direct.csv`
 with the package installed and `lme4`, `numDeriv` and `statmod` available.
 The script reconstructs both conditions of a 108-versus-144 learner design

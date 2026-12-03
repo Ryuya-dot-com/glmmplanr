@@ -34,6 +34,8 @@ For a randomized comparison on the same fixed vocabulary, `evaluate_fixed_word_d
 
 For a future meta-analysis of independent studies, use `synthesis_effect(spec)` to identify the effect and sampling SE to report, and `evaluate_meta_design(spec, studies, tau)` to compare prespecified sets of study sizes. Each study samples new learners and items. The [worked example](vignettes/planning-workflows.Rmd#independent-studies) compares two allocations of the same 720 learners.
 
+Use `plot(plan)` and `plot(plan, condition = "null")` on either a fixed-word direct plan or an independent-study synthesis plan. To compare saved syntheses together, use `plot_meta_designs(list(A = plan_a, B = plan_b))`. The figures return editable `ggplot` objects with pointwise Monte Carlo intervals and event counts.
+
 For a large item bank or stimulus pool, first define admissible candidate
 sets, then compare their measurement or experimental precision and required
 sample sizes. The [150-item worked example](inst/validation-guide.md#item-pool-planning)

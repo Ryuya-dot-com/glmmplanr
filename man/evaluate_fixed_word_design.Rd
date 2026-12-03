@@ -48,6 +48,7 @@ effect per candidate, with empty observed estimate and SE), and \code{settings}.
 Candidate rows are alternative protocols for one study. The handoff for
 the selected protocol applies after data collection.
 Use \code{\link[=report_plan]{report_plan()}} for a report or \code{\link[=synthesis_effect]{synthesis_effect()}} for the handoff.
+Use \link[=plot_design_performance]{plot()} to compare candidates graphically.
 }
 \description{
 Compares candidate designs for one study. Learners are randomly allocated

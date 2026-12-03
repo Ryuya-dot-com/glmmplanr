@@ -46,6 +46,7 @@
 #'   trial burdens (`studies`), the primary-study `effect`, and the settings.
 #'   [report_plan()] describes the protocol, assumptions, study allocations,
 #'   thresholds and results from the saved object.
+#'   Use [plot_meta_designs()] to plot one or more saved candidates.
 #' @examples
 #' des <- design_crossed(list(condition = c("A", "B")), allocation = "latin_square")
 #' dgp <- calibrate_dgp(des, c(.45, .55), subj_sd = .4, item_sd = .3)
@@ -170,6 +171,13 @@ evaluate_meta_design <- function(spec, studies, tau = 0, nsim = 100L, seed = 1L,
   structure(list(summary = do.call(rbind, summaries), replications = draws, studies = sizes,
     effect = effect, spec = spec, tau = tau, min_studies = min_studies, seed = seed),
     class = c("glmmplanr_meta_design", "list"))
+}
+
+# Early 0.1.1 plans were saved as plain lists.
+is_meta_design <- function(x) {
+  inherits(x, "glmmplanr_meta_design") || (is.list(x) &&
+    all(c("studies", "summary", "replications", "tau", "min_studies") %in% names(x)) &&
+    inherits(x$spec, "glmmplanr_spec"))
 }
 
 meta_design_report <- function(x) {

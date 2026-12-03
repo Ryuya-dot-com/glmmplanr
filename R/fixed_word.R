@@ -46,6 +46,7 @@
 #'   Candidate rows are alternative protocols for one study. The handoff for
 #'   the selected protocol applies after data collection.
 #'   Use [report_plan()] for a report or [synthesis_effect()] for the handoff.
+#'   Use [plot()][plot_design_performance] to compare candidates graphically.
 #' @examples
 #' layouts <- data.frame(n_reference = c(5, 24), n_comparison = c(5, 24),
 #'                       words_a = c(3, 10), words_b = c(2, 10))

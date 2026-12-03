@@ -1149,6 +1149,14 @@ lapply(comparisons, function(x) x$summary[
 cat(report_plan(comparisons$twelve_sites, print_output = FALSE))
 ```
 
+```{r plot-meta-candidates, eval=requireNamespace("metafor", quietly=TRUE), fig.width=9, fig.height=3.4, fig.alt="Two pooled designs compared by usable intervals, detection, width, joint attainment and coverage"}
+plot_meta_designs(comparisons)
+```
+
+Use `plot(comparisons$twelve_sites, condition = "null")` for one candidate's
+false-positive rate or `plot_meta_designs(comparisons, condition = "null")`
+for both. Counts show how many replications were eligible for each rate.
+
 Each outer replication contains all the specified studies. The planned row compares the pooled interval with the mean true effect across the population of studies, integrating over the variation in the coefficient. The null row retains that variation and centers the mean on zero. Detection in the null row measures false positives. The joint criterion counts replications in which the interval both excludes zero and meets the width limit. The report counts usable primary-study estimates across all attempts and shows how many pooled intervals cover the population mean. For example, if only 30 of 4,096 replications yield a usable interval and all 30 cover the truth, conditional coverage is 30/30 and the chance of obtaining a covering interval is estimated as 30/4,096. A directly shared list of words would require a different sampling assumption.
 
 ### When each learner answers the same item before and after teaching {#observed-pretest}
@@ -1291,6 +1299,15 @@ direct$summary[c("design_id", "condition", "truth_pp", "valid", "attempted",
                  "detected", "covered", "within_width", "detected_within_width")]
 synthesis_effect(direct)$handoff[c("design_id", "comparison", "assumed_value", "yi", "sei")]
 ```
+
+```{r plot-direct-candidates, fig.width=9, fig.height=3.4, fig.alt="Two fixed-word designs compared using their saved simulation rates and eligible counts"}
+plot(direct)
+```
+
+`plot(direct, condition = "null")` shows the false-positive rate and coverage
+under zero effect. When no intervals are usable, conditional coverage is
+marked as not estimable. The horizontal bars quantify Monte Carlo uncertainty.
+To customize a figure, add e.g. `ggplot2::labs(title = "Planned vocabulary study")`.
 
 Eight replications illustrate the output. Use the Monte Carlo intervals in
 `report_plan(direct)` to judge the precision of a real comparison. The
