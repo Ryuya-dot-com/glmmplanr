@@ -1198,6 +1198,36 @@ an estimate and SE for that ratio-based endpoint. When jointly synthesizing
 the two overlapping GLMM estimates, obtain their sampling covariance from
 the observed study.
 
+### Six larger or twelve smaller pre/post studies {#prepost-meta}
+
+Suppose 576 learners are available and each answers 20 items twice. Six
+studies can enroll 48 learners per arm, or twelve studies can enroll 24 per
+arm. Each study samples its own learners and words. The twelve-study plan
+therefore samples 240 item slots across studies, compared with 120 for the
+six-study plan. Recruitment totals and response counts are the same.
+
+```{r prepost-meta, eval=requireNamespace("metafor", quietly=TRUE)}
+layouts <- list(six = data.frame(n_per_arm = rep(48L, 6), n_item = 20L),
+                twelve = data.frame(n_per_arm = rep(24L, 12), n_item = 20L))
+pooled <- lapply(layouts, function(studies)
+  evaluate_prepost_meta_design(paired, studies, pre0_sd_pp = 6, width_pp = 8,
+                               nsim = 2, seed = 934L))
+pooled$twelve$summary[c("condition", "analysis", "true_mean", "n_valid",
+  "detection", "mean_width", "width_attainment", "coverage")]
+```
+
+The hypothetical treatment effect among observed pre-incorrect pairs is
+either 6 or 18 points with equal probability in each planned study. The
+standardized effects are 4.4 and 11.6 points. Coverage is evaluated against
+the population means of 12 and 8 points, respectively. Under the null both
+means are zero and the spread persists. The two draws above illustrate
+the API. Use the simulated frequency of a full interval width at most
+8 points alongside coverage and false positives when choosing a design.
+Inspect `study_fits` for missing primary estimates. Pools with fewer than
+`min_studies` usable estimates count as misses for attainment. Each study
+contributes once to each of the two separate analyses.
+
+
 ### Recover the same delayed-test effect from two study reports {#observed-study-contrast}
 
 Suppose two independent labs prespecified the **conditional log odds ratio of a correct delayed-test response, new versus usual teaching**. Both fit ordinary logistic models with participant and item random intercepts and the same covariate adjustments. The following coefficient summaries are illustrative. Study A measured the delayed outcome and coded usual teaching as 0 and new teaching as 1. Its slope of 0.30 and SE of 0.12 can be entered directly.

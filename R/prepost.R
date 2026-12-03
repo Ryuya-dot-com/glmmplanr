@@ -81,43 +81,11 @@ evaluate_prepost_design <- function(n_per_arm, n_item, pre_prob, post_pre0, post
     reference_pre = reference_pre, subj_sd = subj_sd, item_sd = item_sd,
     pre_post_cor = pre_post_cor, nsim = nsim, seed = seed)
   offsets <- prepost_offsets(settings)
-  weights <- c(1 - reference_pre, reference_pre)
-  truth <- unname(100 * (post[, "treatment"] - post[, "control"]))
-  truth <- c(adjusted = sum(weights * truth), pre0 = truth[1L])
-  models <- list(
-    adjusted = design_crossed(list(arm = arms, pre = c("incorrect", "correct")),
-      between_subj = "arm", contrast = "treatment"),
-    pre0 = design_crossed(list(arm = arms), between_subj = "arm", contrast = "treatment"))
-  specs <- lapply(names(models), function(id) {
-    all_pairs <- id == "adjusted"
-    d <- models[[id]]
-    cell_p <- if (all_pairs) as.vector(post) else post[1L, ]
-    w <- if (all_pairs) c(-weights, weights) else c(-1, 1)
-    g <- calibrate_dgp(d, cell_p, subj_sd = subj_sd, item_sd = item_sd)
-    specify_target(g, "arm", scale = "pp", analysis_re = "intercept_only",
-      prob_se_method = "joint_delta", control = target_control(contrast_weights = w),
-      reporting = reporting)
-  })
-  names(specs) <- names(models)
-  # A balanced between-learner allocation is exchangeable under random sampling.
-  n_subj <- 2 * n_per_arm
-  trials <- data.frame(subj_id = rep(seq_len(n_subj), each = n_item),
-    item_id = rep(seq_len(n_item), n_subj))
-  arm <- as.integer(trials$subj_id > n_per_arm)
-  draw <- function(i) {
-    normals <- function() subj_sd * stats::rnorm(n_subj)[trials$subj_id] +
-      item_sd * stats::rnorm(n_item)[trials$item_id]
-    u <- normals()
-    pre <- stats::rbinom(nrow(trials), 1L, stats::plogis(offsets$pre + u))
-    v <- pre_post_cor * u + sqrt(1 - pre_post_cor^2) * normals()
-    cell <- 1L + pre + 2L * arm
-    trials$y <- stats::rbinom(nrow(trials), 1L, stats::plogis(offsets$post[cell] + v))
-    pre0 <- pre == 0L
-    rbind(prepost_fit(trials, cell, specs$adjusted, "adjusted", i),
-      prepost_fit(trials[pre0, , drop = FALSE], 1L + arm[pre0], specs$pre0, "pre0", i))
-  }
-  rows <- with_rng_stream(seed, do.call(rbind, lapply(seq_len(nsim), draw)))
-  summary <- do.call(rbind, lapply(names(models), function(id) {
+  specs <- prepost_specs(settings, reporting)
+  truth <- prepost_truth(settings)
+  draw <- prepost_sampler(n_per_arm, n_item, settings, specs)
+  rows <- with_rng_stream(seed, do.call(rbind, lapply(seq_len(nsim), draw, offsets = offsets)))
+  summary <- do.call(rbind, lapply(names(specs), function(id) {
     a <- rows[rows$analysis == id, ]
     ok <- a$status == "valid"
     err <- a$estimate_pp[ok] - truth[[id]]
@@ -132,7 +100,7 @@ evaluate_prepost_design <- function(n_per_arm, n_item, pre_prob, post_pre0, post
       coverage = if (any(ok)) cover/sum(ok) else NA_real_, coverage_lo = ci[1], coverage_hi = ci[2],
       detected = detect, detection = detect/nsim, detection_lo = di[1], detection_hi = di[2], row.names = NULL)
   }))
-  handoff <- do.call(rbind, lapply(names(models), function(id) {
+  handoff <- do.call(rbind, lapply(names(specs), function(id) {
     row <- synthesis_effect(specs[[id]])$handoff
     row$analysis <- id
     row$effect_id <- if (is.null(reporting$effect_id)) id else paste(reporting$effect_id, id, sep = "/")
@@ -151,6 +119,56 @@ evaluate_prepost_design <- function(n_per_arm, n_item, pre_prob, post_pre0, post
   }))
   structure(list(summary = summary, handoff = handoff, replications = rows, settings = settings),
     class = c("glmmplanr_prepost", "list"))
+}
+
+prepost_truth <- function(s) {
+  diff <- unname(100 * (s$post[, "treatment"] - s$post[, "control"]))
+  c(adjusted = sum(c(1 - s$reference_pre, s$reference_pre) * diff), pre0 = diff[1L])
+}
+
+prepost_specs <- function(s, reporting = NULL) {
+  arms <- colnames(s$post)
+  post <- s$post
+  weights <- c(1 - s$reference_pre, s$reference_pre)
+  models <- list(
+    adjusted = design_crossed(list(arm = arms, pre = c("incorrect", "correct")),
+      between_subj = "arm", contrast = "treatment"),
+    pre0 = design_crossed(list(arm = arms), between_subj = "arm", contrast = "treatment"))
+  specs <- lapply(names(models), function(id) {
+    all_pairs <- id == "adjusted"
+    d <- models[[id]]
+    cell_p <- if (all_pairs) as.vector(post) else post[1L, ]
+    w <- if (all_pairs) c(-weights, weights) else c(-1, 1)
+    g <- calibrate_dgp(d, cell_p, subj_sd = s$subj_sd, item_sd = s$item_sd)
+    specify_target(g, "arm", scale = "pp", analysis_re = "intercept_only",
+      prob_se_method = "joint_delta", control = target_control(contrast_weights = w),
+      reporting = reporting)
+  })
+  names(specs) <- names(models)
+  specs
+}
+
+prepost_sampler <- function(n_per_arm, n_item, s, specs) {
+  subj_sd <- s$subj_sd
+  item_sd <- s$item_sd
+  pre_post_cor <- s$pre_post_cor
+  # A balanced between-learner allocation is exchangeable under random sampling.
+  n_subj <- 2 * n_per_arm
+  trials <- data.frame(subj_id = rep(seq_len(n_subj), each = n_item),
+    item_id = rep(seq_len(n_item), n_subj))
+  arm <- as.integer(trials$subj_id > n_per_arm)
+  function(i, offsets) {
+    normals <- function() subj_sd * stats::rnorm(n_subj)[trials$subj_id] +
+      item_sd * stats::rnorm(n_item)[trials$item_id]
+    u <- normals()
+    pre <- stats::rbinom(nrow(trials), 1L, stats::plogis(offsets$pre + u))
+    v <- pre_post_cor * u + sqrt(1 - pre_post_cor^2) * normals()
+    cell <- 1L + pre + 2L * arm
+    trials$y <- stats::rbinom(nrow(trials), 1L, stats::plogis(offsets$post[cell] + v))
+    pre0 <- pre == 0L
+    rbind(prepost_fit(trials, cell, specs$adjusted, "adjusted", i),
+      prepost_fit(trials[pre0, , drop = FALSE], 1L + arm[pre0], specs$pre0, "pre0", i))
+  }
 }
 
 # Integrate the post random intercept distribution conditional on observed pre.

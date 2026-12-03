@@ -21,6 +21,7 @@ to its specified model, estimator, and success criterion.
 
 | Your planning goal | Start here |
 |---|---|
+| Compare the precision of pooling 6 larger or 12 smaller independent pre/post studies | [Pre/post meta-analysis example](vignettes/planning-workflows.Rmd#prepost-meta) |
 | Plan adjusted posttest accuracy and accuracy after a pretest error in two arms | [`evaluate_prepost_design()` example](vignettes/planning-workflows.Rmd#observed-pretest) |
 | Find combinations of **participants × items** that achieve target power or CI width | `design_crossed()` → `calibrate_dgp()` → `specify_target()` → `optimize_sample_size()` |
 | Check Type I error, power, and CI coverage at **one specific design** `(N_subj, N_item)` | `validate_design_point()` |

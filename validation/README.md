@@ -2452,6 +2452,79 @@ Reproduce from the repository root with the matching package installed:
 Rscript validation/prepost_design.R
 ```
 
+#### Two-stage synthesis of observed pre/post effects across independent studies
+
+The design comparison holds total recruitment (576 learners), items per
+learner (20), and scored responses (23,040 across two occasions) constant.
+Six studies sample 120 item slots in total and twelve sample 240. Each study
+draws its own learners and items. The study-level models, observed pretest
+strata, and fixed 40% pre-correct standardization match the single-study
+example above. Subject and item logit SDs are 0.6 and 0.4. The pre/post
+random-intercept correlations are 0 and 0.6. With study differences, the
+treatment pre-incorrect transition is equally likely to be six points above
+or below its central value. The population SD of the standardized contrast
+is then 3.6 points. Planned population means are 8 points (adjusted) and
+12 points (pre-incorrect). Under the null both means are zero at the same
+between-study SDs.
+
+The [grid script](prepost_meta_design.R) draws new binary responses and fits
+both GLMMs in every primary study, then pools each contrast separately using
+REML and an unmodified Knapp-Hartung t interval. The comparison uses 1,024
+independent meta-analyses per layout, correlation, spread and condition. The
+[32 summary rows](prepost_meta_design.csv) include all 294,912 valid primary
+fits and 32,768 pooled intervals. Detection and width attainment count all
+attempts. Coverage counts intervals containing the population mean among
+successful syntheses. Width is the full 95% interval width in percentage
+points. Each rate has a pointwise Wilson interval. The shared summary also
+reports the fraction of intervals wholly outside the package default range
+of −3 to +3 points (`rope_attainment`). The decision in this comparison uses
+joint detection and width attainment.
+
+| Planned effect, pre/post correlation 0.6 | Between-study SD for pre-incorrect effect (pp) | Studies | Detection | Mean width (pp) | Width ≤8 pp | Coverage |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Adjusted | 0 | 6 | 100% | 5.92 | 85.6% | 95.9% |
+| Adjusted | 0 | 12 | 100% | 5.16 | 98.9% | 94.5% |
+| Pre-incorrect | 0 | 6 | 100% | 7.37 | 62.2% | 94.2% |
+| Pre-incorrect | 0 | 12 | 100% | 6.43 | 87.5% | 94.4% |
+| Adjusted | 6 | 6 | 93.9% | 9.45 | 28.7% | 93.3% |
+| Adjusted | 6 | 12 | 99.8% | 6.82 | 81.5% | 94.8% |
+| Pre-incorrect | 6 | 6 | 94.7% | 14.40 | 4.2% | 94.0% |
+| Pre-incorrect | 6 | 12 | 100% | 9.86 | 15.3% | 95.2% |
+
+Three of the 32 pointwise coverage intervals had an upper bound below 95%.
+These were the homogeneous 12-study adjusted null at correlation 0 (93.6%),
+the heterogeneous six-study pre-incorrect null at correlation 0 (93.6%),
+and the heterogeneous six-study adjusted alternative at correlation 0.6
+(93.3%). The first was selected for an [independent null recheck](prepost_meta_null_recheck.csv)
+after the homogeneous simulation. Its original false-positive rate was
+66/1,024 (6.45%, Wilson 5.10–8.12%). The recheck gave 203/4,096 (4.96%,
+4.33–5.66%). These are pointwise assessments across different scenarios.
+
+The two heterogeneous 12-study adjusted designs had initial joint-attainment
+intervals spanning 80%. An [independent precision follow-up](prepost_meta_precision_recheck.csv)
+used 8,192 replications per correlation and condition. At correlation 0,
+joint attainment was 81.60% (95% Wilson 80.75–82.43%). At 0.6 it was
+80.29% (79.41–81.13%), leaving the 80% decision indeterminate. At 0.6
+the pre-incorrect joint rate was 14.64%. All 12 studies were required.
+Two of 8,192 planned adjusted syntheses at correlation 0.6 lacked an
+interval because one primary fit reached its iteration limit in each.
+Those two attempts count as misses for attainment. Planned adjusted coverage
+was 94.79% among the 8,190 valid intervals. Across both correlations the
+heterogeneous null false-positive rates were 5.55–5.73% for both targets.
+For example, the adjusted null at correlation 0.6 gave 5.55% (5.08–6.07%).
+The follow-ups were chosen after inspecting the grid and are reported
+separately. Their pointwise intervals do not account for selecting scenarios.
+
+Reproduce the grid from the repository root with the matching package
+installed. Checkpoints retain every primary estimate, SE, population truth,
+and pooled interval. Worker count affects execution order only.
+
+```sh
+Rscript validation/prepost_meta_design.R checkpoints/grid 10 all
+Rscript validation/prepost_meta_followup.R checkpoints/null 10 null
+Rscript validation/prepost_meta_followup.R checkpoints/precision 10 precision
+```
+
 ### 4F. Vocabulary recall at the floor and ceiling
 
 The target is the average retrieval-practice minus restudy difference in delayed binary meaning recall for new learners and words. All learner–word pairs are initially unknown. Give each learner the same number of opportunities per word and hold the feedback and test delay fixed. A layout `N_J_m` uses `N` learners, a `J`-word bank, and `m` taught words per learner. Cross 48, 96, and 144 learners with 16-, 32-, and 48-word banks at `m = 16`. Add `96_48_8`, `96_48_24`, `32_48_48`, `48_32_32`, and `64_24_24`. The 14 layouts let us vary the number of learners, distinct words, and observations per word. Partial presentation uses overlapping lists of four-word blocks, with two equally frequent method versions per list. All schedules have one connected component and exactly `m/2` responses per learner per method and `N*m/(2*J)` per word per method. Each observed learner–word pair contributes one response.

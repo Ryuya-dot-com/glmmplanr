@@ -6,6 +6,24 @@
 
 Validation includes a same-response comparison to direct `lme4` fits and `metafor` pooling, an analytic equal-SE case, and a numerical integration check of the marginal mean and its null. The independent-study benchmark in the source repository (validation/independent_meta_design.R) compares 12 studies of 60 people and 24 items with eight studies of 90 people and 48 items. Both conditions use independent item samples and common population distributions. These validations apply to the tested inputs and estimators.
 
+For binary pre/post studies, `evaluate_prepost_meta_design()` uses the fixed
+standardization weights of a plan from `evaluate_prepost_design()`. Each study
+contributes one estimate to the adjusted synthesis and one to a separate
+pre-incorrect synthesis. In the 576-learner comparison each participant
+answers 20 items twice. With pre/post random-intercept correlation 0.6 and
+between-study SD of 6 pp in the treatment pre-incorrect transition, the
+initial 1,024 draws gave mean full widths of 9.45 versus 6.82 pp for the
+adjusted effect and 14.40 versus 9.86 pp for pre-incorrect effects (six
+versus twelve studies). A shared word bank and repeated use of the same
+learners across studies introduce dependence beyond this simulation.
+For twelve studies with this heterogeneity, an independent 8,192-replication
+follow-up found 80.29% joint detection and width attainment for the adjusted
+effect at correlation 0.6 (95% Monte Carlo interval 79.41–81.13%) and
+14.64% for the pre-incorrect effect. The adjusted null false-positive rate
+was 5.55%. Study fits and pooled intervals are retained by the public function.
+The source repository includes the inputs and summary tables under
+`validation/prepost_meta_design.R` and `validation/prepost_meta_followup.R`.
+
 ## Built-in Estimation and External Checks
 
 The default planning engines are `bayes_laplace` for crossed binary GLMM
