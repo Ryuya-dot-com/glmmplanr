@@ -106,6 +106,47 @@ test_that("population probability truth and null integrate study heterogeneity",
   expect_equal(independent_mean(meta_null_center(spec, tau)), 0, tolerance = 1e-6)
 })
 
+test_that("large between-study SDs preserve probability truth and the zero-mean null", {
+  d <- design_crossed(list(group = c("A", "B")), contrast = "treatment")
+  g <- calibrate_dgp(d, c(.02, .20), subj_sd = .6, item_sd = .4)
+  for (estimand in c("marginal", "conditional")) {
+    s <- specify_target(g, "group", scale = "pp", control = target_control(prob_estimand = estimand))
+    independent <- function(beta, tau) {
+      mu <- drop(d$X_cells %*% beta)
+      sigma <- sqrt((d$X_cells[, s$effect_col] * tau)^2 +
+                      if (estimand == "marginal") .52 else 0)
+      # Exchange the order of integration: average the normal CDF over
+      # logistic error, independently of the normal-density implementation.
+      p <- mapply(function(m, sd) {
+        if (sd == 0) return(plogis(m))
+        integrate(function(e) dlogis(e) * pnorm((m - e)/sd), -Inf, Inf, rel.tol = 1e-11)$value
+      }, mu, sigma)
+      100 * sum(s$contrast_weights * p)
+    }
+    for (tau in c(0, 5, 10)) {
+      expect_equal(meta_effect_mean(s, g$beta, tau), independent(g$beta, tau), tolerance = 1e-8)
+      expect_lt(abs(independent(meta_null_center(s, tau), tau)), 1e-8)
+    }
+  }
+})
+
+test_that("ambiguous study layouts fail before allocating trials", {
+  skip_if_not_installed("metafor")
+  g <- calibrate_dgp(design_crossed(list(arm = c("a", "b"))), c(.4, .5), subj_sd = .6, item_sd = .4)
+  s <- specify_target(g, "arm")
+  d <- data.frame(n_subj = c(8, 16), n_item = 4)
+  duplicate <- d
+  duplicate$extra <- 80
+  names(duplicate)[3] <- "n_subj"
+  expect_error(evaluate_meta_design(s, duplicate), "unique column")
+  d$items_per_subject <- I(matrix(c(2, 2, 4, 4), 2))
+  expect_error(evaluate_meta_design(s, d), "one integer or NA")
+  expect_error(evaluate_meta_design(s, data.frame(n_subj = c(50000, 24), n_item = 50000)),
+               "supported index range")
+  d$items_per_subject <- NA
+  expect_equal(evaluate_meta_design(s, d, nsim = 1)$studies$items_per_subject, c(4L, 4L))
+})
+
 test_that("a pooled interval matches the analytic equal-SE Knapp-Hartung result", {
   skip_if_not_installed("metafor")
   y <- c(.22, -.1, .56, .31, NA)

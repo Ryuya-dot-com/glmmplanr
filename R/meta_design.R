@@ -69,10 +69,11 @@ evaluate_meta_design <- function(spec, studies, tau = 0, nsim = 100L, seed = 1L,
     cli::cli_abort("This simulation requires independent samples of participants and items in each study.")
   }
   if (spec$dgp$chance != 0) cli::cli_abort("Independent-study synthesis currently supports chance = 0.")
-  if (!is.numeric(tau) || length(tau) != 1L || !is.finite(tau) || tau < 0) cli::cli_abort("tau must be a finite nonnegative SD.")
+  if (!is.numeric(tau) || !is.null(dim(tau)) || length(tau) != 1L || !is.finite(tau) || tau < 0) cli::cli_abort("tau must be a finite nonnegative SD.")
   if (!is.data.frame(studies) || nrow(studies) < 2L || !all(c("n_subj", "n_item") %in% names(studies))) {
     cli::cli_abort("studies must have at least two rows with n_subj and n_item.")
   }
+  if (anyDuplicated(names(studies))) cli::cli_abort("Use unique column names in studies.")
   nsim <- validate_positive_int(nsim, "nsim")
   seed <- validate_integer_seed(seed, "seed")
   workers <- validate_positive_int(workers, "workers")
@@ -80,7 +81,7 @@ evaluate_meta_design <- function(spec, studies, tau = 0, nsim = 100L, seed = 1L,
   min_studies <- validate_positive_int(min_studies, "min_studies", 2L)
   if (min_studies > nrow(studies)) cli::cli_abort("min_studies exceeds the specified study count.")
   des <- spec$dgp$design
-  sizes <- studies[c("n_subj", "n_item")]
+  sizes <- as.data.frame(studies)[c("n_subj", "n_item")]
   if ("study_id" %in% names(studies)) {
     ids <- studies$study_id
     if (!is.atomic(ids) || !is.null(dim(ids)) || anyNA(ids) ||
@@ -90,12 +91,18 @@ evaluate_meta_design <- function(spec, studies, tau = 0, nsim = 100L, seed = 1L,
   }
   presented <- if ("items_per_subject" %in% names(studies)) studies$items_per_subject else des$items_per_subject
   if (is.null(presented)) presented <- sizes$n_item
+  if (!is.null(dim(presented)) || !(is.numeric(presented) || (is.logical(presented) && all(is.na(presented)))))
+    cli::cli_abort("items_per_subject must contain one integer or NA per study.")
   sizes$items_per_subject <- rep_len(presented, nrow(sizes))
   full <- is.na(sizes$items_per_subject)
   sizes$items_per_subject[full] <- sizes$n_item[full]
   for (name in names(sizes)) {
+    if (!is.numeric(sizes[[name]]) || !is.null(dim(sizes[[name]])))
+      cli::cli_abort("{name} must be an integer column.")
     sizes[[name]] <- vapply(sizes[[name]], validate_positive_int, integer(1), arg = name)
   }
+  if (any(as.double(sizes$n_subj) * sizes$items_per_subject * des$trials_per_pair > .Machine$integer.max))
+    cli::cli_abort("A study's scheduled trials exceed the supported index range.")
   layouts <- unique(sizes)
   key <- function(d) paste(d$n_subj, d$n_item, d$items_per_subject, sep = "/")
   layout_index <- match(key(sizes), key(layouts))
@@ -238,19 +245,24 @@ meta_design_report <- function(x) {
 meta_effect_mean <- function(spec, center, tau) {
   if (spec$scale == "logit") return(unname(center[spec$effect_col]))
   dgp <- spec$dgp
-  dgp$beta <- center
-  q <- gh_quad_1d(dgp$n_quad)
-  values <- vapply(if (tau == 0) 0 else tau * q$nodes, function(shift) {
-    dgp$beta[spec$effect_col] <- center[spec$effect_col] + shift
-    true_prob_effect(dgp, spec$contrast_weights, spec$prob_estimand)
+  X <- dgp$design$X_cells
+  mu <- drop(X %*% center)
+  # Independent normal effects add on the logit scale within each cell.
+  # Conditional contrasts average over studies only.
+  within <- if (spec$prob_estimand == "marginal") dgp_cell_re_variance(dgp) else 0
+  sd <- sqrt(within + (X[, spec$effect_col] * tau)^2)
+  probs <- vapply(seq_along(mu), function(i) {
+    if (sd[i] == 0) return(stats::plogis(mu[i]))
+    stats::integrate(function(z) stats::dnorm(z) * stats::plogis(mu[i] + sd[i] * z),
+                     -Inf, Inf, rel.tol = 1e-11)$value
   }, numeric(1))
-  value <- if (tau == 0) values else sum(q$weights * values)
-  unname(value * if (spec$scale == "pp") 100 else 1)
+  weights <- align_cell_weights(dgp$design, spec$contrast_weights)
+  sum(weights * probs) * if (spec$scale == "pp") 100 else 1
 }
 
 meta_null_center <- function(spec, tau) {
   center <- null_target_spec(spec)$dgp$beta
-  if (tau == 0 || spec$scale == "logit") return(center)
+  if (spec$scale == "logit") return(center)
   # Shift cell logits along the signed contrast. Its mean over heterogeneity
   # increases monotonically along this direction for any attainable zero.
   weights <- spec$contrast_weights / max(abs(spec$contrast_weights))

@@ -12,6 +12,7 @@
 ^_pkgdown\.yml$
 ^docs$
 ^validation$
+^artifacts$
 ^AGENTS\.md$
 ^ROADMAP\.md$
 ^src/.*\.(o|so|dll)$

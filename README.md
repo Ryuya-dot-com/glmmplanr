@@ -52,6 +52,9 @@ whole bank, and known-bank scoring precision from item recalibration.
 # install.packages("remotes")
 remotes::install_github("Ryuya-dot-com/glmmplanr")
 
+# For independent-study and pre/post meta-analysis planning
+install.packages("metafor")
+
 # Optional: also build local vignettes (requires knitr, rmarkdown, and pandoc)
 remotes::install_github("Ryuya-dot-com/glmmplanr", build_vignettes = TRUE)
 ```

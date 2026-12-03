@@ -41,6 +41,18 @@ independent fits without repeating the Monte Carlo runs.
 
 ## Independent-study synthesis (0.1.1)
 
+The release review checked the population contrast under large between-study
+SDs as well as the benchmark setting. For treatment coding, central marginal
+probabilities 0.02 and 0.20, learner/item SDs 0.6 and 0.4, and a logit
+coefficient SD of 10, the mean difference is 42.0264 percentage points.
+The former nested 21-node rule gave 39.7540 and its null retained a
+-1.9221-point difference. The release integrates the sum of the Gaussian
+effects in each cell adaptively. Independent integration over the logistic
+error checks the planned and zero-mean contrasts at SDs 0, 5 and 10 for
+both marginal and conditional probabilities in `tests/testthat/test-independent-meta.R`.
+This checks the population targets used to evaluate simulations. Pooled
+interval coverage and detection remain empirical properties of each design.
+
 Run `Rscript validation/independent_meta_design.R` from the repository root with version 0.1.1 installed. The script uses independent seeds for each combination of candidate and scale, 512 outer replications per planned or null condition, fresh participant and item effects in every study, and a between-study coefficient SD of 0.20. The estimators are the native regularized Laplace fit with random intercepts and joint-delta probability SEs, followed by REML and Knapp-Hartung intervals. The joint goal uses the default 80% threshold, zero exclusion and a maximum full interval width of 8 percentage points or 0.35 logit units. Counts use all planned replications, with all specified studies required for a valid synthesis. Coverage uses valid syntheses only. The [summary CSV](independent_meta_design.csv) includes Wilson Monte Carlo intervals.
 
 Across the 4,096 syntheses all 40,960 primary fits were usable. For the marginal percentage-point contrast, the 12-site plan met the joint goal in 353/512 replications (68.9%, Wilson 64.8–72.8%), and the eight-site plan in 206/512 (40.2%, 36.1–44.5%). Mean interval widths were 6.30 and 7.59 points, with coverage of 95.5% and 96.5%. Both plans had 23/512 false detections under the marginal null (4.5%, 3.0–6.7%). Under the conditional-logit null, the eight-site design had 15/512 false detections (2.9%, 1.8–4.8%), below the nominal 5% in this benchmark. The 12-site design performed better under these assumptions. Neither design reached the 80% joint goal.

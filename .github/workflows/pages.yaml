@@ -29,7 +29,7 @@ jobs:
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           dependencies: '"hard"'
-          extra-packages: any::knitr, any::rmarkdown
+          extra-packages: any::knitr, any::rmarkdown, any::metafor
       - name: Assemble gallery and rendered vignettes
         run: |
           R CMD build --no-manual .
@@ -40,6 +40,7 @@ jobs:
           tar -xz -f glmmplanr_*.tar.gz -C "$site/doc" --strip-components=3 \
             glmmplanr/inst/doc/planning-workflows.html \
             glmmplanr/inst/doc/validation-and-scope.html
+          grep -Eq '<img[^>]*(alt|aria-label)="Two pooled designs compared' "$site/doc/planning-workflows.html"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

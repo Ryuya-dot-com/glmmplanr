@@ -119,6 +119,16 @@ dgp_cell_probabilities <- function(dgp, estimand) {
     return(p_cell)
   }
 
+  sd_tot <- sqrt(dgp_cell_re_variance(dgp))
+  q1 <- gh_quad_1d(dgp$n_quad)
+  linpred <- outer(mu_cell, rep.int(1.0, length(q1$weights))) + outer(sd_tot, q1$nodes)
+  p_inner <- stats::plogis(linpred)
+  p_marg <- dgp$chance + (1.0 - dgp$chance) * as.numeric(p_inner %*% q1$weights)
+  p_marg
+}
+
+dgp_cell_re_variance <- function(dgp) {
+  des <- dgp$design
   var_s <- rowSums((des$Z_subj_cells %*% dgp$Sigma_subj) * des$Z_subj_cells)
   var_i <- rowSums((des$Z_item_cells %*% dgp$Sigma_item) * des$Z_item_cells)
   var_t <- if (des$has_testlet && !is.null(dgp$Sigma_testlet)) {
@@ -126,13 +136,7 @@ dgp_cell_probabilities <- function(dgp, estimand) {
   } else {
     rep(0.0, des$n_cells)
   }
-  sd_tot <- sqrt(pmax(var_s + var_i + var_t + testlet_interaction_sd(dgp)^2, 0.0))
-
-  q1 <- gh_quad_1d(dgp$n_quad)
-  linpred <- outer(mu_cell, rep.int(1.0, length(q1$weights))) + outer(sd_tot, q1$nodes)
-  p_inner <- stats::plogis(linpred)
-  p_marg <- dgp$chance + (1.0 - dgp$chance) * as.numeric(p_inner %*% q1$weights)
-  p_marg
+  pmax(var_s + var_i + var_t + testlet_interaction_sd(dgp)^2, 0.0)
 }
 
 #' Estimate Marginal or Conditional Probability Contrast & Joint Delta-Method SE
