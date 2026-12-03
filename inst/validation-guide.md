@@ -1,5 +1,22 @@
 # Scope, Statistical Validation, and Related R Packages (`glmmplanr`)
 
+## Randomized direct comparisons on fixed words
+
+`evaluate_fixed_word_design()` estimates the marginal Post difference between
+methods on the same B words. Under the default assumptions (62% versus 67%,
+learner SD 0.8, difficulty scale 0.6), two B words with four learners per
+arm give zero usable intervals. With five per arm, only two of 56 possible
+response tables have an interior fit in an arm. The exact probability that
+both arms supply the planned interval is 0.665% under the 5-point effect
+and 0.805% under the null. Even the admissible pairs cannot detect a difference
+at the two-sided 5% level. These results apply to the specified group-specific
+fixed-item Rasch estimator. Adding A words alone increases response burden.
+
+The source repository includes the validation script and simulation counts
+in `validation/fixed_word_direct.R` and `validation/fixed_word_direct.csv`.
+The tests enumerate all small response tables. A separate unequal-arm check
+uses adaptive quadrature and numerical derivatives for the estimate and SE.
+
 ## Meta-analysis of independent studies
 
 `evaluate_meta_design()` draws study-specific condition coefficients and independently samples the participants and items within each study. It fits the final primary-study estimator and uses REML with Knapp-Hartung intervals for the between-study analysis. Proposed comparisons retain both the number of studies and their response burden. Under the effective failure policy, an unsuccessful synthesis counts as a miss for attainment. Coverage is conditional on an available interval. A narrow interval can miss the mean effect.

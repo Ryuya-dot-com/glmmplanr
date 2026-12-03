@@ -1273,3 +1273,37 @@ Study B contributes **0.40 with SE 0.14** on the same conditional log odds scale
   learning rounds: Effects on retrieval practice and context dependence in
   digital flashcard foreign language vocabulary learning. *Behavioral Sciences*,
   15(11), 1540. https://doi.org/10.3390/bs15111540 (CC BY 4.0)
+
+## Randomized direct comparison on fixed words {#fixed-word-direct}
+
+Suppose every learner studies list A by semantic clustering. Learners are
+randomly assigned to learn the same B words by paired association or gap
+filling. Only the B responses enter the direct difference. The researcher
+can change the allocation of the vocabulary as well as the number of learners.
+
+```{r fixed-word-example}
+layouts <- data.frame(design_id = c("pilot", "classroom"),
+                      n_reference = c(5, 24), n_comparison = c(5, 24),
+                      words_a = c(3, 10), words_b = c(2, 10))
+direct <- evaluate_fixed_word_design(layouts,
+  post_prob = c(paired_association = .62, gap_filling = .67), nsim = 8, seed = 4130)
+direct$summary[c("design_id", "condition", "truth_pp", "valid", "attempted",
+                 "detected", "covered", "within_width", "detected_within_width")]
+synthesis_effect(direct)$handoff[c("design_id", "comparison", "assumed_value", "yi", "sei")]
+```
+
+Eight replications illustrate the output. Use the Monte Carlo intervals in
+`report_plan(direct)` to judge the precision of a real comparison. The
+assumed marginal difference is 5 percentage points. After data collection
+enter the estimated B difference and its sampling SE for the chosen design.
+Very small groups can have constant word responses or zero estimated learner
+variance. Those arm-level outcomes remain in `direct$replications`. Candidate
+rows are alternative plans for one study. Inference is conditional on the
+chosen B words.
+
+To use pilot difficulties, supply a list-column, for example
+`layouts$b_difficulty <- list(c(w1 = .8, w2 = -.2), NULL)`. Higher logit
+difficulties describe harder words. The same difficulties apply to both
+methods, with a common method shift on the logit scale. If semantic
+similarity changes the method effect itself, or performance on A affects
+subsequent B responses, this simulation does not represent that mechanism.

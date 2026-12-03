@@ -5,7 +5,8 @@
 #' report the observed estimate and its sampling standard error on this scale.
 #' For a robust plan this uses the scenario identified in its selected row.
 #'
-#' @param x A result of [specify_target()] or [optimize_sample_size()].
+#' @param x A fixed-word direct plan from [evaluate_fixed_word_design()], or
+#'   a result of [specify_target()] or [optimize_sample_size()].
 #' @details Supply protocol descriptions in the optional `reporting` list of
 #'   [specify_target()]. The core fields are `outcome` (observation and scoring),
 #'   `timepoint` (including the window), `comparison` (interventions and focal
@@ -40,6 +41,9 @@
 #'   numerical definition, and empty observed-data fields including `yi` and
 #'   `sei` (estimate and sampling SE in the indicated unit). Missing protocol
 #'   information and unobserved results are stored as typed `NA` values.
+#'   For a fixed-word direct plan, the result gives the marginal effect scale,
+#'   unit, population, assumed value, reporting text, one handoff row per
+#'   candidate, and the identified B words and their generating difficulties.
 #' @examples
 #' d <- design_crossed(list(teaching = c("usual", "new")))
 #' g <- calibrate_dgp(d, c(.5, .6), subj_sd = .4, item_sd = .3)
@@ -47,6 +51,12 @@
 #' synthesis_effect(s)
 #' @export
 synthesis_effect <- function(x) {
+  if (inherits(x, "glmmplanr_fixed_word")) {
+    h <- x$handoff
+    text <- sprintf("Report %s in Post accuracy and its sampling SE in percentage points, averaged over target learners and the fixed B words of each candidate.", h$comparison[1])
+    return(list(scale = "pp", unit = h$unit[1], estimand = h$estimand[1], population = h$population[1],
+      assumed_value = h$assumed_value[1], text = text, handoff = h, banks = x$banks))
+  }
   if (inherits(x, "glmmplanr_result")) {
     scenario <- as.character(x$optimal$scenario)
     x <- if (length(scenario) == 1L && scenario %in% names(x$robust$specs)) {

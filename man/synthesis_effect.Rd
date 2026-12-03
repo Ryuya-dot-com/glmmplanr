@@ -7,7 +7,8 @@
 synthesis_effect(x)
 }
 \arguments{
-\item{x}{A result of \code{\link[=specify_target]{specify_target()}} or \code{\link[=optimize_sample_size]{optimize_sample_size()}}.}
+\item{x}{A fixed-word direct plan from \code{\link[=evaluate_fixed_word_design]{evaluate_fixed_word_design()}}, or
+a result of \code{\link[=specify_target]{specify_target()}} or \code{\link[=optimize_sample_size]{optimize_sample_size()}}.}
 }
 \value{
 A list with the coefficient, cell weights (in named cell order),
@@ -24,6 +25,9 @@ to probabilities. Custom probability weights affect only response targets.
 numerical definition, and empty observed-data fields including \code{yi} and
 \code{sei} (estimate and sampling SE in the indicated unit). Missing protocol
 information and unobserved results are stored as typed \code{NA} values.
+For a fixed-word direct plan, the result gives the marginal effect scale,
+unit, population, assumed value, reporting text, one handoff row per
+candidate, and the identified B words and their generating difficulties.
 }
 \description{
 Extracts the planned primary-study estimand from a specification or saved

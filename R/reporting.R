@@ -1379,7 +1379,7 @@ report_interval_yield <- function(valid, attempted, coverage) {
 #'   cell probabilities and heterogeneity, pooled decision rules, simulation
 #'   denominators and Monte Carlo intervals.
 #' @param x A result from [optimize_sample_size()], [evaluate_meta_design()], [evaluate_prepost_meta_design()], [evaluate_prepost_design()],
-#'   [plan_rasch_fixed_bank()], or [plan_rasch_precision()].
+#'   [evaluate_fixed_word_design()], [plan_rasch_fixed_bank()], or [plan_rasch_precision()].
 #' @param print_output Logical; if `TRUE` (default), prints the formatted text
 #'   to the console and returns it invisibly.
 #' @return Character string containing the methods report (invisibly when
@@ -1398,16 +1398,18 @@ report_plan <- function(x, print_output = TRUE) {
   meta <- inherits(x, "glmmplanr_meta_design") || (is.list(x) &&
     all(c("studies", "summary", "replications", "tau", "min_studies") %in% names(x)) &&
     inherits(x$spec, "glmmplanr_spec"))
-  if (meta || inherits(x, c("glmmplanr_prepost_meta", "glmmplanr_prepost", "glmmplanr_rasch"))) {
+  if (meta || inherits(x, c("glmmplanr_prepost_meta", "glmmplanr_prepost", "glmmplanr_fixed_word", "glmmplanr_rasch"))) {
     txt <- if (meta) meta_design_report(x) else if (inherits(x, "glmmplanr_prepost_meta")) {
       prepost_meta_report(x)
+    } else if (inherits(x, "glmmplanr_fixed_word")) {
+      fixed_word_report(x)
     } else if (inherits(x, "glmmplanr_prepost")) prepost_report(x) else rasch_report(x)
     if (!print_output) return(txt)
     cat(txt, "\n")
     return(invisible(txt))
   }
   if (!inherits(x, "glmmplanr_result")) {
-    cli::cli_abort("Supply a GLMM, pre/post, independent-study meta-analysis, or Rasch planning result.")
+    cli::cli_abort("Supply a GLMM, fixed-word, pre/post, independent-study meta-analysis, or Rasch planning result.")
   }
   opt <- x$optimal
   sp <- x$spec

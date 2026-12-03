@@ -19,6 +19,21 @@ their original executable and remain historical evidence, not confirmation
 of the corrected implementation over the entire old grid. Fixed-bank MML
 is byte-identical across this correction; its existing evidence is retained.
 
+## Randomized direct comparison on fixed B words
+
+Run `Rscript --vanilla validation/fixed_word_direct.R validation/fixed_word_direct.csv`
+with the package installed and `lme4`, `numDeriv` and `statmod` available.
+The script reconstructs both conditions of a 108-versus-144 learner design
+with four named, unequally difficult B words. It checks the public estimates
+and sampling SEs against separate adaptive-quadrature fits and numerical
+derivatives of the marginal response likelihood. It calculates the exact
+probability of an interval with two words and five learners per arm, then
+compares fresh Monte Carlo counts against that probability and against earlier
+4,096-replication benchmarks for ten B words. The CSV gives counts and
+pointwise Wilson intervals for each design and condition.
+Append `--verify` to check the saved counts, exact probabilities and
+independent fits without repeating the Monte Carlo runs.
+
 ## Independent-study synthesis (0.1.1)
 
 Run `Rscript validation/independent_meta_design.R` from the repository root with version 0.1.1 installed. The script uses independent seeds for each combination of candidate and scale, 512 outer replications per planned or null condition, fresh participant and item effects in every study, and a between-study coefficient SD of 0.20. The estimators are the native regularized Laplace fit with random intercepts and joint-delta probability SEs, followed by REML and Knapp-Hartung intervals. The joint goal uses the default 80% threshold, zero exclusion and a maximum full interval width of 8 percentage points or 0.35 logit units. Counts use all planned replications, with all specified studies required for a valid synthesis. Coverage uses valid syntheses only. The [summary CSV](independent_meta_design.csv) includes Wilson Monte Carlo intervals.

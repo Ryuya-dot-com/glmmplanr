@@ -30,6 +30,8 @@ to its specified model, estimator, and success criterion.
 | Plan examinees to calibrate a **fixed list of Rasch items** (e.g., an operational word list) | `plan_rasch_fixed_bank()` |
 | Inspect all-correct, all-incorrect, or unobserved participants/items in trial data | `response_patterns()` |
 
+For a randomized comparison on the same fixed vocabulary, `evaluate_fixed_word_design()` compares candidate allocations and word lists. It reports how often both arms yield a usable interval, how often that interval detects the specified difference, and how often it meets a full-width target. See the [fixed-word example](vignettes/planning-workflows.Rmd#fixed-word-direct).
+
 For a future meta-analysis of independent studies, use `synthesis_effect(spec)` to identify the effect and sampling SE to report, and `evaluate_meta_design(spec, studies, tau)` to compare prespecified sets of study sizes. Each study samples new learners and items. The [worked example](vignettes/planning-workflows.Rmd#independent-studies) compares two allocations of the same 720 learners.
 
 For a large item bank or stimulus pool, first define admissible candidate

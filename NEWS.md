@@ -1,5 +1,7 @@
 # glmmplanr 0.1.1
 
+* `evaluate_fixed_word_design()` evaluates randomized comparisons on a prespecified word list. The plan retains arm-level failure reasons, marginal Post differences and SEs, counts under the planned and null effects, and an observed-effect handoff.
+
 * GLMM planning reports show the counts behind detection, coverage and prespecified precision targets, including the number of attempts yielding a usable interval that covers the truth. Independent-study reports also count usable primary-study estimates across replications.
 
 * `evaluate_prepost_meta_design()` compares specified sets of independent pre/post studies. Each replication fits the original binary-response GLMMs and separately pools their adjusted and pre-incorrect probability differences. Study fits, pooled intervals, heterogeneous nulls, coverage and precision attainment are available for inspection.
