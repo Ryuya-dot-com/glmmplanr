@@ -379,9 +379,9 @@ No raw responses are bundled. The reported SDs come from these refits.
   3AFC trials from the public data linked in the paper. Keep IDs with
   one unambiguous 32-trial session and the first response per word
   (16 words per person). The item SD is especially uncertain here.
-* For the [English Lexicon Project](https://elexicon.wustl.edu/), use
-  item serial numbers divisible by 100 across the lexical-decision
-  archive. Exclude ambiguous repeated person–item pairs. Check the
+* In the English Lexicon Project [lexical decision archive](https://osf.io/eu5ca/),
+  select items whose serial numbers are divisible by 100.
+  Exclude ambiguous repeated person–item pairs. Check the
   relevance of this systematic subset to the intended stimulus pool.
 
 `observed` divides correct responses by observed trials. `cell_probs`
