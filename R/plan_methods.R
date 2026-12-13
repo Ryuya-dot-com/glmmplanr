@@ -16,6 +16,79 @@ as.data.frame.glmmplanr_result <- function(x, row.names = NULL, optional = FALSE
                 optional = optional, ...)
 }
 
+#' Summarize simulated performance for a study design
+#'
+#' @param object,x A result from [evaluate_fixed_word_design()],
+#'   [evaluate_prepost_design()], [evaluate_meta_design()], or
+#'   [evaluate_prepost_meta_design()].
+#' @param ... Reserved for method extensions.
+#' @param digits Number of significant digits for printing.
+#' @return `summary()` returns the stored, unrounded performance table, including the
+#'   counts and rates for the simulated study designs. No simulations are run.
+#'   `print()` shows up to ten rows of counts and performance metrics and
+#'   returns the plan invisibly.
+#' @name summary_design_performance
+NULL
+
+#' @rdname summary_design_performance
+#' @method summary glmmplanr_fixed_word
+#' @export
+summary.glmmplanr_fixed_word <- function(object, ...) object$summary
+
+#' @rdname summary_design_performance
+#' @method summary glmmplanr_prepost
+#' @export
+summary.glmmplanr_prepost <- function(object, ...) object$summary
+
+#' @rdname summary_design_performance
+#' @method summary glmmplanr_meta_design
+#' @export
+summary.glmmplanr_meta_design <- function(object, ...) object$summary
+
+#' @rdname summary_design_performance
+#' @method summary glmmplanr_prepost_meta
+#' @export
+summary.glmmplanr_prepost_meta <- function(object, ...) object$summary
+
+print_design_performance <- function(x, title, digits) {
+  tab <- summary(x)
+  columns <- intersect(c("design_id", "analysis", "condition", "attempted", "nsim",
+                         "valid", "n_valid", "attainment_denominator", "detection",
+                         "coverage", "decision_status"), names(tab))
+  cat(title, "\n", sep = "")
+  print(utils::head(tab[columns], 10L), digits = digits, row.names = FALSE)
+  if (nrow(tab) > 10L) cat(sprintf("Showing 10 of %d rows. Use summary() for the full table.\n", nrow(tab)))
+  invisible(x)
+}
+
+#' @rdname summary_design_performance
+#' @method print glmmplanr_fixed_word
+#' @export
+print.glmmplanr_fixed_word <- function(x, digits = 4L, ...) {
+  print_design_performance(x, "Fixed-word study design", digits)
+}
+
+#' @rdname summary_design_performance
+#' @method print glmmplanr_prepost
+#' @export
+print.glmmplanr_prepost <- function(x, digits = 4L, ...) {
+  print_design_performance(x, "Pre/post study design", digits)
+}
+
+#' @rdname summary_design_performance
+#' @method print glmmplanr_meta_design
+#' @export
+print.glmmplanr_meta_design <- function(x, digits = 4L, ...) {
+  print_design_performance(x, "Independent-study meta-analysis design", digits)
+}
+
+#' @rdname summary_design_performance
+#' @method print glmmplanr_prepost_meta
+#' @export
+print.glmmplanr_prepost_meta <- function(x, digits = 4L, ...) {
+  print_design_performance(x, "Pre/post meta-analysis design", digits)
+}
+
 #' Inspect and plot Rasch planning results
 #'
 #' @name rasch_plan_methods
@@ -146,7 +219,7 @@ plot.glmmplanr_rasch <- function(x, type = c("design", "items"), target = "joint
     items$measure <- "Finite estimates (studies)"
     df <- rbind(errors, items)
     p <- ggplot2::ggplot(df, ggplot2::aes(.data$true_difficulty, .data$value)) +
-      ggplot2::geom_point(na.rm = TRUE) +
+      ggplot2::geom_point(na.rm = TRUE, colour = plot_colours$point) +
       ggplot2::facet_grid(measure ~ sample, scales = "free_y") +
       ggplot2::labs(x = "True item difficulty (logits)", y = NULL,
         title = "Item recovery across the fixed bank",
@@ -159,7 +232,7 @@ plot.glmmplanr_rasch <- function(x, type = c("design", "items"), target = "joint
   if (!is.null(x$item_summary)) {
     p <- ggplot2::ggplot(df, ggplot2::aes(.data$n_subj, .data$attainment)) +
       ggplot2::geom_hline(yintercept = x$assurance, linetype = "dashed") +
-      ggplot2::geom_linerange(ggplot2::aes(ymin = .data$mc_lo, ymax = .data$mc_hi)) +
+      ggplot2::geom_linerange(ggplot2::aes(ymin = .data$mc_lo, ymax = .data$mc_hi), colour = plot_colours$interval) +
       ggplot2::scale_y_continuous(limits = c(0, 1), labels = function(v) paste0(v * 100, "%")) +
       ggplot2::scale_x_continuous(breaks = sort(unique(df$n_subj))) +
       ggplot2::labs(y = "Studies meeting the target / all planned studies",
@@ -180,7 +253,8 @@ plot.glmmplanr_rasch <- function(x, type = c("design", "items"), target = "joint
         ggplot2::labs(subtitle = "Rings mark non-dominated passing designs.")
     }
   }
-  p <- p + ggplot2::geom_point(ggplot2::aes(shape = .data$decision), size = 3) +
+  p <- p + ggplot2::geom_point(ggplot2::aes(shape = .data$decision, colour = .data$decision), size = 3) +
+    decision_colours() +
     ggplot2::scale_shape_manual(values = c(pass = 16, indeterminate = 17, fail = 4)) +
     ggplot2::labs(title = sprintf("Rasch recovery: %s target", target), x = "Examinees", shape = "Decision") +
     ggplot2::theme_bw()

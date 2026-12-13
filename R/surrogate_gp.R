@@ -377,17 +377,23 @@ project_2d_monotone_grid <- function(
   M <- matrix(NA_real_, nrow = ns, ncol = ni)
   r_idx <- match(n_subj, s_levels)
   c_idx <- match(n_item, i_levels)
-  M[cbind(r_idx, c_idx)] <- sgn * vals
+  # A run-length constraint can remove individual designs. Only project
+  # across feasible neighbours, keeping gaps distinct from missing predictions.
+  cells <- cbind(r_idx, c_idx)
+  M[cells] <- sgn * vals
+  present <- matrix(FALSE, nrow = ns, ncol = ni)
+  present[cells] <- TRUE
 
   P <- matrix(0, nrow = ns, ncol = ni)
   Q <- matrix(0, nrow = ns, ncol = ni)
   X <- M
 
-  for (sweep in seq_len(12L)) {
+  for (sweep in seq_len(100L)) {
     Y <- X + P
     if (ni > 1L) {
       for (r in seq_len(ns)) {
-        Y[r, ] <- stats::isoreg(Y[r, ])$yf
+        cols <- present[r, ]
+        if (sum(cols) > 1L) Y[r, cols] <- stats::isoreg(Y[r, cols])$yf
       }
     }
     P <- X + P - Y
@@ -395,19 +401,29 @@ project_2d_monotone_grid <- function(
     Z <- Y + Q
     if (ns > 1L) {
       for (c_i in seq_len(ni)) {
-        Z[, c_i] <- stats::isoreg(Z[, c_i])$yf
+        rows <- present[, c_i]
+        if (sum(rows) > 1L) Z[rows, c_i] <- stats::isoreg(Z[rows, c_i])$yf
       }
     }
     Q <- Y + Q - Z
 
-    if (max(abs(Z - X)) < 1e-7) {
+    if (max(abs(Z[cells] - X[cells])) < 1e-10) {
       X <- Z
       break
     }
     X <- Z
   }
 
-  sgn * X[cbind(r_idx, c_idx)]
+  # A finite number of alternating projections can leave row violations.
+  # Enforce the order without filling or predicting at excluded designs.
+  lower <- rep(-Inf, ni)
+  for (r in seq_len(ns)) {
+    cols <- present[r, ]
+    lower[cols] <- pmax(lower[cols], X[r, cols])
+    lower <- cummax(lower)
+    X[r, cols] <- lower[cols]
+  }
+  sgn * X[cells]
 }
 
 min_positive_step <- function(u) {

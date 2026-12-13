@@ -10,6 +10,9 @@
 #'
 #' @param design A `"glmmplanr_design"` object created by [design_crossed()] or
 #'   [design_testlet()].
+#' @param trial_process Optional [trial_process()] for simulation. With this
+#'   option, inputs and prior checks describe attentive responses at position
+#'   one. Use [true_prob_effect()] with a schedule for the actual contrast.
 #' @param cell_probs Numeric vector of target marginal accuracy probabilities
 #'   (one per design cell), strictly inside `(chance, 1)`. Strongly recommended
 #'   to pass a named vector whose names match factor level combinations joined
@@ -45,6 +48,7 @@
 #'   `participant_testlet_sd`) and numerical settings (`n_quad`, `check_nsim`,
 #'   `seed`).
 #'
+#' @seealso [dgp_from_parameters()] for conditional logit coefficients.
 #' @return An S3 object of class `"glmmplanr_dgp"` containing the calibrated
 #'   conditional parameter vector `beta`, naive uncalibrated benchmarks,
 #'   random-effect covariance matrices (`Sigma_subj`, `Sigma_item`,
@@ -85,14 +89,37 @@ calibrate_dgp <- function(
   item_prob_range = NULL,
   slope_sd_ratio = 0,
   corr_structure = 0.20,
-  control = calibrate_control()
+  control = calibrate_control(),
+  trial_process = NULL
+) {
+  build_calibrated_dgp(
+    design, cell_probs = cell_probs, chance = chance, subj_sd = subj_sd, item_sd = item_sd,
+    subj_prob_range = subj_prob_range, item_prob_range = item_prob_range,
+    slope_sd_ratio = slope_sd_ratio, corr_structure = corr_structure,
+    control = control, trial_process = trial_process
+  )
+}
+
+build_calibrated_dgp <- function(
+  design,
+  cell_probs = NULL,
+  beta_input = NULL,
+  chance = 0,
+  subj_sd = NULL,
+  item_sd = NULL,
+  subj_prob_range = NULL,
+  item_prob_range = NULL,
+  slope_sd_ratio = 0,
+  corr_structure = 0.20,
+  control = calibrate_control(),
+  trial_process = NULL
 ) {
   if (!inherits(control, "glmmplanr_calibrate_control")) {
     cli::cli_abort("{.arg control} must be created by {.fn calibrate_control}.")
   }
   if (uses_box_muller()) {
     if (is.null(control$seed)) control$seed <- sample.int(.Machine$integer.max, 1L)
-    return(isolated_seeded_call("calibrate_dgp", environment(), match.call()))
+    return(isolated_seeded_call("build_calibrated_dgp", environment(), match.call()))
   }
   testlet_sd <- control$testlet_sd
   testlet_prob_range <- control$testlet_prob_range
@@ -107,9 +134,19 @@ calibrate_dgp <- function(
   if (participant_testlet_sd > 0 && !design$has_testlet) {
     cli::cli_abort("{.arg participant_testlet_sd} must be nonnegative and requires a testlet design when positive.")
   }
+  if (!is.null(trial_process) && !inherits(trial_process, "glmmplanr_trial_process"))
+    cli::cli_abort("Supply a trial process created with trial_process().")
+  h <- trial_process$carryover
+  if (!is.null(h)) {
+    cells <- as.character(design$cells$cell_name)
+    if (!setequal(if (is.matrix(h)) rownames(h) else names(h), cells))
+      cli::cli_abort("Name carryover shifts for every design cell in {.code design$cells$cell_name}.")
+    trial_process$carryover <- if (is.matrix(h)) h[cells, cells, drop = FALSE] else h[cells]
+  }
   validate_chance(chance)
 
-  target_probs <- align_cell_probs(design, cell_probs, chance)
+  invert <- is.null(beta_input)
+  if (invert) target_probs <- align_cell_probs(design, cell_probs, chance)
 
   # Resolve subject and item random-effect SD vectors
   p_subj <- ncol(design$Z_subj_cells)
@@ -213,7 +250,7 @@ calibrate_dgp <- function(
   sd_subj_cell <- sqrt(pmax(var_subj_cell, 0))
   sd_item_tot_cell <- sqrt(pmax(var_item_cell + var_testlet_cell, 0))
 
-  # Solve for conditional beta via exact 1D Gauss-Hermite quadrature + nleqslv.
+  # Integrate supplied coefficients or invert the target cell probabilities.
   # Independent normal participant, item, and testlet effects sum to N(0, sd_total^2) in each cell.
   if (!is.numeric(n_quad) || length(n_quad) != 1L || !is.finite(n_quad) ||
       n_quad < 1 || n_quad != floor(n_quad)) {
@@ -222,11 +259,13 @@ calibrate_dgp <- function(
   sd_total <- sqrt(sd_subj_cell^2 + sd_item_tot_cell^2)
   X_cells <- design$X_cells
 
-  # Analytical starting point using logistic-normal attenuation approximation
-  c_att <- (16 * sqrt(3)) / (15 * pi)
-  eta_naive_mafc <- mafc_qlogis(target_probs, chance = chance)
-  eta_init <- eta_naive_mafc * sqrt(1 + (c_att^2) * (var_subj_cell + var_item_cell + var_testlet_cell))
-  beta_init <- as.numeric(qr.solve(X_cells, eta_init))
+  if (invert) {
+    # Analytical starting point using logistic-normal attenuation approximation
+    c_att <- (16 * sqrt(3)) / (15 * pi)
+    eta_naive_mafc <- mafc_qlogis(target_probs, chance = chance)
+    eta_init <- eta_naive_mafc * sqrt(1 + (c_att^2) * (var_subj_cell + var_item_cell + var_testlet_cell))
+    beta_init <- as.numeric(qr.solve(X_cells, eta_init))
+  }
 
   eval_marginal <- function(beta_vec) {
     mu_cell <- as.numeric(X_cells %*% beta_vec)
@@ -251,29 +290,40 @@ calibrate_dgp <- function(
   requested_nodes <- n_quad
   repeat {
     quad1d <- gh_quad_1d(n_quad)
-    sol <- nleqslv::nleqslv(beta_init, eval_marginal, jac = eval_jacobian,
-      method = "Newton", control = list(ftol = 1e-13, xtol = 1e-13, maxit = 200L))
-    max_err <- max(abs(sol$fvec))
-    if (!is.finite(max_err) || max_err > 1e-7) {
-      cli::cli_abort("Marginal inversion failed (maximum solver residual {signif(max_err, 4)}). Check the target probabilities and SDs.")
+    if (invert) {
+      sol <- nleqslv::nleqslv(beta_init, eval_marginal, jac = eval_jacobian,
+        method = "Newton", control = list(ftol = 1e-13, xtol = 1e-13, maxit = 200L))
+      max_err <- max(abs(sol$fvec))
+      if (!is.finite(max_err) || max_err > 1e-7) {
+        cli::cli_abort("Marginal inversion failed (maximum solver residual {signif(max_err, 4)}). Check the target probabilities and SDs.")
+      }
+      beta <- sol$x
+    } else {
+      beta <- beta_input
     }
-    mu <- drop(X_cells %*% sol$x)
+    mu <- drop(X_cells %*% beta)
     reference <- vapply(seq_along(mu), function(i) {
       stats::integrate(function(z) mafc_plogis(mu[i] + sd_total[i] * z, chance) *
         stats::dnorm(z), -Inf, Inf, rel.tol = 1e-12)$value
     }, numeric(1))
     reported <- drop(mafc_plogis(mu + outer(sd_total, quad1d$nodes), chance) %*% quad1d$weights)
+    if (!invert) {
+      if (any(reference <= chance | reference >= 1))
+        cli::cli_abort("Supplied coefficients imply probabilities at the numerical boundary. Check the scale of {.arg beta}.")
+      target_probs <- stats::setNames(reference, design$cells$cell_name)
+      eta_naive_mafc <- mafc_qlogis(target_probs, chance = chance)
+    }
     integration_error <- max(abs(reference - target_probs), abs(reported - reference))
     if (integration_error <= 1e-10) break
     if (n_quad >= 256L) {
       if (integration_error <= 1e-7) break
       cli::cli_abort("Quadrature differs from adaptive integration by {signif(integration_error, 4)} at {n_quad} nodes. Increase {.arg n_quad} or review the random-effect scales.")
     }
-    beta_init <- sol$x
+    if (invert) beta_init <- beta
     n_quad <- min(256L, 2L * n_quad)
   }
 
-  beta <- stats::setNames(sol$x, colnames(X_cells))
+  beta <- stats::setNames(beta, colnames(X_cells))
   beta_naive_mafc <- stats::setNames(
     as.numeric(qr.solve(X_cells, eta_naive_mafc)),
     colnames(X_cells)
@@ -289,6 +339,7 @@ calibrate_dgp <- function(
     list(
       design = design,
       target_cell_probs = target_probs,
+      trial_process = trial_process,
       achieved_cell_probs = achieved_probs,
       chance = chance,
       beta = beta,
@@ -316,10 +367,10 @@ calibrate_dgp <- function(
       solver_info = list(
         requested_nodes = requested_nodes,
         integration_error = integration_error,
-        iterations = sol$iter,
-        max_abs_residual = max_err,
-        termcd = sol$termcd,
-        message = sol$message
+        iterations = if (invert) sol$iter else 0L,
+        max_abs_residual = if (invert) max_err else NA_real_,
+        termcd = if (invert) sol$termcd else NA_integer_,
+        message = if (invert) sol$message else "Integrated supplied conditional coefficients."
       )
     ),
     class = "glmmplanr_dgp"
@@ -656,6 +707,10 @@ compute_prior_predictive_check <- function(dgp, n_draws = 4000L, seed = 1L) {
 #'   (default `3000L`).
 #' @param seed Integer seed for the plot draws. Use `NULL` to draw a master seed
 #'   from the caller's random stream. Ignored when `plot = FALSE`.
+#' @param object A calibrated model from [calibrate_dgp()].
+#' @param x A calibrated model or a saved result from `check_dgp()`.
+#' @param ... For `plot(dgp)`, optional plot arguments to `check_dgp()`, including
+#'   `n_draws`, `seed`, and `show_annotations`. Reserved for other methods.
 #' @inheritParams plot.glmmplanr_result
 #' @return A visible S3 list of class `glmmplanr_dgp_check` with the data frames
 #'   `coefficients`, `cell_diagnostics`, `marginal_effects`, and `plot` (a ggplot
@@ -669,10 +724,14 @@ compute_prior_predictive_check <- function(dgp, n_draws = 4000L, seed = 1L) {
 #'   set to zero. Both include the specified guessing floor.
 #'   The plot uses [ggplot2::theme_bw()]. Add [ggplot2::labs()] to supply
 #'   your own title or caption.
+#'   `summary(dgp)` returns the diagnostic tables without drawing new values.
+#'   `plot(dgp)` returns the prior-predictive plot. `plot(check)` retrieves
+#'   the figure already stored in a diagnostic created with `plot = TRUE`.
 #' @examples
 #' des <- design_crossed(list(condition = c("a", "b")))
 #' dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
-#' check_dgp(dgp, plot = FALSE)$cell_diagnostics[c("cell", "quad_prob", "conditional_prob")]
+#' summary(dgp)$cell_diagnostics[c("cell", "quad_prob", "conditional_prob")]
+#' plot(dgp, n_draws = 100L)
 #' @export
 check_dgp <- function(dgp, plot = TRUE, n_draws = 3000L, seed = 42L,
                       show_annotations = FALSE) {
@@ -746,6 +805,7 @@ check_dgp <- function(dgp, plot = TRUE, n_draws = 3000L, seed = 42L,
         color = "#111827"
       ) +
       ggplot2::facet_wrap(~ cell, ncol = 2L) +
+      ggplot2::scale_fill_viridis_d(begin = .05, end = .9) +
       ggplot2::scale_x_continuous(limits = c(0, 1), labels = function(x) paste0(round(x * 100), "%")) +
       ggplot2::labs(
         title = "Prior-Predictive Trial Accuracy Distribution by Condition Cell",
@@ -763,7 +823,7 @@ check_dgp <- function(dgp, plot = TRUE, n_draws = 3000L, seed = 42L,
       p_out <- p_out + ggplot2::geom_vline(
         xintercept = dgp$chance,
         linetype = "dotted",
-        color = "#dc2626",
+        color = plot_colours$point,
         linewidth = 0.7
       )
     }
@@ -781,6 +841,30 @@ check_dgp <- function(dgp, plot = TRUE, n_draws = 3000L, seed = 42L,
   )
   class(out) <- "glmmplanr_dgp_check"
   out
+}
+
+#' @rdname check_dgp
+#' @method summary glmmplanr_dgp
+#' @export
+summary.glmmplanr_dgp <- function(object, ...) {
+  check_dgp(object, plot = FALSE)
+}
+
+#' @rdname check_dgp
+#' @method plot glmmplanr_dgp
+#' @export
+plot.glmmplanr_dgp <- function(x, ...) {
+  check_dgp(x, plot = TRUE, ...)$plot
+}
+
+#' @rdname check_dgp
+#' @method plot glmmplanr_dgp_check
+#' @export
+plot.glmmplanr_dgp_check <- function(x, ...) {
+  if (is.null(x$plot)) {
+    cli::cli_abort("No figure was saved with this check. Use {.code plot(dgp)} on the calibrated model.")
+  }
+  x$plot
 }
 
 #' @rdname print.glmmplanr_design
@@ -1015,7 +1099,7 @@ validate_schedule_for_design <- function(schedule, des) {
   }
   extra_fn <- setdiff(
     names(tr),
-    c("subj", "item", "testlet", "subj_id", "item_id", "testlet_id", "list_id", "cell_id", "y", des$factor_names)
+    c("subj", "item", "testlet", "subj_id", "item_id", "testlet_id", "list_id", "cell_id", "trial_id", "trial_position", "block_id", "first_look", "schedule_id", "y", des$factor_names)
   )
   if (length(des$factor_names) == 0L && length(extra_fn) > 0L) {
     cli::cli_abort(c(
@@ -1135,7 +1219,8 @@ validate_schedule_for_design <- function(schedule, des) {
   invisible(TRUE)
 }
 
-draw_dgp_trials <- function(dgp, schedule, keep_person_item_effects = FALSE) {
+draw_dgp_trials <- function(dgp, schedule, keep_person_item_effects = FALSE,
+                            adjustments = trial_adjustments(dgp, schedule$trials)) {
   des <- dgp$design
   ns <- schedule$n_subj
   ni <- schedule$n_item
@@ -1170,7 +1255,7 @@ draw_dgp_trials <- function(dgp, schedule, keep_person_item_effects = FALSE) {
       trial_testlet_effect(dgp, ns, nt, sid, tr$testlet_id)
   }
 
-  prob <- mafc_plogis(eta, chance = dgp$chance)
+  prob <- trial_probabilities(eta, dgp$chance, adjustments)
   y <- stats::rbinom(length(prob), size = 1L, prob = prob)
   tr$y <- y
 
@@ -1213,31 +1298,8 @@ sensitivity_dgps <- function(
     cli::cli_abort("{.arg dgp} must be a {.cls glmmplanr_dgp} object.")
   }
   lapply(slope_multipliers, function(mult) {
-    s_sd <- dgp$tau_subj
-    i_sd <- dgp$tau_item
-    if (length(s_sd) > 1L) s_sd[-1L] <- s_sd[-1L] * mult
-    if (length(i_sd) > 1L) i_sd[-1L] <- i_sd[-1L] * mult
-    t_sd <- if (dgp$design$has_testlet) {
-      ts <- dgp$tau_testlet
-      if (length(ts) > 1L) ts[-1L] <- ts[-1L] * mult
-      ts
-    } else {
-      NULL
-    }
-    calibrate_dgp(
-      design = dgp$design,
-      cell_probs = dgp$target_cell_probs,
-      chance = dgp$chance,
-      subj_sd = s_sd,
-      item_sd = i_sd,
-      corr_structure = dgp$corr_structure,
-      control = calibrate_control(
-        testlet_sd = t_sd,
-        participant_testlet_sd = testlet_interaction_sd(dgp),
-        n_quad = dgp$n_quad,
-        check_nsim = 1000L
-      )
-    )
+    rebuild_scenario(dgp, mult, probs = dgp$target_cell_probs,
+                     note = "marginal cell probabilities held fixed")
   })
 }
 
@@ -1245,6 +1307,9 @@ sensitivity_dgps <- function(
 #' @export
 print.glmmplanr_dgp <- function(x, ...) {
   cli::cli_h2("glmmplanr Calibrated Data-Generating Process (DGP)")
+  provenance <- parameter_description(x)
+  if (length(provenance)) cli::cli_inform("{provenance}")
+  if (!is.null(x$trial_process)) cli::cli_inform(trial_description(x))
   link_line <- if (x$chance == 0) {
     "Response link: ordinary binary logit (chance = 0)"
   } else {
@@ -1271,7 +1336,9 @@ print.glmmplanr_dgp <- function(x, ...) {
     if (x$design$has_testlet) {
       "Testlet RE SDs: {paste(sprintf('%s=%.3f', names(x$tau_testlet), x$tau_testlet), collapse = ', ')}"
     },
-    "Gauss-Hermite inversion ({x$n_quad} nodes, exact 1D variance-sum reduction): max |residual| = { format(x$solver_info$max_abs_residual, scientific = TRUE, digits = 2) } ({x$solver_info$iterations} Newton steps)"
+    if (isTRUE(is.na(x$solver_info$max_abs_residual)))
+      "Supplied coefficients integrated over random effects ({x$n_quad} nodes)." else
+      "Gauss-Hermite inversion ({x$n_quad} nodes, exact 1D variance-sum reduction): max |residual| = { format(x$solver_info$max_abs_residual, scientific = TRUE, digits = 2) } ({x$solver_info$iterations} Newton steps)"
   ))
   coef_tbl <- data.frame(
     Term = names(x$beta),

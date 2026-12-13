@@ -68,6 +68,7 @@ evaluate_meta_design <- function(spec, studies, tau = 0, nsim = 100L, seed = 1L,
       identical(spec$reporting$participant_sampling, "overlapping")) {
     cli::cli_abort("This simulation requires independent samples of participants and items in each study.")
   }
+  if (!is.null(spec$dgp$trial_process)) cli::cli_abort("Trial processes require single-study planning.")
   if (spec$dgp$chance != 0) cli::cli_abort("Independent-study synthesis currently supports chance = 0.")
   if (!is.numeric(tau) || !is.null(dim(tau)) || length(tau) != 1L || !is.finite(tau) || tau < 0) cli::cli_abort("tau must be a finite nonnegative SD.")
   if (!is.data.frame(studies) || nrow(studies) < 2L || !all(c("n_subj", "n_item") %in% names(studies))) {

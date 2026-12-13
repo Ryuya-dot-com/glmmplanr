@@ -1,6 +1,6 @@
 Package: glmmplanr
 Title: Two-Dimensional Sample Size Planning for Crossed Binary GLMMs
-Version: 0.1.1
+Version: 0.1.3
 Authors@R: 
     person("Ryuya", "Komuro", , "ryuya.komuro.c4@tohoku.ac.jp", role = c("aut", "cre"))
 Description: Plans numbers of participants and items for studies with one binary
@@ -22,7 +22,9 @@ Description: Plans numbers of participants and items for studies with one binary
     Universal Kriging monotone Gaussian process surrogates and multi-stage
     parallel 'C++' estimation. Supports both random-item and fixed-bank Rasch
     parameter recovery planning and two-stage planning of independent studies
-    with newly sampled participants and items.
+    with newly sampled participants and items. Includes published GLMM and pilot-model conversion,
+    trial position and lapse effects, sequential analyses of a single study,
+    and exports for 'jsPsych', 'PsychoPy' and 'PCIbex'.
 License: MIT + file LICENSE
 URL: https://github.com/Ryuya-dot-com/glmmplanr
 BugReports: https://github.com/Ryuya-dot-com/glmmplanr/issues
@@ -48,6 +50,7 @@ LinkingTo:
 Suggests:
     cmdstanr,
     glmmTMB,
+    jsonlite,
     knitr,
     metafor,
     pkgload,
@@ -58,4 +61,4 @@ Suggests:
     TAM,
     testthat (>= 3.0.0)
 Additional_repositories: https://stan-dev.r-universe.dev/
-Config/roxygen2/version: 8.1.1
+Config/roxygen2/version: 8.1.2

@@ -331,10 +331,7 @@ resolve_analysis_re <- function(dgp, requested_re) {
   if (!identical(requested_re, "match_dgp")) {
     return(requested_re)
   }
-  has_slopes <- (length(dgp$tau_subj) > 1L && any(dgp$tau_subj[-1L] > 0)) ||
-    (length(dgp$tau_item) > 1L && any(dgp$tau_item[-1L] > 0)) ||
-    (isTRUE(dgp$design$has_testlet) && length(dgp$tau_testlet) > 1L && any(dgp$tau_testlet[-1L] > 0))
-  if (!has_slopes) {
+  if (!has_random_slopes(dgp)) {
     return("intercept_only")
   }
   has_corr <- function(R, tau) {
@@ -412,6 +409,10 @@ print.glmmplanr_spec <- function(x, ...) {
     difference = "difference",
     weighted_contrast = "weighted contrast"
   )
+  if (!is.null(x$dgp$trial_process)) {
+    basis <- if (is.null(x$dgp$position_distribution)) "attentive first-trial" else "schedule-averaged"
+    probability_label <- paste(basis, probability_label)
+  }
   probability_value <- if (identical(p_kind, "absolute")) {
     sprintf("%.2f%%", x$true_prob_diff_pp)
   } else {

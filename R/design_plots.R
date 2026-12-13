@@ -1,3 +1,14 @@
+# Viridis samples for small marks on a white background, with a bright
+# accent reserved for markers with a dark outline.
+plot_colours <- list(
+  point = "#440154", interval = "#2A788E", accent = "#FDE725",
+  decision = c(fail = "#440154", indeterminate = "#35608D", pass = "#21908C")
+)
+
+decision_colours <- function() {
+  ggplot2::scale_colour_manual(name = "Decision", values = plot_colours$decision)
+}
+
 #' Plot Performance of Direct Comparisons and Independent-Study Syntheses
 #'
 #' Each panel describes one candidate design. Points show simulated rates,
@@ -128,9 +139,9 @@ design_rate_plot <- function(points, condition, title, subtitle, show_annotation
   p <- ggplot2::ggplot(points, ggplot2::aes(y = .data$row)) +
     ggplot2::geom_text(ggplot2::aes(label = .data$counts), x = 1.06, hjust = 0, size = 3) +
     ggplot2::geom_segment(data = points[measured, ], ggplot2::aes(x = .data$lo, xend = .data$hi,
-      yend = .data$row), linewidth = .75, colour = "#266584") +
+      yend = .data$row), linewidth = .75, colour = plot_colours$interval) +
     ggplot2::geom_point(data = points[measured, ], ggplot2::aes(x = .data$rate),
-      size = 1.45, colour = "#154761") +
+      size = 1.45, colour = plot_colours$point) +
     ggplot2::geom_text(data = points[!measured, ], ggplot2::aes(label = .data$missing),
       x = .5, size = 3, colour = "grey35") +
     ggplot2::facet_wrap(~candidate, scales = "free_y", ncol = 2) +

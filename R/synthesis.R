@@ -58,10 +58,14 @@ synthesis_effect <- function(x) {
       assumed_value = h$assumed_value[1], text = text, handoff = h, banks = x$banks))
   }
   if (inherits(x, "glmmplanr_result")) {
-    scenario <- as.character(x$optimal$scenario)
+    opt <- x$optimal
+    scenario <- as.character(opt$scenario)
     x <- if (length(scenario) == 1L && scenario %in% names(x$robust$specs)) {
       x$robust$specs[[scenario]]
     } else x$spec
+    if (!is.null(x$dgp$trial_process) && NROW(opt) > 0L) {
+      x <- schedule_target(x, generate_design_schedule(x$dgp$design, opt$n_subj, opt$n_item))
+    }
   }
   if (!inherits(x, "glmmplanr_spec")) {
     cli::cli_abort("Supply a GLMM specification or GLMM planning result.")
@@ -97,6 +101,10 @@ synthesis_effect <- function(x) {
   } else "The fixed-effect model has only an intercept."
   assumed <- x$true_effect_target
   assumption <- sprintf("The assumed value is %.6g %s.", assumed, unit)
+  if (!is.null(x$dgp$trial_process)) {
+    basis <- if (logit || is.null(x$dgp$position_distribution)) "attentive responses on the first trial" else "the scheduled trial positions"
+    assumption <- paste(assumption, sprintf("This value refers to %s.", basis))
+  }
   if (logit && chance_fit != x$dgp$chance) {
     assumed <- NA_real_
     assumption <- sprintf(paste0("The generating coefficient is %.6g above a guessing floor of %g. ",

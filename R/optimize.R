@@ -7,6 +7,8 @@
 #' criteria while accounting for estimation failures, Morris et al. (2019) Monte
 #' Carlo uncertainty (`"pass"` / `"indeterminate"` / `"fail"`), optional
 #' pre-specified independent top-up replications, and multi-scenario robustness.
+#' When a design limits consecutive runs, candidates infeasible in any required
+#' schedule are excluded before search and listed in `search_meta$excluded_max_run`.
 #' For person abilities, item difficulties, or population variance components
 #' in a random-item Rasch model, use [plan_rasch_precision()].
 #'
@@ -131,6 +133,10 @@ optimize_sample_size <- function(
   des <- spec$dgp$design
   s_grid <- valid_multiples(n_subj_range, des$k_subj, "n_subj_range")
   i_grid <- valid_multiples(n_item_range, des$k_item, "n_item_range")
+  if (isTRUE(des$transition_balance)) {
+    i_grid <- i_grid[i_grid >= 4L]
+    if (!length(i_grid)) cli::cli_abort("transition_balance requires at least four items.")
+  }
   if (!is.null(des$items_per_subject)) {
     i_grid <- i_grid[i_grid >= des$items_per_subject]
     if (!length(i_grid)) cli::cli_abort("No candidate item bank can supply {.arg items_per_subject}.")
@@ -151,12 +157,32 @@ optimize_sample_size <- function(
       }
       s_grid <- s_grid[s_grid %% d$k_subj == 0L]
       i_grid <- i_grid[i_grid %% d$k_item == 0L]
+      if (isTRUE(d$transition_balance)) i_grid <- i_grid[i_grid >= 4L]
       if (!is.null(d$items_per_subject)) i_grid <- i_grid[i_grid >= d$items_per_subject]
     }
     if (!length(s_grid) || !length(i_grid)) cli::cli_abort("No candidate satisfies the allocation requirements in every scenario.")
   }
 
   grid_df <- expand.grid(n_subj = s_grid, n_item = i_grid, KEEP.OUT.ATTRS = FALSE)
+  constrained <- Filter(function(d) !is.null(d$max_run),
+                        c(list(des), lapply(scenarios, `[[`, "design")))
+  excluded <- NULL
+  if (length(constrained)) {
+    # Partial item samples can change feasibility even at the same bank size.
+    feasible_run <- function(ns, ni) all(vapply(constrained, function(d) {
+      tryCatch({
+        generate_design_schedule(d, ns, ni)
+        TRUE
+      }, glmmplanr_infeasible_run = function(e) FALSE)
+    }, logical(1)))
+    keep <- mapply(feasible_run, grid_df$n_subj, grid_df$n_item)
+    if (!any(keep)) cli::cli_abort("No candidate satisfies max_run in all required schedules.")
+    excluded <- grid_df[!keep, , drop = FALSE]
+    grid_df <- grid_df[keep, , drop = FALSE]
+    rownames(grid_df) <- NULL
+    s_grid <- unique(grid_df$n_subj)
+    i_grid <- unique(grid_df$n_item)
+  }
   n_grid_stride <- nrow(grid_df)
   grid_df$orig_grid_id <- seq_len(n_grid_stride)
   grid_df$grid_id <- seq_len(n_grid_stride)
@@ -337,6 +363,7 @@ optimize_sample_size <- function(
         n_subj_grid = s_grid,
         n_item_grid = i_grid,
         n_grid_total = nrow(grid_df),
+        excluded_max_run = excluded,
         n_grid_verified = nrow(verified_df),
         n_stage2_decisions = n_decisions,
         simulation_version = 5L,
@@ -2064,7 +2091,7 @@ print.glmmplanr_result <- function(x, ...) {
   status_txt <- switch(
     opt$decision_status[1L],
     pass = "PASS (Target attainment verified: MC lower bound >= target)",
-    indeterminate = "INDETERMINATE / BORDERLINE (MC confidence interval straddles target; consider top-up)",
+    indeterminate = "INDETERMINATE / BORDERLINE (MC confidence interval straddles target)",
     fail = if (isTRUE(x$feasible)) {
       "FEASIBLE POINT ESTIMATE (Check MC interval)"
     } else {
@@ -2111,6 +2138,7 @@ print.glmmplanr_result <- function(x, ...) {
   }
   bullets <- c(
     "Target attainment: {.strong {status_txt}}",
+    if (!isTRUE(x$feasible)) "{unconfirmed_designs(x)}",
     "Inferential validity: {val_info$detail}",
     "{role} ({.code prefer = '{x$prefer}'}): N_subj = {.strong {opt$n_subj}}, N_item = {.strong {opt$n_item}} ({sched_txt} | {exp_txt})",
     if (has_null) "Power ({sp_opt$failure_policy}) = {.strong {pow_str}} | Conditional Power = {ifelse(is.na(opt$conditional_power), 'NA', sprintf('%.1f%%', opt$conditional_power * 100))} (Valid fits: {sprintf('%.1f%%', opt$valid_rate * 100)})",

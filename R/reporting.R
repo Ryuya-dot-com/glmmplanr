@@ -381,6 +381,7 @@ as_gt.glmmplanr_result <- function(
     joint = sprintf("criterion = joint detect & width <= %g %s >= %.0f%%", sp_hdr$ci_width, sp_hdr$scale, sp_hdr$power_min * 100),
     rope = sprintf("criterion = ROPE [%g, %g %s] excl. >= %.0f%%", sp_hdr$rope[1L], sp_hdr$rope[2L], sp_hdr$scale, sp_hdr$power_min * 100)
   )
+  if (!is.null(sp_hdr$dgp$trial_process)) scen_hdr_suffix <- paste0(scen_hdr_suffix, " | attentive first-trial values")
   hdr_tail <- paste0(" | ", crit_hdr, scen_hdr_suffix)
 
   p_kind_gt <- prob_target_kind(sp_hdr)
@@ -683,12 +684,13 @@ plot_scenario_comparison <- function(x, candidates) {
   }
   rate_sample <- if (x$spec$failure_policy == "effective") "all simulated studies" else "valid fits"
   p + ggplot2::geom_segment(data = ranges,
-      ggplot2::aes(x = .data$lo, xend = .data$hi, yend = .data$scenario), color = "grey40") +
-    ggplot2::geom_point(ggplot2::aes(shape = .data$decision), size = 2.8, na.rm = TRUE) +
+      ggplot2::aes(x = .data$lo, xend = .data$hi, yend = .data$scenario), color = plot_colours$interval) +
+    ggplot2::geom_point(ggplot2::aes(shape = .data$decision, colour = .data$decision), size = 2.8, na.rm = TRUE) +
     ggplot2::geom_text(data = points[!is.finite(points$value), ], x = 0,
       label = "Unavailable", hjust = 0, size = 3) +
     ggplot2::facet_grid(design ~ panel, scales = "free", space = "free_y", switch = "y") +
     ggplot2::expand_limits(x = 0) +
+    decision_colours() +
     ggplot2::scale_shape_manual(values = c(pass = 16, indeterminate = 17, fail = 4)) +
     ggplot2::labs(title = "Verified designs across scenarios", x = NULL, y = NULL, shape = "Decision",
       caption = sprintf(paste("Bars show stored Monte Carlo intervals for rates among %s.",
@@ -711,6 +713,11 @@ plot_scenario_comparison <- function(x, candidates) {
 #'   two extreme scores it also reports the largest observation count seen in
 #'   a unit with that pattern. Use [response_patterns()] for counts by unit
 #'   in a single dataset.
+#' @param metric For `type = "rates"`, leave `NULL` for the overview or select
+#'   `"power"` (known nonzero planned effect), `"false_positive"` (verified
+#'   zero effects), or `"coverage"` (all available conditions). Individual
+#'   plots zoom to include all stored bounds and nominal or planning targets.
+#'   The dashed lines do not represent study-specific acceptance limits.
 #' @param ... Additional arguments (unused).
 #' @inheritParams plot.glmmplanr_result
 #' @return An editable `ggplot` object. Dashed lines in the rate plot show
@@ -723,11 +730,19 @@ plot_scenario_comparison <- function(x, candidates) {
 #' spec <- specify_target(dgp, "condition", criterion = "power", engine = "bayes_laplace")
 #' val <- validate_design_point(spec, 16, 8, nsim = 5L)
 #' plot(val)
+#' plot(val, metric = "power")
+#' plot(val, metric = "false_positive")
+#' plot(val, metric = "coverage")
 #' plot(val, type = "patterns")
 #' @export
 plot.glmmplanr_validation <- function(x, type = c("rates", "patterns"), ...,
-                                      show_annotations = FALSE) {
+                                      show_annotations = FALSE, metric = NULL) {
   type <- match.arg(type)
+  if (!is.null(metric)) {
+    if (type != "rates") cli::cli_abort("{.arg metric} is only available for rate plots.")
+    metric <- match.arg(metric, c("power", "false_positive", "coverage"))
+    if (!is.null(attr(x, "validation_key"))) summary(x)
+  }
   settings <- attr(x, "validation_settings")
   cols <- c("condition", "nsim", "n_valid", "detection", "detection_lo", "detection_hi",
             "coverage", "coverage_lo", "coverage_hi", "width_attainment", pattern_columns)
@@ -740,7 +755,6 @@ plot.glmmplanr_validation <- function(x, type = c("rates", "patterns"), ...,
 
   condition <- ifelse(x$condition == "null", "Null", "Planned")
   studies <- sprintf("%s\n%s/%s valid fits", condition, x$n_valid, x$nsim)
-  detection_denom <- if (settings$failure_policy == "effective") x$nsim else x$n_valid
   make_panel <- function(panel, rate, lo, hi, target) {
     data.frame(panel, studies, rate, lo, hi, target)
   }
@@ -776,7 +790,8 @@ plot.glmmplanr_validation <- function(x, type = c("rates", "patterns"), ...,
     det_panel <- ifelse(
       row_zero,
       "Type I error",
-      ifelse(x$condition == "null", "Null-input detection", "Power")
+      ifelse(x$condition == "null", "Null-input detection",
+             ifelse(is.finite(x$true_target), "Power", "Planned-input detection"))
     )
     det_target <- ifelse(
       row_zero,
@@ -829,9 +844,18 @@ plot.glmmplanr_validation <- function(x, type = c("rates", "patterns"), ...,
         x$rope_attainment_lo, x$rope_attainment_hi, settings$power_min))
     }
   }
+  if (!is.null(metric)) {
+    panel <- switch(metric, power = "Power", false_positive = "Type I error",
+                    coverage = "Interval coverage")
+    points <- points[points$panel == panel, , drop = FALSE]
+    if (!nrow(points)) {
+      cli::cli_abort(if (metric == "power") "Power requires a known nonzero planned effect."
+        else "A false-positive rate requires a verified zero effect.")
+    }
+  }
   points$panel <- factor(
     points$panel,
-    levels = c("Power", "Type I error", "Null-input detection", "Interval coverage",
+    levels = c("Power", "Type I error", "Null-input detection", "Planned-input detection", "Interval coverage",
                "Width attainment", "Joint attainment", "ROPE exclusion")
   )
   points$studies <- factor(points$studies, levels = rev(unique(studies[order(x$condition != "null")])))
@@ -845,21 +869,30 @@ plot.glmmplanr_validation <- function(x, type = c("rates", "patterns"), ...,
   } else {
     "Width attainment"
   }
-  caption <- sprintf("%g%% Wilson Monte Carlo intervals. Coverage uses valid fits.", 100 * settings$mc_conf_level)
-  if (settings$has_null || !is.null(settings$ci_width) || settings$criterion == "rope") {
+  caption <- sprintf("%g%% Wilson Monte Carlo intervals.", 100 * settings$mc_conf_level)
+  if (is.null(metric) || metric == "coverage") caption <- paste(caption, "Coverage uses valid fits.")
+  if (!identical(metric, "coverage") &&
+      (settings$has_null || !is.null(settings$ci_width) || settings$criterion == "rope")) {
     caption <- paste(caption, sprintf("%s uses %s.", rate_label, rate_denom), sep = "\n")
+  }
+  if (nrow(targets)) caption <- paste(caption, "Dashed lines show nominal or planning targets.")
+  span <- c(0, 1)
+  if (!is.null(metric) && nrow(ranges)) {
+    bounds <- range(ranges$lo, ranges$hi, points$rate, targets$target, finite = TRUE)
+    pad <- max(.005, .1 * diff(bounds))
+    span <- c(max(0, bounds[1] - pad), min(1, bounds[2] + pad))
   }
   p <- ggplot2::ggplot(points, ggplot2::aes(x = .data$rate, y = .data$studies)) +
     ggplot2::geom_vline(data = targets, ggplot2::aes(xintercept = .data$target),
       linetype = "dashed", color = "grey55") +
     ggplot2::geom_segment(data = ranges,
-      ggplot2::aes(x = .data$lo, xend = .data$hi, yend = .data$studies), color = "#2563eb") +
-    ggplot2::geom_point(size = 2.6, color = "#2563eb", na.rm = TRUE) +
-    ggplot2::geom_text(data = points[!is.finite(points$rate), ], x = 0.5, label = "Unavailable", size = 3) +
+      ggplot2::aes(x = .data$lo, xend = .data$hi, yend = .data$studies), color = plot_colours$interval) +
+    ggplot2::geom_point(size = 2.6, color = plot_colours$point, na.rm = TRUE) +
+    ggplot2::geom_text(data = points[!is.finite(points$rate), ], x = mean(span), label = "Unavailable", size = 3) +
     ggplot2::facet_wrap(~panel, ncol = 1, scales = "free_y") +
-    ggplot2::scale_x_continuous(limits = c(0, 1), labels = function(v) paste0(100 * v, "%")) +
+    ggplot2::scale_x_continuous(limits = span, labels = function(v) paste0(100 * v, "%")) +
     ggplot2::labs(title = "Fixed-design validation", subtitle = subtitle, x = "Share of studies", y = NULL,
-      caption = paste(caption, "Dashed lines show nominal or planning targets.")) +
+      caption = caption) +
     ggplot2::theme_bw(base_size = 11) +
     ggplot2::theme(plot.title.position = "plot", plot.caption.position = "plot",
       plot.caption = ggplot2::element_text(hjust = 0))
@@ -883,7 +916,7 @@ plot_validation_patterns <- function(x, subtitle) {
   key <- paste(points$condition, points$pattern)
   points$row <- factor(key, levels = rev(key))
   ggplot2::ggplot(points, ggplot2::aes(x = .data$rate, y = .data$row)) +
-    ggplot2::geom_point(size = 2.6, color = "#2563eb", na.rm = TRUE) +
+    ggplot2::geom_point(size = 2.6, color = plot_colours$point, na.rm = TRUE) +
     ggplot2::facet_wrap(~condition, ncol = 1, scales = "free_y") +
     ggplot2::scale_x_continuous(limits = c(0, 1), labels = function(v) paste0(100 * v, "%")) +
     ggplot2::scale_y_discrete(labels = stats::setNames(points$pattern, key)) +
@@ -968,7 +1001,6 @@ plot_contour_2d <- function(x, metric = "power", show_pareto_frontier = TRUE) {
       )
     x_lim <- bx$range
     y_lim <- by$range
-    coord_expand <- FALSE
   } else {
     p <- ggplot2::ggplot(
       surf,
@@ -979,9 +1011,8 @@ plot_contour_2d <- function(x, metric = "power", show_pareto_frontier = TRUE) {
         interpolate = TRUE,
         alpha = 0.88
       )
-    x_lim <- range(surf$n_subj)
-    y_lim <- range(surf$n_item)
-    coord_expand <- TRUE
+    x_lim <- axis_tile_bounds(ux)$range
+    y_lim <- axis_tile_bounds(uy)$range
   }
 
   if (metric %in% c("power", "aipe_prob")) {
@@ -995,7 +1026,7 @@ plot_contour_2d <- function(x, metric = "power", show_pareto_frontier = TRUE) {
     p <- p + ggplot2::scale_fill_viridis_c(
       name = fill_lbl,
       direction = -1,
-      option = "magma"
+      option = "viridis"
     )
   }
 
@@ -1050,7 +1081,7 @@ plot_contour_2d <- function(x, metric = "power", show_pareto_frontier = TRUE) {
         data = pf_ord,
         ggplot2::aes(x = .data$n_subj, y = .data$n_item),
         inherit.aes = FALSE,
-        color = "#38bdf8",
+        color = plot_colours$point,
         linewidth = 1.0,
         linetype = "twodash"
       )
@@ -1060,8 +1091,8 @@ plot_contour_2d <- function(x, metric = "power", show_pareto_frontier = TRUE) {
       ggplot2::aes(x = .data$n_subj, y = .data$n_item),
       inherit.aes = FALSE,
       shape = 21,
-      size = 3.0,
-      fill = "#38bdf8",
+      size = 3.6,
+      fill = plot_colours$accent,
       color = "#0f172a"
     )
   }
@@ -1095,14 +1126,13 @@ plot_contour_2d <- function(x, metric = "power", show_pareto_frontier = TRUE) {
       shape = 23,
       size = 4.6,
       stroke = 1.2,
-      fill = "#ef4444",
+      fill = plot_colours$point,
       color = "white"
     ) +
     ggplot2::coord_cartesian(
       xlim = x_lim,
       ylim = y_lim,
-      expand = coord_expand,
-      clip = "off"
+      expand = FALSE
     ) +
     ggplot2::labs(
       title = sprintf(
@@ -1122,7 +1152,7 @@ plot_contour_2d <- function(x, metric = "power", show_pareto_frontier = TRUE) {
           ci_width = "Dashed black = target width assurance",
           joint = "Dashed black = detection and width in the same study",
           rope = "Dashed black = target ROPE exclusion"), "\n",
-        "Cyan nodes = non-dominated Pareto designs | Red diamond = selected candidate"
+        "Large circles = non-dominated designs | Diamond = selected candidate"
       )
     ) +
     ggplot2::theme_bw(base_size = 11) +
@@ -1232,7 +1262,10 @@ plot_surface_3d <- function(x, metric = "power") {
       z = Z_mat,
       text = hover_txt,
       hoverinfo = "text",
-      colorscale = if (metric %in% c("power", "aipe_prob")) "Viridis" else "Magma",
+      colorscale = "Viridis",
+      reversescale = metric %in% c("ci_width", "prob_ci_width_pp"),
+      cmin = if (metric %in% c("power", "aipe_prob")) 0,
+      cmax = if (metric %in% c("power", "aipe_prob")) 1,
       opacity = 0.90,
       name = z_title
     )
@@ -1242,7 +1275,8 @@ plot_surface_3d <- function(x, metric = "power") {
         x = opt$n_subj,
         y = opt$n_item,
         z = z_opt,
-        marker = list(size = 7, color = "#ef4444", symbol = "diamond"),
+        marker = list(size = 7, color = plot_colours$point, symbol = "diamond",
+                      line = list(color = "white", width = 2)),
         name = sprintf("Selected candidate (%d, %d)", opt$n_subj, opt$n_item)
       )
   }
@@ -1256,7 +1290,7 @@ plot_surface_3d <- function(x, metric = "power") {
         z = Plane_mat,
         showscale = FALSE,
         opacity = 0.30,
-        colorscale = list(c(0, "#fbbf24"), c(1, "#fbbf24")),
+        colorscale = list(c(0, plot_colours$accent), c(1, plot_colours$accent)),
         hoverinfo = "skip",
         name = "Target Threshold"
       )
@@ -1278,7 +1312,7 @@ plot_surface_3d <- function(x, metric = "power") {
 }
 
 # A dark dashed contour drawn over a white halo stays visible on both the
-# light and dark ends of the viridis and magma fills.
+# light and dark ends of the viridis fill.
 dashed_target_contour <- function(column, level) {
   list(
     ggplot2::geom_contour(ggplot2::aes(z = .data[[column]]), breaks = level,
@@ -1301,13 +1335,13 @@ plot_pareto_curve <- function(x) {
   opt <- x$optimal
 
   p <- ggplot2::ggplot(pf, ggplot2::aes(x = .data$n_subj, y = .data$n_item))
-  if (nrow(pf) >= 2L) p <- p + ggplot2::geom_line(color = "#2563eb", linewidth = 0.95)
+  if (nrow(pf) >= 2L) p <- p + ggplot2::geom_line(color = plot_colours$interval, linewidth = 0.95)
   p +
     ggplot2::geom_point(
       size = 3.2,
       shape = 21,
-      fill = "#38bdf8",
-      color = "#1e3a8a"
+      fill = plot_colours$accent,
+      color = plot_colours$point
     ) +
     ggplot2::geom_text(
       ggplot2::aes(label = .data$label),
@@ -1324,7 +1358,7 @@ plot_pareto_curve <- function(x) {
       inherit.aes = FALSE,
       shape = 23,
       size = 4.6,
-      fill = "#ef4444",
+      fill = plot_colours$point,
       color = "white"
     ) +
     ggplot2::labs(
@@ -1360,6 +1394,46 @@ report_interval_yield <- function(valid, attempted, coverage) {
     available)
 }
 
+# In robust searches each verified row already represents the limiting scenario.
+unconfirmed_designs <- function(x) {
+  v <- x$verified
+  if (!NROW(v) || is.null(v$decision_status))
+    return("The saved plan lacks the verified rows needed to explain the search.")
+  sp <- x$spec
+  fit <- v$n_valid == 0L
+  if (identical(sp$failure_policy, "conditional"))
+    fit <- fit | v$valid_rate < sp$min_valid_rate
+  below <- switch(sp$criterion,
+    power = v$power_mc_hi < sp$power_min,
+    ci_width = v$aipe_mc_hi < sp$ci_assurance,
+    both = v$power_mc_hi < sp$power_min | v$aipe_mc_hi < sp$ci_assurance,
+    joint = v$joint_mc_hi < sp$power_min,
+    rope = v$rope_mc_hi < sp$power_min)
+  if (length(fit) != nrow(v) || length(below) != nrow(v))
+    return("Check the original verification results for missing counts or bounds.")
+  pending <- !fit & v$decision_status == "indeterminate"
+  missed <- !fit & v$decision_status == "fail" & below
+  if (anyNA(c(fit, pending, missed)) || !all(fit | pending | missed))
+    return("Check the original verification results for missing counts or bounds.")
+  counts <- if (nrow(v) == 1L) {
+    paste("The only verified design",
+      if (fit) "lacked enough valid fits." else if (pending) "remained indeterminate." else
+        "fell below a required threshold.")
+  } else {
+    sprintf("Among %d verified designs, %d fell below a required threshold, %d remained indeterminate and %d lacked enough valid fits.",
+            nrow(v), sum(missed), sum(pending), sum(fit))
+  }
+  paste(c(counts,
+    if (!is.null(x$robust)) "Each design is counted once under its limiting scenario.",
+    if (any(fit)) "Inspect missing observations and fit failures first.",
+    if (any(pending)) "For unresolved intervals, plan a fresh check at the required precision.",
+    if (all(missed)) "Every verified design missed a target even at its upper bound. Revisit the allocations or assumptions.",
+    if (any(v$curtailed, na.rm = TRUE)) "Some checks stopped early.",
+    if (NROW(x$search_meta$excluded_max_run) > 0L)
+      sprintf("The run-length constraint excluded %d before simulation.",
+              nrow(x$search_meta$excluded_max_run))), collapse = " ")
+}
+
 #' Write a Sample Size Justification
 #'
 #' Writes an English sample size justification describing the experimental design,
@@ -1367,7 +1441,9 @@ report_interval_yield <- function(valid, attempted, coverage) {
 #' percentage-point and conditional logit effects, and estimation failure accounting.
 #' It reports Monte Carlo intervals (Morris et al., 2019) and available sensitivity
 #' results for alternative scenarios and random-slope assumptions. GLMM reports show
-#' event counts alongside their denominators. Coverage uses valid intervals. Detection
+#' event counts alongside their denominators. Fixed and sequential GLMM
+#' reports retain parameter sources and scenario adjustments when supplied.
+#' Coverage uses valid intervals. Detection
 #' and width attainment follow the plan's failure policy. When fits fail, the report
 #' also counts attempts that produced an interval covering the true effect.
 #' For a future meta-analysis it gives the model's level codes, the planned
@@ -1378,7 +1454,17 @@ report_interval_yield <- function(valid, attempted, coverage) {
 #'   For independent-study meta-analysis plans it reports study sizes, assumed
 #'   cell probabilities and heterogeneity, pooled decision rules, simulation
 #'   denominators and Monte Carlo intervals.
-#' @param x A result from [optimize_sample_size()], [evaluate_meta_design()], [evaluate_prepost_meta_design()], [evaluate_prepost_design()],
+#' A complete [validate_design_point()] result gives a fixed-design report.
+#' It includes the parameter source, planned and null results, denominators,
+#' and any prespecified limits. For an unconfirmed GLMM search, verified
+#' candidates are distinguished by insufficient fits, indeterminate bounds
+#' or an upper bound below a required minimum. A target pass alone cannot establish that
+#' an allocation is suitable. See [summary.glmmplanr_validation()].
+#' For [plan_effect_range()], the report distinguishes screening shortfalls,
+#' failed verification and unresolved checks. It lists confirmed alternatives
+#' tied for the fewest scheduled trials. Use `summary(x, details = TRUE)`
+#' after simulation to inspect each allocation's limiting counts and bounds.
+#' @param x A result from [optimize_sample_size()], [plan_effect_range()], [validate_design_point()], [evaluate_sequential_design()], [evaluate_meta_design()], [evaluate_prepost_meta_design()], [evaluate_prepost_design()],
 #'   [evaluate_fixed_word_design()], [plan_rasch_fixed_bank()], or [plan_rasch_precision()].
 #' @param print_output Logical; if `TRUE` (default), prints the formatted text
 #'   to the console and returns it invisibly.
@@ -1394,6 +1480,13 @@ report_plan <- function(x, print_output = TRUE) {
     cli::cli_abort("{.arg print_output} must be TRUE or FALSE.")
   }
 
+  if (inherits(x, c("glmmplanr_sequential", "glmmplanr_validation", "glmmplanr_range"))) {
+    txt <- if (inherits(x, "glmmplanr_range")) range_report(x) else
+      if (inherits(x, "glmmplanr_validation")) validation_report(x) else sequential_report(x)
+    if (!print_output) return(txt)
+    cat(txt, "\n")
+    return(invisible(txt))
+  }
   meta <- is_meta_design(x)
   if (meta || inherits(x, c("glmmplanr_prepost_meta", "glmmplanr_prepost", "glmmplanr_fixed_word", "glmmplanr_rasch"))) {
     txt <- if (meta) meta_design_report(x) else if (inherits(x, "glmmplanr_prepost_meta")) {
@@ -1411,6 +1504,10 @@ report_plan <- function(x, print_output = TRUE) {
   opt <- x$optimal
   sp <- x$spec
   if (!is.null(x$robust$specs) && !is.null(opt$scenario)) sp <- x$robust$specs[[opt$scenario]]
+  if (!is.null(sp$dgp$trial_process) && NROW(opt) > 0L) {
+    sp <- schedule_target(sp, generate_design_schedule(sp$dgp$design, opt$n_subj, opt$n_item))
+    sp$dgp$target_cell_probs[] <- dgp_cell_probabilities(sp$dgp, "marginal")
+  }
   dgp <- sp$dgp
   des <- dgp$design
   unit_lbl <- switch(sp$scale, logit = "logit", pp = "percentage points", prob = "probability units")
@@ -1442,7 +1539,8 @@ report_plan <- function(x, print_output = TRUE) {
       sp$ci_width, unit_lbl, 100 * opt$aipe_prob, 100 * opt$joint_prob,
       100 * opt$joint_mc_lo, 100 * opt$joint_mc_hi))
   }
-  details <- c(details, synthesis_effect(sp)$text, analysis_description(sp), sprintf(
+  details <- c(details, parameter_report(dgp, x$robust$specs),
+               synthesis_effect(sp)$text, analysis_description(sp), sprintf(
     "The target interval level was %g%%.", 100 * (1 - sp$alpha)))
   if (identical(x$search_meta$mc_adjustment, "bonferroni") &&
       !is.null(x$search_meta$mc_conf_level_effective)) {
@@ -1528,6 +1626,7 @@ report_plan <- function(x, print_output = TRUE) {
       "Each participant is assigned %2$d distinct items from a bank of %1$d (allocation seed %3$d); reported operating characteristics and validate_design_point() condition on this fixed schedule (vary item_seed across scenarios if item subsets will be re-randomized at execution).",
       opt$n_item, des$items_per_subject, des$item_seed))
   }
+  if (isTRUE(des$transition_balance)) details <- c(details, transition_description())
   if (dropout_rate(des) > 0 && !is.null(opt$n_subj_expected)) {
     details <- c(details, sprintf(
       "Recruit %d participants, with %.1f%% participant dropout and %.1f expected to supply observations.",
@@ -1598,6 +1697,7 @@ report_plan <- function(x, print_output = TRUE) {
   cov_lbl <- if (sp$scale == "logit") "logit coverage" else sprintf("%s probability coverage", sp$prob_estimand)
 
   if (!isTRUE(x$feasible)) {
+    details <- c(unconfirmed_designs(x), details)
     infeas_att <- switch(
       sp$criterion,
       power = sprintf("Target-scale power was %.1f%% [%.1f%%, %.1f%%]", 100 * opt$power, 100 * opt$power_mc_lo, 100 * opt$power_mc_hi),
@@ -1606,10 +1706,10 @@ report_plan <- function(x, print_output = TRUE) {
       joint = sprintf("Joint detection-and-width attainment was %.1f%% [%.1f%%, %.1f%%]", 100 * opt$joint_prob, 100 * opt$joint_mc_lo, 100 * opt$joint_mc_hi),
       both = sprintf("Power was %.1f%% [%.1f%%, %.1f%%] and width attainment was %.1f%% [%.1f%%, %.1f%%]", 100 * opt$power, 100 * opt$power_mc_lo, 100 * opt$power_mc_hi, 100 * opt$aipe_prob, 100 * opt$aipe_mc_lo, 100 * opt$aipe_mc_hi)
     )
-    if (sp$criterion %in% c("ci_width", "power", "rope")) {
-      threshold <- if (sp$criterion == "ci_width") sp$ci_assurance else sp$power_min
-      details <- c(details, sprintf("Required attainment was %g%%.", 100 * threshold))
-    }
+    details <- c(details, if (sp$criterion == "both")
+      sprintf("Required detection and width attainment were %g%% and %g%% separately.",
+              100 * sp$power_min, 100 * sp$ci_assurance) else
+      sprintf("Required attainment was %g%%.", 100 * if (sp$criterion == "ci_width") sp$ci_assurance else sp$power_min))
     txt <- sprintf(paste0("### Sample Size Justification\n\nNo evaluated design has confirmed attainment within constraints. ",
       "The candidate is %d participants x %d items (%s, %d replications). ",
       "%s, and mean %s interval width was %.2f percentage points (%.3f logit)."),
@@ -1624,6 +1724,7 @@ report_plan <- function(x, print_output = TRUE) {
         txt <- paste(txt, "The all-scenario sample-size increment is undetermined.")
       }
     }
+    if (!is.null(dgp$trial_process)) details <- c(details, trial_description(dgp))
     txt <- paste(c(txt, details), collapse = " ")
     if (print_output) {
       cat(txt, "\n")
@@ -1808,6 +1909,9 @@ report_plan <- function(x, print_output = TRUE) {
 
   if (!is.null(x$robust) && !is.null(opt$scenario)) {
     txt <- paste(txt, sprintf("The reported power and interval width refer to the %s scenario.", opt$scenario))
+  }
+  if (!is.null(dgp$trial_process)) {
+    details <- c(details, trial_description(dgp), "Reported probabilities average over the scheduled positions.")
   }
   txt <- paste(c(txt, details), collapse = " ")
   if (print_output) {
