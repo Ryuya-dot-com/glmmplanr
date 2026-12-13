@@ -24,7 +24,7 @@
       "url_notes": 0,
       "cmdstanr": "Additional repository available; package not installed for checks (INFO)",
       "binary": {
-        "temporary_path": "/private/tmp/glmmplanr-winbuilder-results/devel/glmmplanr_0.1.0.zip",
+        "temporary_path": "$TEMP/glmmplanr-winbuilder-results/devel/glmmplanr_0.1.0.zip",
         "bytes": 2328932,
         "sha256": "b836dd9942cf590feb0a8115dbd48692527ded717517970152bfce017d280ca1",
         "identity": "Submitted archive hash verified; DESCRIPTION excluding Built/Archs and bundled validation guide match after newline normalization."
@@ -40,8 +40,10 @@
       "saved_files": {
         "00check.log": {
           "url": "https://win-builder.r-project.org/3Fc9dF76WdFw/00check.log",
-          "bytes": 3715,
-          "sha256": "1ceb1c23cea96a8e7be0519ce9e07175a17626ffb6377c3ece2f0f7bd73d3058"
+          "bytes": 3714,
+          "sha256": "4de1767c2aa5aaba54891dcd081b4d593651cd6ce8b7597cd9c147a57bcb0748",
+          "original_bytes": 3715,
+          "original_sha256": "1ceb1c23cea96a8e7be0519ce9e07175a17626ffb6377c3ece2f0f7bd73d3058"
         },
         "glmmplanr-Ex.R": {
           "url": "https://win-builder.r-project.org/3Fc9dF76WdFw/examples_and_tests/glmmplanr-Ex.R",
@@ -50,8 +52,10 @@
         },
         "glmmplanr-Ex.Rout": {
           "url": "https://win-builder.r-project.org/3Fc9dF76WdFw/examples_and_tests/glmmplanr-Ex.Rout",
-          "bytes": 41401,
-          "sha256": "0821d9bc9c93d40d12c9d9db6d959c86fad8a6331a336462d51e2590daa6fa12"
+          "bytes": 41381,
+          "sha256": "cc7ca3c2e9c2e19ce38c60ea5427b08f2040eed92fa76c26a822c62491415954",
+          "original_bytes": 41401,
+          "original_sha256": "0821d9bc9c93d40d12c9d9db6d959c86fad8a6331a336462d51e2590daa6fa12"
         },
         "glmmplanr-Ex.timings": {
           "url": "https://win-builder.r-project.org/3Fc9dF76WdFw/examples_and_tests/glmmplanr-Ex.timings",
@@ -77,7 +81,10 @@
           "url": "https://win-builder.r-project.org/3Fc9dF76WdFw/00install.out",
           "original_bytes": 4688942,
           "original_sha256": "f7955fccc1cdc1066f784a8f7dda713208dfa42f91c012dba1995dfaaa5ef27a",
-          "gzip_sha256": "b6de6513a501106947e712ccdd73a94e2a55ae4de441b5f70ebf7c3f6869e3ea"
+          "gzip_sha256": "4f7ee78e758b28eaac208b741b285015e234380430b1961a086410d9ed689388",
+          "original_gzip_sha256": "b6de6513a501106947e712ccdd73a94e2a55ae4de441b5f70ebf7c3f6869e3ea",
+          "shared_sha256": "d6197e024a675417af1e8b3f063a693a53a27703dbda1681a918c9d0f6be1ea1",
+          "shared_bytes": 4679934
         }
       }
     },
@@ -103,7 +110,7 @@
       "url_notes": 4,
       "cmdstanr": "Additional repository available; package not installed for checks (INFO)",
       "binary": {
-        "temporary_path": "/private/tmp/glmmplanr-winbuilder-results/release/glmmplanr_0.1.0.zip",
+        "temporary_path": "$TEMP/glmmplanr-winbuilder-results/release/glmmplanr_0.1.0.zip",
         "bytes": 2329458,
         "sha256": "19458af398adcde51f6b3fd5ec4c2c72f65bf0f05511a5592ab28e10eaba2240",
         "identity": "Submitted archive hash verified; DESCRIPTION excluding Built/Archs and bundled validation guide match after newline normalization."
@@ -119,8 +126,10 @@
       "saved_files": {
         "00check.log": {
           "url": "https://win-builder.r-project.org/ky8xE18Xk67k/00check.log",
-          "bytes": 4598,
-          "sha256": "414c7b71a5ef0019ba9d872d4363d2a48fb311576e63cb01bc6e10beb1cb696b"
+          "bytes": 4597,
+          "sha256": "b528889be1b82dd5f2e0092fbdd3e90a24e03ad872ca5fa127c9e02036c70c49",
+          "original_bytes": 4598,
+          "original_sha256": "414c7b71a5ef0019ba9d872d4363d2a48fb311576e63cb01bc6e10beb1cb696b"
         },
         "glmmplanr-Ex.R": {
           "url": "https://win-builder.r-project.org/ky8xE18Xk67k/examples_and_tests/glmmplanr-Ex.R",
@@ -129,8 +138,10 @@
         },
         "glmmplanr-Ex.Rout": {
           "url": "https://win-builder.r-project.org/ky8xE18Xk67k/examples_and_tests/glmmplanr-Ex.Rout",
-          "bytes": 41380,
-          "sha256": "b0b6c4fc2fcebe646266cf65a225f43335f5df8525bebe512ffdeddae529c544"
+          "bytes": 41360,
+          "sha256": "7e85262e7a6cdb784f0204430b448daa7a789e4e171edaeb9c4fbe78d04b15d7",
+          "original_bytes": 41380,
+          "original_sha256": "b0b6c4fc2fcebe646266cf65a225f43335f5df8525bebe512ffdeddae529c544"
         },
         "glmmplanr-Ex.timings": {
           "url": "https://win-builder.r-project.org/ky8xE18Xk67k/examples_and_tests/glmmplanr-Ex.timings",
@@ -156,7 +167,10 @@
           "url": "https://win-builder.r-project.org/ky8xE18Xk67k/00install.out",
           "original_bytes": 4688962,
           "original_sha256": "8ccfb7fdf479f54d67255aa705668439b186ffc6acd316c59c4105a9a2049904",
-          "gzip_sha256": "d4a113f98e4c781157e5ef508a3926bbfaa07fc4540ca29abcddba346ed288f7"
+          "gzip_sha256": "37cc5d6b8623623c0d580aba71efdd61e35d26217b2e0a40eb47d4a992b68fe5",
+          "original_gzip_sha256": "d4a113f98e4c781157e5ef508a3926bbfaa07fc4540ca29abcddba346ed288f7",
+          "shared_sha256": "4be03c276effa2d8e9f5b0bd37fa8a20bd1de6f7ae7a54d603087f606635f83d",
+          "shared_bytes": 4679954
         }
       }
     }

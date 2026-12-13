@@ -1,0 +1,237 @@
+---
+lang: ja
+pagetitle: 真の正答率差と追試の判定確率
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo=FALSE,results="asis",error=FALSE)
+models <- read.csv("../monaghan/truth_models.csv")
+forms <- read.csv("../truth_forms.csv")
+forms$term <- forms$pair
+forms$j <- 25
+inputs <- read.csv("../monaghan/final_inputs.csv")
+m <- match(models$term,inputs$term)
+models$in_interval <- models$odds_ratio>=inputs$low_OR[m] & models$odds_ratio<=inputs$high_OR[m]
+cols <- c("term","n","j","delta","source","margin","reps","invalid",
+   "eq_only","both","diff_only","neither","rate_eq","eq_low","eq_high",
+   "rate_diff","diff_low","diff_high","rate_both","both_low","both_high")
+stopifnot(nrow(models)==144L,nrow(forms)==192L,
+  sum(models$invalid)==0L,sum(forms$invalid)==0L,
+  sum(subset(models,margin==5&source=="scenario")$reps)==67584L,
+  sum(subset(forms,margin==5&source=="scenario")$reps)==2949120L)
+json <- function(z) jsonlite::toJSON(z,digits=11,dataframe="rows")
+```
+
+<style>
+*{box-sizing:border-box}html{background:#eff4f3;color:#183747;font-family:system-ui,"Hiragino Sans",sans-serif}
+body{max-width:1060px;margin:auto;background:white;padding:28px clamp(15px,4.5vw,50px) 68px;line-height:1.76}
+h1,h2,h3{line-height:1.45;text-wrap:balance;margin:.55em 0}h1{font-size:clamp(1.5rem,4vw,2.22rem)}h2{font-size:1.32rem;margin-top:1.8em}h3{font-size:1.08rem}p{margin:.7em 0}
+a,summary{color:#00675c;font-weight:650;text-underline-offset:.23em}summary{cursor:pointer}
+.tag{border-top:5px solid #21918c;color:#00675c;font-weight:700;font-size:.9rem;padding-top:14px}
+.controls{display:grid;grid-template-columns:1.42fr 1fr .83fr;gap:14px;background:#f0f7f5;padding:16px 18px;border-radius:8px;margin-top:20px}
+.controls>p{display:contents}.controls label{min-width:0}#truthPick{display:inline-block;width:auto;margin:0 .4em 0 0}label{font-size:.87rem;font-weight:650}select,button{font:inherit;color:inherit}
+select{border:1px solid #8caba9;border-radius:6px;background:white;padding:.65em .55em;display:block;width:100%;margin-top:4px;font-size:.98rem}
+:focus-visible{outline:3px solid #54398a;outline-offset:2px}
+#assumption,.small{font-size:.91rem;color:#455c69}
+select,table,.figures,#summary{font-variant-numeric:tabular-nums}
+#summary{margin:20px 0 4px;padding:16px 18px;border:1px solid #c3d9d6;border-radius:9px}
+#focus{margin:.6em 0 0;font-size:1.06rem}
+.figures{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 0}
+.metric{border-left:4px solid #16867c;padding:0 10px;display:grid}
+.metric:nth-child(2){border-color:#453781}.metric:nth-child(3){border-color:#31688e}
+.metric strong{font-size:clamp(1.34rem,3vw,1.95rem);line-height:1.4;letter-spacing:-.02em}
+.metric span{font-size:.9rem;font-weight:650}.metric small{font-size:.82rem;color:#46606d}
+#context{margin-bottom:0;font-size:.91rem}
+#alerts{border-left:4px solid #b99b38;padding:.4em 1em;background:#fcf9ed;margin:1.2em 0}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-size:.92rem;white-space:nowrap}
+th,td{text-align:right;padding:8px 10px;border-bottom:1px solid #dfe8e7}th:first-child,td:first-child{text-align:left}
+thead{background:#e9f4f0}tbody th{font-weight:550}
+tbody tr{cursor:pointer}tbody tr:hover{background:#f3f8f7}tr.picked{background:#e7f2f9;box-shadow:inset 4px 0 #31688e}
+button{border:0;background:none;cursor:pointer;padding:.26em .35em;font-weight:650;text-decoration:underline;text-underline-offset:.22em}
+.bar{min-width:165px;display:flex;height:14px;overflow:hidden;background:#eef1f4;border-radius:3px}
+.chip{display:inline-block;height:.78em;width:.78em;margin-right:5px;border-radius:2px}
+.eq{background:#16847b}.both{background:#31688e}.diff{background:#482878}.none{background:#ced9d8}
+p#guide{border-left:4px solid #21918c;background:#f0f7f5;padding:.6em 1em}
+section{margin-top:28px}details{padding:14px 0;border-top:1px solid #d9e7e2;margin-top:19px}li+li{margin-top:7px}ul{padding-left:1.25em}
+@media(max-width:760px){.controls{grid-template-columns:1fr 1fr;gap:9px;padding:12px}label:first-child{grid-column:span 2}
+.metric{padding:0 5px;border-left-width:3px}.metric small{font-size:.74rem}.metric span{font-size:.79rem}
+#summary{padding:12px 10px}.figures{gap:5px}.metric strong{font-size:clamp(1.02rem,4.8vw,1.34rem)}.chart{display:none}td,th{padding:7px 5px}table{font-size:.84rem}}
+@media(max-width:485px){.chip{display:none}table{font-size:.79rem}td,th{padding:7px 3px}button{padding:.32em .13em}.controls{grid-template-columns:1.25fr 1fr}select{font-size:.9rem;padding:.6em .24em}.metric small{line-height:1.3}}
+@media print{body{padding:0;font-size:10pt}.controls,#summary,tr{break-inside:avoid}.scroll{overflow:visible}.bar{min-width:95px}button{text-decoration:none}}
+</style>
+
+<div class="tag">glmmplanr　｜　追試を計画する　　2026年12月13日</div>
+
+# どのくらいの差なら、有意差や同等性を示せるか
+
+同じ設計で真の正答率差を変え、追試の判定がどう変わるかを調べました。**有意差**はゼロとの差を検出できたこと、**同等性**は差が許容幅の内側にあると示せたことです。精度が十分に高ければ、両方が成立します。
+
+<noscript>条件の切り替えにはJavaScriptを使います。主な結果と計算方法はページ下部から読めます。</noscript>
+
+<div id="interactive" hidden>
+<div class="controls">
+<label>比較する効果<select id="term">
+<option value="language">言語群　単一言語 − 二言語</option>
+<option value="local">提示条件　局所 − 分散</option>
+<option value="mapping">ラベル数　2語 − 1語</option>
+<option value="matched">フォーム　能力別の差を抑えた組</option>
+<option value="stress">フォーム　平均が近い反例</option>
+</select></label>
+<label>配分<select id="allocation"></select></label>
+<label>許容幅<select id="margin"><option value="5">±5ポイント</option><option value="3">±3ポイント</option></select></label>
+</div>
+<p id="assumption"></p>
+<div id="summary" aria-live="polite">
+<label>真の差を選ぶ　<select id="truthPick"></select></label>
+<h2 id="focus"></h2><div class="figures" id="metrics"></div>
+<p class="small">下段は各割合の95%モンテカルロ区間です。「両方成立」は有意差と同等性のそれぞれに含まれます。</p>
+<p id="context"></p>
+</div>
+<h2>真の差ごとの判定の内訳</h2>
+<p class="small">表の左端で真の差を選ぶと、上の確率が変わります。各行の4区分は重複しません。丸めにより合計が100%からずれる場合があります。</p>
+<div class="scroll" tabindex="0" aria-label="真の差と判定の内訳">
+<table><thead><tr><th scope="col">真の差</th><th scope="col" class="chart">4区分の割合</th>
+<th scope="col"><i class="chip eq"></i>同等のみ</th><th scope="col"><i class="chip both"></i>両方成立</th>
+<th scope="col"><i class="chip diff"></i>有意のみ</th><th scope="col"><i class="chip none"></i>両方保留</th>
+</tr></thead><tbody id="rows"></tbody></table>
+</div>
+<p class="small">差の単位は百分率ポイントです。＊は元の推定値をそのまま使った結果です。ほかの行は仮定した真値です。</p>
+<p id="guide"></p>
+<p id="alerts"></p>
+</div>
+
+```{r data}
+cat('<script id="models" type="application/json">',json(models[c(cols,"odds_ratio","in_interval")]),'</script>\n',sep="")
+cat('<script id="forms" type="application/json">',json(forms[c(cols,"mean_A","mean_B","pass_gap20")]),'</script>\n',sep="")
+```
+
+<script>
+(() => {
+  const byId = id => document.getElementById(id);
+  const models = JSON.parse(byId("models").textContent);
+  const forms = JSON.parse(byId("forms").textContent);
+  const term = byId("term"), allocation = byId("allocation"), margin = byId("margin");
+  const fmt = x => x.toLocaleString("ja-JP");
+  const signed = x => x === 0 ? "0" : (x > 0 ? "＋" : "−") + Number(Math.abs(x).toFixed(2));
+  const pct = x => x>0 && x<.0001 ? "＜0.01%" : x<1 && x>.9999 ? "＞99.99%" : (100*x).toFixed(2)+"%";
+  const pct1 = x => x>0 && x<.001 ? "＜0.1%" : x<1 && x>.999 ? "＞99.9%" : (100*x).toFixed(1)+"%";
+  const types = ["eq","both","diff","none"];
+  const cuts = {mapping:[80,64],local:[320,16],language:[1280,16]};
+  let current = 2.5, rows = [];
+  const isForm = () => !Object.hasOwn(cuts,term.value);
+  const key = d => d.n+"-"+d.j;
+  const label = d => fmt(d.n)+"人 × "+d.j+(isForm()?"問ずつ":"語");
+  function configure() {
+    const choices = isForm()? [[80,25],[320,25],[1280,25]] : [[80,16],cuts[term.value]];
+    allocation.replaceChildren(...choices.map(([n,j])=>new Option(label({n,j}),key({n,j}))));
+    allocation.selectedIndex = 1;
+    update();
+  }
+  function focus(i) {
+    const d = rows[i], m = +margin.value;
+    current = d.delta;
+    byId("truthPick").selectedIndex = i;
+    byId("focus").textContent = "真の差 "+signed(d.delta)+"ポイント　｜　"+fmt(d.reps)+"回の追試";
+    byId("metrics").innerHTML = [["eq","同等性"],["diff","有意差"],["both","両方成立"]].map(([k,l]) =>
+      '<div class="metric"><span>'+l+'</span><strong>'+pct(d["rate_"+k])+'</strong><small>'+
+        pct(d[k+"_low"])+" 〜 "+pct(d[k+"_high"])+'</small></div>').join("");
+    let comment = d.delta===0 ? "この行の有意判定率は偽陽性率です。" :
+      Math.abs(d.delta)>=m ? "真の差が許容域の境界または外側にあるため、同等判定は誤りです。" :
+      "ゼロとは異なり、許容域内にある差です。";
+    comment += isForm() ? " 平均正答率はAが"+d.mean_A.toFixed(2)+"%、Bが"+d.mean_B.toFixed(2)+
+      "%。20問以上の合格率差は"+signed(d.pass_gap20)+"ポイントです。" :
+      " 対応する条件付きオッズ比は"+d.odds_ratio.toFixed(3)+"です。"+
+      (d.in_interval?"":"原著の95%区間外を仮定した例です。");
+    byId("context").textContent = comment;
+    Array.from(byId("rows").rows).forEach((r,j)=>{
+      r.classList.toggle("picked",i===j);
+      r.querySelector("button").setAttribute("aria-pressed",String(i===j));
+    });
+  }
+  function update() {
+    const f = isForm(), m = +margin.value;
+    rows = (f?forms:models).filter(d=>d.term===term.value && key(d)===allocation.value && d.margin===m)
+      .sort((a,b)=>a.delta-b.delta);
+    const base = rows.find(d=>d.source!=="scenario");
+    const cases = rows.filter(d=>d.source==="scenario");
+    byId("assumption").textContent = (f?"B − Aの平均正答率差。変更前の2冊の差は":"原著の推定値から換算した差は")+
+      signed(base.delta)+"ポイント。"+(f?"同じ人が両方を受検し、Bの難しさを変えます。":"全体の平均正答率を84.14%に保ちます。");
+    byId("truthPick").replaceChildren(...rows.map((d,i)=>new Option(signed(d.delta)+"ポイント"+(d.source==="scenario"?"":"＊"),i)));
+    byId("rows").replaceChildren(...rows.map((d,i)=>{
+      const cells = [d.eq_only,d.both,d.diff_only,d.neither].map(x=>x/d.reps);
+      const tr = document.createElement("tr");
+      const text = signed(d.delta)+(d.source==="scenario"?"":"＊");
+      const bar = cells.map((p,j)=>'<span class="'+types[j]+'" style="width:'+100*p+'%"></span>').join("");
+      tr.innerHTML = '<th scope="row"><button type="button" aria-label="真の差 '+text+'ポイント">'+text+
+        '</button></th><td class="chart"><div class="bar" aria-hidden="true">'+bar+'</div></td>'+
+        cells.map(p=>'<td>'+pct1(p)+'</td>').join("");
+      tr.onclick = ()=>focus(i);
+      return tr;
+    }));
+    const list = k => cases.filter(d=>d[k]>=.8).map(d=>signed(d.delta)).join("、") || "該当なし";
+    const nearest = sign => {
+      const first = cases.filter(d=>sign*d.delta>0 && d.rate_diff>=.8)
+        .sort((a,b)=>Math.abs(a.delta)-Math.abs(b.delta))[0];
+      return first ? signed(first.delta) : "該当なし";
+    };
+    byId("guide").textContent = "有意判定率が80%以上でゼロに最も近い点（負側／正側）は "+nearest(-1)+" ／ "+nearest(1)+
+      "。同等判定率が80%以上の点は "+list("rate_eq")+"。両方成立が80%以上の点は "+list("rate_both")+
+      "。すべて単位はポイントです。仮定した点の推定値を使い、点の間は補間していません。";
+    const zero = cases.find(d=>d.delta===0);
+    const edges = cases.filter(d=>Math.abs(d.delta)===m);
+    byId("alerts").textContent = "差がゼロのときの偽陽性率は"+pct(zero.rate_diff)+"。"+
+      (edges.length===2 ? "誤って同等とした割合は、下側の境界で"+pct(edges[0].rate_eq)+"、上側で"+pct(edges[1].rate_eq)+"です。" :
+        "±3ポイントの両境界は未計算です。この許容幅は感度分析用です。")+
+      (term.value==="mapping"?" 語数が少ないと、通常のWald検定は偽陽性率が高くなる場合があります。":"");
+    const index = rows.findIndex(d=>d.delta===current);
+    focus(index>=0 ? index : rows.findIndex(d=>d.delta===2.5));
+  }
+  byId("truthPick").onchange = e=>focus(e.target.selectedIndex);
+  term.onchange = configure;
+  margin.onchange = allocation.onchange = update;
+  configure();
+  byId("interactive").hidden = false;
+})();
+</script>
+
+## どう読み取るか
+
+以下はすべて、許容幅が±5ポイントの例です。
+
+**真の差がゼロでも、同等性を示せるとは限りません。** 提示条件の比較で、原著と同じ80人×16語なら、同等判定率は12.60%で、82.62%の研究では有意差も同等性も示せませんでした。320人×16語では同等判定率が93.46%に上がりました。
+
+**語数にも限界があります。** ラベル数の比較では、80人×64語で真の差をゼロにしても同等判定率は71.19%でした。同じ条件の偽陽性率は5.76%です。[同じ絵を指す語の依存性を考慮した検証](published.html#referents)も確認してください。
+
+**同じ配分でも、真の差が変われば結論が変わります。** 320人×16語の提示条件では、真の差が＋1ポイントなら同等判定率は86.04%でした。＋4ポイントでは有意判定率が83.20%、同等判定率が17.48%でした。＋4ポイントは仮の許容域内ですが、上限までの余裕は1ポイントしかありません。推定の不確かさを含めて許容域内に収めるのが難しくなります。
+
+**有意でも同等と言える場合があります。** 1,280人×16語の言語群比較で真の差が＋2.5ポイントなら、許容幅±5ポイントで両方が成立した割合は90.92%でした。同じデータに±3ポイントを使うと、同等判定率は16.89%まで下がりました。許容幅は、教育上の判断が変わる差に基づき、結果を見る前に決めます。
+
+**平均が同じでも合格率に差が残ります。** 並行フォームの反例で平均正答率差をゼロに調整しても、20問以上の合格率はBがAを7.15ポイント上回る想定です。表示している検定は平均正答率についてのものです。[得点帯の同質性と個人の合否](published.html#bands)は別に確認します。
+
+## 原研究の結果と仮定を分ける
+
+[Monaghanらの表5](https://doi.org/10.1017/S136672892510059X)にある3効果は、いずれも原著のWald検定で非有意でした。この表は、**指定した真の差のもとで、独立した追試が各判定に至る確率**を示します。原著の非有意から真値の確率分布は決まりません。元のデータの再判定、有意になるまでの標本追加、教育上の許容幅の逆算には使えません。
+
+<details>
+<summary>GLMMで真値を調整した方法と限界</summary>
+
+平均正答率は試行数で重み付けし、比較する群の差は他条件の分布をそろえて求めました。変えるのは3つの周辺正答率差のうち1つです。全体平均84.14%と他の2つの周辺差が保たれるよう、切片と3つの固定効果を数値的に解き直しました。したがって他の条件付き係数も少し動きます。原著のオッズ比の95%区間との比較は、仮定がどれほど離れているかの目安です。
+
+最終ブロックの反復回数と群構成を維持し、学習者・語のランダム切片分散をそれぞれ1.00と0.27に固定しました。66条件に各1,024件の新しい研究を生成し、すべての回答を使って交差GLMMを推定しました。＊印では以前の2,048件を再集計しています。原著と同じモデルで、同じ絵を指す2語の追加相関、学習進度の変化や疲労は含みません。
+
+有意差は条件付き係数の両側5% Wald検定です。この加法モデルでは係数ゼロと周辺差ゼロが対応します。同等性にはランダム切片を積分した周辺正答率差と分散推定の不確かさを含むデルタ法を使いました。両側92%区間全体が許容域内に厳密に入った場合を同等としました。[両側の差の検定と同等性検定の組み合わせ](https://doi.org/10.1177/1948550617697177)により4区分を集計しています。「有意のみ」でも許容幅を超える差が確定したとは言えません。
+
+</details>
+
+<details>
+<summary>並行フォームの真値、反復数と不確かさ</summary>
+
+[Hamadaらの語彙研究](https://doi.org/10.1093/applin/amae087)の公開データから再推定した2パラメータ・ロジスティックモデルで、仮想の25問ずつの2冊を使いました。Aを保ち、Bの全項目の正答ロジットに同じ定数を加え、標準正規の能力分布で期待正答率差を調整しました。二つの冊子の属性は変更前の選定方法を表します。
+
+同じ受検者の能力を共有させ、2冊の同時得点分布を積分し、個人ごとの得点差を生成しました。ABとBAの順序は半数ずつで、練習や持ち越しは仮定していません。順序ごとの平均差と分散から自由度を調整した t 統計量を用いました。差の検定は両側5%、同等性は片側各4%です。90条件各32,768件。＊印は以前の4,096件の直接シミュレーションです。
+
+どちらの分析も、1つの比較を事前に選んだ場合の結果です。各割合の区間は二項分布に基づく点ごとの95%区間で、全条件を通じた同時保証や公刊パラメタの不確かさを含みません。80%は比較の目安です。検定水準を超える誤判定もあるため、必要人数や最小の検出可能差を確定する表ではありません。
+
+</details>
+
+[公刊研究と並行フォームの検証](published.html)　[GLMMの全判定と入力](../monaghan/truth_models.csv)　[フォームの全判定と入力](../truth_forms.csv)　[再現手順](../README.md#varying-the-true-difference-at-fixed-allocations)

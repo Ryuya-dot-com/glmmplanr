@@ -64,7 +64,7 @@ dependence (default \code{0}).}
 \code{21L}, refined automatically up to \code{256L} if needed).}
 
 \item{check_nsim}{Integer number of Monte Carlo draws per cell used for the
-prior-predictive sanity check (default \code{4000L}).}
+prior-predictive check (default \code{4000L}).}
 
 \item{seed}{Integer seed for the prior-predictive check (default \code{1L}). Use
 \code{NULL} to draw a master seed from the caller's random stream.}
@@ -97,12 +97,12 @@ when \code{failure_policy = "conditional"} (default \code{0.90}).}
 intervals classifying borderline candidates as \code{"pass"}, \code{"indeterminate"},
 or \code{"fail"} (default \code{0.95}; Morris et al., 2019).}
 
-\item{stage1_engine}{Fast estimation backend used during Stage-1 surrogate
-exploration before Stage-2 verification (\code{NULL} selects \code{"bayes_laplace"}
+\item{stage1_engine}{Estimator for screening candidate designs
+before verification (\code{NULL} selects \code{"bayes_laplace"}
 for regularized/Bayesian primary engines and \code{"cpp_laplace"} otherwise).}
 
-\item{stage1_re}{Random-effect covariance structure used during Stage-1
-surrogate exploration: \code{"match"} (default) or \code{"uncorrelated"}.}
+\item{stage1_re}{Random-effect covariance structure for initial
+screening. \code{"match"} (default) or \code{"uncorrelated"}.}
 
 \item{on_singular}{Policy when maximum-likelihood fits hit a singular
 random-effects boundary: \code{"flag_and_compare"} (default), \code{"flag_only"},
@@ -126,32 +126,33 @@ probability-scale replication when \code{prob_se_method = "bootstrap"} (default
 \code{99L}).}
 
 \item{n_eval_init}{Number of space-filling initial lattice points evaluated
-in Stage 1 when \code{method = "surrogate_gp"} (default \code{16L}).}
+during screening when \code{method = "surrogate_gp"} (default \code{16L}).}
 
 \item{n_eval_adapt}{Number of adaptive contour-focused GP evaluations added
-after \code{n_eval_init} in Stage 1 (default \code{8L}).}
+after \code{n_eval_init} during screening (default \code{8L}).}
 
-\item{nsim_init}{Number of Monte Carlo simulations per exploratory point in
-Stage 1 (default \code{80L}).}
+\item{nsim_init}{Number of Monte Carlo simulations per candidate during
+screening (default \code{80L}).}
 
 \item{nsim_topup}{Pre-specified number of independent additional Monte Carlo
-replications run on Stage-2 \code{"indeterminate"} candidates (default \code{0L}).}
+replications for candidates still classed as \code{"indeterminate"}
+after verification (default \code{0L}).}
 
 \item{topup_policy}{How top-up replications are evaluated when
 \code{nsim_topup > 0L}: \code{"independent"} (default, fresh batch with two-stage
 Bonferroni split) or \code{"pooled"} (exploratory, emits warning).}
 
-\item{mc_adjustment}{Multiplicity adjustment applied to Stage-2 Wilson Monte
+\item{mc_adjustment}{Multiplicity adjustment applied to Wilson Monte
 Carlo intervals across verified candidates: \code{"none"} (default) or
 \code{"bonferroni"}. Adjusted decisions are used before step-up, ceiling and
 top-up checks; adding candidates also updates earlier decisions. In
 multi-scenario planning the family comprises candidate-by-scenario pairs.}
 
 \item{n_verify}{Number of Pareto-frontier candidate designs verified at
-\code{nsim_final} replications in Stage 2 (default \code{4L}).}
+\code{nsim_final} replications per design (default \code{4L}).}
 
 \item{early_stop}{Logical; when \code{TRUE} (default) and \code{nsim_final >= 200L},
-applies group-sequential futility curtailment during Stage-2 verification.}
+applies group-sequential futility curtailment during verification.}
 
 \item{nsim_sensitivity}{Number of Monte Carlo simulations per level used to
 build the 3-level random-slope sensitivity table at the recommended design
@@ -167,9 +168,10 @@ A validated control list of class \code{"glmmplanr_calibrate_control"},
 \code{"glmmplanr_target_control"}, or \code{"glmmplanr_optimize_control"}.
 }
 \description{
-Constructor functions bundling advanced numerical, testlet, prior, Stage-1
-screening, and Monte Carlo control parameters for \code{\link[=calibrate_dgp]{calibrate_dgp()}},
-\code{\link[=specify_target]{specify_target()}}, and \code{\link[=optimize_sample_size]{optimize_sample_size()}}.
+Use \code{\link[=calibrate_control]{calibrate_control()}} to set calibration and testlet assumptions,
+\code{\link[=target_control]{target_control()}} for estimation and decision rules, and
+\code{\link[=optimize_control]{optimize_control()}} to set screening and verification budgets. Pass
+each list to the corresponding function through its \code{control} argument.
 }
 \examples{
 calibrate_control(testlet_sd = 0.45, participant_testlet_sd = 0.30)

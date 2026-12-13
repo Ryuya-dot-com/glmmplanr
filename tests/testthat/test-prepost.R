@@ -93,6 +93,6 @@ test_that("gain definitions and denominator policies travel with standard planni
     gain_denominator="maximum possible minus pre, per learner; pre-ceiling undefined"))
   e <- synthesis_effect(s)
   expect_equal(e$assumed_value, 20, tolerance=1e-7)
-  expect_match(e$text, "nonlinear relative gain requires a separate estimate")
+  expect_match(e$text, "A nonlinear relative gain requires a separate estimate")
   expect_identical(e$handoff$gain_denominator, s$reporting$gain_denominator)
 })

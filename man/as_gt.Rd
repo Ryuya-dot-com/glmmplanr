@@ -5,7 +5,7 @@
 \alias{as_gt}
 \alias{as_gt.glmmplanr_result}
 \alias{as_gt.glmmplanr_stress_test}
-\title{Render Sample Size Optimization or Stress-Test Results as a Publication-Ready \code{gt} Table}
+\title{Display Sample Size or Model Comparison Results in a \code{gt} Table}
 \usage{
 \method{as_gt}{glmmplanr_rasch}(x, ...)
 

@@ -14,7 +14,12 @@ design_crossed(
   attrition = 0,
   participant_dropout = 0,
   items_per_subject = NULL,
-  item_seed = 1L
+  item_seed = 1L,
+  order_seed = NULL,
+  block_size = NULL,
+  max_run = NULL,
+  position_balance = FALSE,
+  transition_balance = FALSE
 )
 }
 \arguments{
@@ -76,6 +81,39 @@ point uses the same schedule across response replications and engines, so
 \code{\link[=validate_design_point]{validate_design_point()}} evaluate operating characteristics conditional on
 this fixed item-presentation layout. Vary \code{item_seed} across \code{scenarios}
 when item assignment will be re-randomized anew at study execution.}
+
+\item{order_seed}{Optional seed to randomize presentation independently within
+each participant by default. Items in a passage stay together in their original
+order. \code{NULL} preserves the allocation row order. Use different seeds to
+check sensitivity to the particular schedule.}
+
+\item{block_size}{Optional number of trials per block (a multiple of passage
+size). The last block may be shorter. Blocks mark breaks without resetting
+the position effect.}
+
+\item{max_run}{Optional maximum consecutive trials from the same design cell
+across the session. Requires an order seed. Without transition balance,
+uses randomized tie breaking
+among the most frequent eligible cells. This can favour switches
+even when the limit permits repetitions.}
+
+\item{position_balance}{If TRUE, assign a common random order to each
+consecutive complete set of Latin-square lists, including all participant
+groups. Each position then receives every cell equally often. Each set
+gets a fresh draw. Requires an order seed, full presentation, one
+condition per participant-item pair and no between-item factors.
+This balances the scheduled conditions. Item positions and observed
+counts after missingness can still vary. Inspect first-order
+transitions separately with \code{\link[=check_order]{check_order()}}.}
+
+\item{transition_balance}{If TRUE, also balance the four ordered pairs
+(including repetitions) over each four participants per between-subject
+group. Requires two complementary Latin-square lists, complete presentation,
+an order seed and an even number of items (at least four). Implies
+\code{position_balance}. A run limit of two requires multiples of four items
+and can make orders predictable. A limit of one precludes repetitions.
+Counts include block boundaries. Check exposure again if a break resets
+carryover. Balance alone cannot remove a history effect specific to one pair.}
 }
 \value{
 An S3 object of class \code{"glmmplanr_design"} containing cell tables,
@@ -84,9 +122,10 @@ contrast matrices, design matrices (\code{X_cells}, \code{Z_subj_cells},
 \code{k_item}).
 }
 \description{
-Declares the factorial, counterbalancing (Latin square), nesting (testlet),
-contrast coding, and trial-level attrition structure of a linguistic or
-psycholinguistic experiment without requiring pilot data or pre-fitted models.
+Defines how experimental conditions are assigned to participants and items
+in a binary-response study. Choose the factors and their coding, how to
+balance lists, whether to group items into testlets, and how often trials
+are missing.
 }
 \examples{
 des <- design_crossed(

@@ -2,7 +2,7 @@
 % Please edit documentation in R/design.R
 \name{design_testlet}
 \alias{design_testlet}
-\title{Convenience Constructor for Passage / Testlet-Nested Crossed Designs}
+\title{Group Items by Passage or Shared Stimulus}
 \usage{
 design_testlet(
   factors,
@@ -13,7 +13,11 @@ design_testlet(
   attrition = 0,
   participant_dropout = 0,
   items_per_subject = NULL,
-  item_seed = 1L
+  item_seed = 1L,
+  order_seed = NULL,
+  block_size = NULL,
+  max_run = NULL,
+  position_balance = FALSE
 )
 }
 \arguments{
@@ -54,12 +58,38 @@ point uses the same schedule across response replications and engines, so
 \code{\link[=validate_design_point]{validate_design_point()}} evaluate operating characteristics conditional on
 this fixed item-presentation layout. Vary \code{item_seed} across \code{scenarios}
 when item assignment will be re-randomized anew at study execution.}
+
+\item{order_seed}{Optional seed to randomize presentation independently within
+each participant by default. Items in a passage stay together in their original
+order. \code{NULL} preserves the allocation row order. Use different seeds to
+check sensitivity to the particular schedule.}
+
+\item{block_size}{Optional number of trials per block (a multiple of passage
+size). The last block may be shorter. Blocks mark breaks without resetting
+the position effect.}
+
+\item{max_run}{Optional maximum consecutive trials from the same design cell
+across the session. Requires an order seed. Without transition balance,
+uses randomized tie breaking
+among the most frequent eligible cells. This can favour switches
+even when the limit permits repetitions.}
+
+\item{position_balance}{If TRUE, assign a common random order to each
+consecutive complete set of Latin-square lists, including all participant
+groups. Each position then receives every cell equally often. Each set
+gets a fresh draw. Requires an order seed, full presentation, one
+condition per participant-item pair and no between-item factors.
+This balances the scheduled conditions. Item positions and observed
+counts after missingness can still vary. Inspect first-order
+transitions separately with \code{\link[=check_order]{check_order()}}.}
 }
 \value{
 An object of class \code{"glmmplanr_design"}.
 }
 \description{
-Convenience Constructor for Passage / Testlet-Nested Crossed Designs
+Use a testlet when several items share a passage, image or other stimulus.
+Each testlet has \code{testlet_size} items. Use \code{\link[=calibrate_dgp]{calibrate_dgp()}} with
+\code{\link[=calibrate_control]{calibrate_control()}} to specify how responses vary across testlets.
 }
 \examples{
 des <- design_testlet(list(condition = c("a", "b")), testlet_size = 4L)

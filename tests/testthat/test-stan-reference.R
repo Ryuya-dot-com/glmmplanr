@@ -10,7 +10,11 @@ test_that("3AFC estimates agree with the independent Stan fit", {
   set.seed(303, kind = "L'Ecuyer-CMRG", normal.kind = "Inversion", sample.kind = "Rejection")
   data <- simulate_dgp_data(dgp, schedule = schedule)
   cpp <- fit_single_dataset(data, spec, engine_use = "bayes_laplace")
-  stan <- fit_single_dataset(data, spec, engine_use = "stan_hmc")
+  # The short screening run can converge while its posterior SD is too
+  # noisy for the comparison below. Keep the same data and tolerances.
+  stan <- fit_single_dataset(data, spec, engine_use = "stan_hmc",
+    stan_control = list(chains = 4L, iter_warmup = 1000L, iter_sampling = 2000L,
+                        adapt_delta = .95, max_td = 12L, seed = 303L))
   expect_true(cpp$converged, info = cpp$error_reason)
   expect_true(stan$converged, info = stan$error_reason)
   expect_equal(cpp$est, stan$est, tolerance = 0.15)

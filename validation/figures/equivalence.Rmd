@@ -1,0 +1,242 @@
+---
+lang: ja
+pagetitle: 語彙学習法の同等性と必要な人数・語数
+---
+
+<style>
+*{box-sizing:border-box}
+html{color:#193748;background:#f5f8f7}
+body{max-width:970px;margin:auto;padding:22px clamp(14px,4vw,46px) 56px;font:16px/1.8 system-ui,"Hiragino Sans",sans-serif;background:white}
+h1,h2,h3{line-height:1.45;letter-spacing:.01em}h1{font-size:clamp(1.55rem,4.5vw,2.1rem);margin:.45em 0}h2{margin:1.8em 0 .6em;padding-top:.6em;border-top:1px solid #cddedc;font-size:1.42rem}
+p{margin:.7em 0}a,summary{color:#00665d;font-weight:650;text-underline-offset:4px}summary{cursor:pointer}
+a:focus-visible,summary:focus-visible{outline:3px solid #414487;outline-offset:3px}
+.intro{border-top:5px solid #21918c;padding-top:12px;font-weight:700;color:#00665d}
+.result{border-left:5px solid #21918c;background:#e9f6f2;padding:8px 18px;margin:1.2em 0}
+.caution{border-left:5px solid #414487;background:#f3f3f9;padding:8px 18px;margin:1em 0}
+.scroll{overflow:auto;margin:1em 0}table{display:table;border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:.94em;margin:0;white-space:nowrap}
+th,td{padding:.55em .75em;border-bottom:1px solid #d4e1df;text-align:right}th:first-child,td:first-child{text-align:left}
+thead{color:#1d3c50;background:#e5efee}tbody tr:hover{background:#f0f5f4}
+details{margin:1em 0}nav{display:flex;flex-wrap:wrap;gap:.3em 1.3em;margin:1em 0}
+@media print{body{padding:0;font-size:10pt}nav{display:none}.scroll{overflow:visible}tr,.result,.caution{break-inside:avoid}h2{break-after:avoid}}
+</style>
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo=FALSE,results="asis")
+load_table <- function(s) read.csv(file.path("..",paste0("equivalence_",s,".csv")))
+main <- load_table("confirm")
+alloc <- load_table("allocations")
+diagnostic <- load_table("sensitivity")
+alpha <- load_table("alpha")
+methods <- load_table("methods")
+stability <- load_table("bootstrap")
+stopifnot(nrow(main)==11L,all(main$n==32768L),all(main$n_valid==main$n),
+  all(main$rule[main$role!="near"]=="pass"),all(main$valid_rule=="pass"),
+  all(main$people==192 & main$words==36 & main$alpha==.04),nrow(alloc)==15L)
+pct <- function(x) ifelse(x>0 & x<.0001,"0.01%未満",sprintf("%.2f%%",100*x))
+fmt <- function(x) format(x,big.mark=",",trim=TRUE,scientific=FALSE)
+signed <- function(x) ifelse(x==0,"0",paste0(ifelse(x>0,"＋","−"),as.character(abs(x))))
+show_table <- function(...,labels) {
+  x <- data.frame(...,check.names=FALSE)
+  cat('<div class="scroll" tabindex="0">\n',knitr::kable(x,format="html",col.names=labels,
+    row.names=FALSE,align=c("l",rep("r",ncol(x)-1L))),'\n</div>\n',sep="")
+}
+span <- function(x) paste(pct(range(x)),collapse="〜")
+```
+
+<div class="intro">glmmplanr　語彙学習の研究設計　｜　2026年12月13日</div>
+
+# 二つの学習法の平均正答率差を無視できるか
+
+::: result
+**学習法の効果が学習者と語によって変わる場合、288人×32語で目標を満たしました。**　真の平均正答率差が−2、＋2ポイントのとき、同等性を示せた割合は84.68%、85.11%でした。前回の192人×36語では、同じばらつきを仮定すると74.50%、75.47%でした。
+:::
+
+**人数と語数のどちらを増やすか**　総回答数をそろえた6比較では、検出力の差が1ポイント未満で、どちらが有利かは確定できませんでした。288人×32語は一人当たりの語数を抑えるために選んだ候補です。実際の研究での推奨人数は、募集条件や予備調査の結果によって変わります。
+
+**この結果を使う条件**　評価時点は研究者が事前に一つ選びます。再学習の平均正答率を65%、偶然正答率を1/3とし、検索練習から再学習を引いた集団平均の差を調べました。±5ポイントは検証用の仮定です。20問なら平均1正答の差に相当します。何日後の成績を表すか、どれだけの差を教育上無視できるかは、この計算からは決まりません。
+
+各人が一つの語を一度だけ見て、半数ずつ異なる方法で学びます。提示位置と前後の組み合わせを均等にし、欠測と持ち越しのない状況を想定しました。
+
+<nav aria-label="結果の目次">
+<a href="#reallocation">人数と語数の再配分</a><a href="#confirm">基本条件の独立確認</a><a href="#variation">効果のばらつき</a><a href="#selection">配分の選び方</a><a href="#sensitivity">前提の変更</a><a href="#method">手法の照合</a>
+</nav>
+
+## 学習法の効果にばらつきがあるときの配分 {#reallocation}
+
+```{r read-allocation,include=FALSE}
+realloc <- function(key) read.csv(file.path("..",paste0("reallocation_",key,".csv")))
+plans <- realloc("allocations")
+chosen <- realloc("choice")
+confirmed <- realloc("confirm")
+pairs <- realloc("differences")
+stopifnot(nrow(plans)==15L,chosen$plan==plans$plan[which(plans$eligible)[1]],
+  all(confirmed$plan==chosen$plan),nrow(confirmed)==11L,all(confirmed$n==32768),
+  identical(confirmed$delta,main$delta),nrow(pairs)==6L,
+  chosen$people==288,chosen$words==32,all(confirmed$n==confirmed$n_valid),
+  all(confirmed$valid_rule=="pass"),all(confirmed$rule[confirmed$role!="near"]=="pass"),
+  all(pairs$lower<0 & pairs$upper>0 & pairs$difference>0),
+  all(pairs$people*36==192*pairs$words),all(pairs$total==pairs$people*36))
+```
+
+前回の192人×36語では、学習者と語の両方に学習法の効果のばらつきを加えると、真の差が−2と＋2ポイントのときの検出力が74.50%と75.47%に下がりました。そこで、両方のランダム傾きを推定する解析を維持し、人数と語数を組み直しました。傾きの標準偏差はそれぞれの切片の35%と仮定し、相関をゼロとしました。各研究で片側4%の検定を二つ行い、正答率差の両側92%区間が仮の許容域（−5、＋5ポイント）の内側に収まった場合に限り、同等性を支持しました。
+
+### 同じ回答数なら人数と語数のどちらを増やすか
+
+192人×36語から、人数だけを増やす案と、語数だけを増やす案を比べました。各行で総回答数は同じです。例えば9,216回答なら、64人を追加するか、1人当たり12語を追加するかの比較になります。
+
+```{r direct-comparison}
+pairs <- pairs[order(pairs$total,pairs$delta),]
+with(pairs,show_table(fmt(total),signed(delta),
+  paste0(people,"人 × 36語　",pct(rate_more_people)),
+  paste0("192人 × ",words,"語　",pct(rate_more_words)),
+  sprintf("%+.2f（%+.2f〜%+.2f）",100*difference,100*lower,100*upper),
+  labels=c("総回答数","真の差","人数を増やす案","語数を増やす案","検出力の差（ポイント）")))
+```
+
+右端は人数を増やす案から語数を増やす案の検出力を引いた差です。正なら人数を増やす案が高くなります。各案・各差につき、新たに16,384件を独立に計算しました。括弧内は6比較をまとめて少なくとも95%の信頼水準を保つ保守的な範囲です。ゼロを含む場合はどちらが優位か判断を保留します。
+
+**検出力の差は＋0.18〜＋0.84ポイントでした。** 6比較とも人数を増やす案の推定値が高く、同時区間はいずれもゼロを含みました。どちらが有利かは確定できず、二つの案が統計的に同等だとも言えません。
+
+**負担の読み方**　同じ回答数でも、参加者募集と教材準備の費用は違います。各人の回答数と検査する語の総数は、この設計では一緒に変わります。問題数が増えたときの疲労や、参加者が増えたときの脱落は今回の比較に含めていません。
+
+### どの配分を独立に確認したか
+
+今回の探索は前回とは別の15配分で、各配分に真の差−5、−2、0、＋2、＋5ポイントを置き、各2,048件を計算しました。偶然に高く出た配分を選びにくくするため、探索でも各点の95%区間を使いました。判定基準は、内側3点の検出力の下限80%以上、両境界の誤判定率の上限5%以下、全5点の有効率の下限99%以上です。
+
+**選んだのは288人×32語です。** 6,912回答と8,064回答では候補が残りませんでした。8,064回答の192人×42語は最低検出力が80.13%でも下限は78.33%でした。9,216回答では4案が残りました。総回答数、次に1人当たりの語数を小さくする順で選んだため、募集人数は前回より96人増え、1人が答える語は4語減りました。
+
+<details>
+<summary>15配分の探索結果を表示</summary>
+
+```{r allocation-ranking}
+with(plans,show_table(fmt(total),paste0(people,"人 × ",words,"語"),pct(min_power),
+  pct(lower_power),pct(upper_error),ifelse(plan==chosen$plan,"独立確認へ",ifelse(eligible,"候補","保留")),
+  labels=c("総回答数","配分","最低検出力","検出力の最低下限","誤判定の最大上限","探索結果")))
+```
+
+探索時の各区間は配分・真値ごとのものです。探索した全案を同時に保証するものではありません。
+
+</details>
+
+### 288人×32語の独立確認
+
+1人が各方法に16語ずつ回答します。探索・直接比較とは別の乱数で、各点32,768件を計算しました。誤判定率6項目、検出力3項目、有効率11項目に対し、シミュレーション誤差を表す正確二項区間の各端に0.05/40を割り当て、全体で少なくとも95%の信頼水準を確保しました。判定結果は今回調べた11点に限られます。
+
+```{r slope-confirmation}
+with(confirmed,show_table(signed(delta),fmt(equivalent),pct(rate),
+  ifelse(role=="power",paste("下限",pct(rate_lo)),ifelse(role=="error",paste("上限",pct(worst_hi)),"参考")),
+  ifelse(role=="power","検出力 ≥ 80%",ifelse(role=="error","誤判定 ≤ 5%","境界の内側")),
+  labels=c("真の差（ポイント）","同等と判定した件数","判定率","判定率の限界","評価基準")))
+```
+
+**全20項目が基準を満たしました。** 誤判定率の上限は最大 `r pct(max(confirmed$worst_hi[confirmed$role=="error"]))`、検出力の下限は最低 `r pct(min(confirmed$rate_lo[confirmed$role=="power"]))` でした。全件が有効で、有効率の下限は各点 `r pct(min(confirmed$valid_lo))` です。95%区間が真の差を含んだ割合は `r span(confirmed$coverage95)` でした。真の差が±4.75ポイントまで境界に近づくと、同等性を示せるのは約4〜5%です。
+
+**実際の計画への使い方**　募集人数を抑えたい場合、同じ9,216回答の192人×48語や256人×36語も探索を通過しました。両方の傾きがある条件で両境界とその外側まで独立確認したのは288人×32語です。別の案を採用するときは、選んだ時点の成績、許容幅、傾きの大きさ、受検率に合わせて改めて評価します。
+
+[15配分の探索](../reallocation_allocations.csv)　[人数と語数の直接比較](../reallocation_differences.csv)　[288人×32語の独立確認](../reallocation_confirm.csv)　[再現手順](../README.md#reallocation-when-learning-effects-vary-by-person-and-word)
+
+
+## 基本条件での独立確認（192人×36語） {#confirm}
+
+最初の検証では、学習者の能力と語の難しさにばらつきを持たせ、学習法の効果は条件付きロジット尺度で共通としました。各方法には18語ずつ回答します。
+
+同じ設計で真の差を変え、各32,768件を新しい乱数で計算しました。各研究では両側92%区間が（−5、＋5）に厳密に収まれば同等性を支持します。片側4%の検定を両方とも棄却する条件です。境界との一致は不成立です。
+
+```{r primary}
+with(main,show_table(signed(delta),fmt(equivalent),pct(rate),
+  ifelse(role=="power",paste("下限",pct(rate_lo)),ifelse(role=="error",paste("上限",pct(worst_hi)),"参考")),
+  ifelse(role=="power","検出力 ≥ 80%",ifelse(role=="error","誤判定 ≤ 5%","境界の内側")),
+  labels=c("真の差（ポイント）","同等と判定した件数","判定率","判定率の限界","評価基準")))
+```
+
+**表の読み方**　誤判定6項目、検出力3項目、有効率11項目の計20項目について、シミュレーション誤差を考慮した同時信頼区間の片端を示します。全体の信頼水準を少なくとも95%に保つため、正確二項法の各端に0.05/40を割り当てました。全件が推定に成功し、有効率の下限は各点で `r pct(min(main$valid_lo))` でした（目標99%）。失敗があれば成功件数に含めず、誤判定率の上限ではすべて誤判定として扱います。
+
+**許容域に入ることと、十分な精度でそう示せることには差があります。** 真の差が±4.75ポイントでは、境界までの余裕は0.25ポイントしかありません。同等性を示せたのは `r span(main$rate[main$role=="near"])` です。内側全域で80%の検出力を保証する設計ではありません。
+
+[独立確認の全指標を読む](../equivalence_confirm.csv)
+
+## 学習法の効果が人や語で変わるとき {#variation}
+
+::: caution
+**別の集団や語への一般化**　基本条件では、学習法の効果が人や語によって変わる大きさをゼロと置きました。ここでは学習者と語の両方に、各切片の標準偏差の35%に相当するランダム傾きを加えました。実測したばらつきではありません。
+:::
+
+12条件の感度分析を見てから、この条件を新しい乱数で再検証しました。各差で20,480件を生成し、まったく同じ回答に二つのモデルを当てはめました。両方の傾きと切片を独立としたモデルと、切片だけを含めたモデルを比較します。
+
+```{r heterogeneity}
+het <- load_table("heterogeneity")
+diffs <- load_table("omission")
+both <- subset(het,mode=="uncorrelated")
+omit <- subset(het,mode=="intercept_only")
+stopifnot(nrow(het)==8,all(het$n==20480L),all(het$n==het$n_valid),
+  all(both$delta==omit$delta),all(diffs$delta==both$delta),
+  all(omit$rule=="pass"),all(both$rate_hi[abs(both$delta)==2]<.8),
+  all(abs(omit$rate-both$rate-diffs$change)<1e-12))
+band <- function(z) paste0(pct(z$rate),"（",pct(z$rate_lo),"〜",pct(z$rate_hi),"）")
+show_table(signed(both$delta),band(both),band(omit),sprintf("%+.2f（%.2f）",100*diffs$change,100*diffs$paired_mcse),
+  labels=c("真の差","傾きを含める","傾きを省く","省略による変化（標準誤差）"))
+```
+
+数値は同等と判定した割合です。±5では誤判定率、±2では検出力を表します。括弧内は2モデル×4条件の判定率と有効率について、計16区間をまとめた信頼水準95%以上の範囲です。右端は対応のある差とそのモンテカルロ標準誤差で、単位はポイントです。全件が有効でした。
+
+**両方の傾きを推定すると、真の差が±2ポイントのときの検出力は74.50%と75.47%で、区間の上限も80%を下回りました。**　傾きを省いた解析では、検出力と誤判定率はいずれも4点で数値基準を満たしました。ただし、95%区間の実測被覆率は傾きを含めた場合の `r span(both$coverage95)` から `r span(omit$coverage95)` に下がりました。例えば−2ポイントでは推定値の標準偏差が1.20ポイントに対し、傾きを省いた平均標準誤差は1.08ポイントです。
+
+**研究計画への含意**　先行研究や予備調査で、学習者と語のそれぞれについて効果のばらつきを見積もります。両方の傾きがあり得るときは、それらを含めた解析を保ち、人数と語数の配分を改めて比較します。傾きを省いたときの高い検出力だけで、必要な回答数を減らす根拠にはできません。
+
+[ばらつきを含む条件の詳しい結果](../equivalence_heterogeneity.csv)　[同じ回答で判定が分かれた件数](../equivalence_omission.csv)
+
+## 基本条件で192人×36語をどう選んだか {#selection}
+
+探索では15配分について、真の差を−5、−2、0、＋2、＋5ポイントとし、各2,048件を生成しました。検出力は内側3点の最低値、誤判定は両境界の最大値、有効率は全5点の最低値で比較しました。探索では点推定を使い、独立確認の分母には加えていません。
+
+```{r allocation}
+sizes <- split(alloc,alloc$total)
+ranges <- function(var) vapply(sizes,function(a) span(a[[var]]),"")
+show_table(fmt(as.integer(names(sizes))),ranges("central"),ranges("min_power"),
+  vapply(sizes,function(g) paste0(sum(g$eligible)," / ",nrow(g)),""),
+  labels=c("総試行数","差ゼロの検出力","内側3点の最低検出力","基準を満たす配分"))
+```
+
+4,608試行では、差ゼロだけを見ると十分でも、±2ポイントを含めると80%に届きません。6,912試行では96人×72語、144人×48語、192人×36語の3案が残りました。総試行数、次に1人当たりの語数を小さくする順で最後の案を選びました。残る2案は独立確認していません。募集の難しさや費用を優先するなら選択は変わります。
+
+[15配分の探索結果](../equivalence_allocations.csv)
+
+## 192人×36語で前提を変えたときの注意点 {#sensitivity}
+
+基本条件から変える要素を絞り、各設定・各差で512件を生成しました。下表はそれぞれの点推定です。1条件の値が目標をわずかに超えたり下回ったりしても、合否は確定できません。
+
+```{r diagnostic}
+labels <- c(low="基準正答率45%",high="基準正答率85%",person="学習者の傾き",word="語の傾き",
+  both="学習者と語の傾き",missing="提示済みの10%が無回答",dropout="学習者の10%が脱落",
+  AB="再学習から検索練習へ影響",BA="検索練習から再学習へ影響",
+  AB_reset="順方向の影響が休憩で消失",AB_unshown="順方向の影響と10%未提示",
+  AB_missing="順方向の影響と10%無回答")
+sel <- subset(diagnostic,mode=="uncorrelated" | !variant %in% c("person","word","both"))
+values <- function(point) {
+  d <- subset(sel,delta==point)
+  stopifnot(nrow(d)==12L,all(d$n==512L))
+  pct(d$rate[match(names(labels),d$variant)])
+}
+show_table(unname(labels),values(-5),values(-2),values(0),values(2),values(5),
+  labels=c("変えた仮定","誤判定 −5","検出力 −2","検出力 0","検出力 ＋2","誤判定 ＋5"))
+```
+
+傾きを生成した条件では両方の傾きを推定しています。方向別の持ち越しは該当する移行にロジットで＋0.4を加え、解析では履歴を省きました。順方向は再学習から検索練習への影響です。休憩は18語後に置きました。提示済みの無回答は履歴に残し、未提示は除いて順序を組み直しました。各提示表で平均正答率差が狙った値になるように再調整しています。
+
+**適用範囲**　ここでの受検者の脱落と無回答は無作為です。成績に依存する脱落、複数時点から結果を選ぶ場合、予備調査の不確かさを含む選択手順は未検証です。基準正答率45%や85%を、特定の保持期間と対応づける根拠もありません。
+
+[12条件の点ごとの区間と被覆率](../equivalence_sensitivity.csv)　[傾きの省略による変化](../equivalence_slopes.csv)
+
+## 基本条件で推定法と判定基準を照合する {#method}
+
+**有意差と同等性は別の問いです。**　真の差が＋2ポイントの32,768件中、通常の両側5%検定で有意かつ同等性を支持した例は `r fmt(main$both[main$delta==2])` 件ありました。ゼロとの差を検出できても、区間が教育上の許容域に収まる場合があります。逆に、非有意でも区間が広ければ同等性の判断を保留します。
+
+**検定水準**　誤判定率の上限を5%以下に抑える余裕を持たせるため、独立確認前に片側4%を選びました。同じ回答に片側5%を使う参考計算では、境界と外側での誤判定率の最大値は `r pct(max(alpha$rate[alpha$role=="error"]))`、内側3点での最低検出力は `r pct(min(alpha$rate[alpha$role=="power"]))` でした。この比較から事後的に検定水準を選び直していません。
+
+**推定の偏り**　基本条件での推定値は、−5ポイントの境界では平均0.166ポイント低く、＋5の境界では平均0.135ポイント高くなりました。誤判定が少ない背景として、この偏りにも注意が必要です。11点の実測被覆率は92%区間で `r span(alpha$coverage92)`、95%区間で `r span(main$coverage95)` でした。
+
+**同じ回答での再解析**　基本条件の5点で最初の512件ずつを別の生成式で復元し、誤答のゼロ過剰確率を1/3に固定した最尤法で再解析しました。数値積分と勾配計算は別実装です。判定の不一致は2,560件中 `r sum(methods$changed[methods$method=="ML"])` 件でした。両者ともラプラス近似を用いるため、共通の近似誤差は残ります。
+
+各点の最初の32件ずつで、パラメトリック・ブートストラップの再推定を99回から399回に増やしました。先頭99回は共通です。再推定の失敗は `r sum(methods$failed_refits,na.rm=TRUE)` 件で、区間端が最大 `r sprintf("%.3f",max(stability$max_end_shift))` ポイント動き、判定の変化は160件中 `r sum(stability$changed)` 件でした。これは限られた回答での安定性確認です。
+
+[片側5%での再集計と被覆率](../equivalence_alpha.csv)　[推定法による判定の差](../equivalence_methods.csv)　[再推定回数の比較](../equivalence_bootstrap.csv)　[再現手順と計算環境](../README.md#equivalence-of-population-accuracy-at-one-chosen-assessment)

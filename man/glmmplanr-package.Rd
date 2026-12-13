@@ -6,7 +6,27 @@
 \alias{glmmplanr-package}
 \title{glmmplanr: Two-Dimensional Sample Size Planning for Crossed Binary GLMMs}
 \description{
-Plans numbers of participants and items for studies with one binary response per trial, including correct or incorrect answers in forced-choice tasks and yes or no judgments. Uses crossed generalized linear mixed models (GLMMs) and explanatory item response models in behavioral science, psycholinguistics, and language assessment (Westfall et al. (2014) \doi{10.1037/xge0000014}; De Boeck et al. (2011) \doi{10.18637/jss.v039.i12}). Generates balanced Latin-square, between-within, incomplete-block, and testlet-nested designs with configurable factor contrasts; numerically inverts marginal cell probabilities and guessing probabilities in multiple-alternative forced-choice tasks into conditional GLMM parameters by Gaussian quadrature; evaluates power, accuracy in parameter estimation through interval widths, exclusion of a region of practical equivalence, convergence, coverage, magnitude and sign errors, and Monte Carlo uncertainty intervals (Morris et al. (2019) \doi{10.1002/sim.8086}); and identifies non-dominated Pareto-optimal (N_subj x N_item) designs using Universal Kriging monotone Gaussian process surrogates and multi-stage parallel 'C++' estimation. Supports both random-item and fixed-bank Rasch parameter recovery planning and two-stage planning of independent studies with newly sampled participants and items.
+Helps researchers choose how many participants and items to sample for studies with binary responses, including yes or no judgments and forced-choice accuracy. Uses crossed generalized linear mixed models (GLMMs) and explanatory item response models (Westfall et al. (2014) \doi{10.1037/xge0000014}, De Boeck et al. (2011) \doi{10.18637/jss.v039.i12}). Converts expected probabilities, published coefficients or pilot estimates into simulation inputs. Compares designs by power, interval width, coverage and estimation failures, with Monte Carlo uncertainty intervals (Morris et al. (2019) \doi{10.1002/sim.8086}). Supports incomplete item banks, questions grouped by passage, interim analyses, Rasch calibration and planning for independent studies. Exports trial schedules for 'jsPsych', 'PsychoPy' and 'PCIbex'.
+}
+\details{
+A data-generating process (DGP) describes the responses you expect to
+observe. To plan participant and item counts, start with \code{\link[=design_crossed]{design_crossed()}} or
+\code{\link[=design_testlet]{design_testlet()}}. Supply expected response probabilities with
+\code{\link[=calibrate_dgp]{calibrate_dgp()}}, published coefficients with \code{\link[=dgp_from_parameters]{dgp_from_parameters()}},
+or pilot responses with \code{\link[=dgp_from_pilot]{dgp_from_pilot()}}. Inspect the resulting
+probabilities with \code{\link[=check_dgp]{check_dgp()}}.
+
+Define the effect and success criterion with \code{\link[=specify_target]{specify_target()}}.
+Compare allocations with \code{\link[=optimize_sample_size]{optimize_sample_size()}} and check the selected
+design with fresh simulations using \code{\link[=validate_design_point]{validate_design_point()}}. For a
+range of plausible effects, see the experimental \code{\link[=plan_effect_range]{plan_effect_range()}}.
+
+For Rasch calibration of a known list of items, use \code{\link[=plan_rasch_fixed_bank]{plan_rasch_fixed_bank()}}.
+For new samples of both people and items, use \code{\link[=plan_rasch_precision]{plan_rasch_precision()}}.
+
+See \code{vignette("planning-workflows", package = "glmmplanr")} for worked
+examples and \code{vignette("validation-and-scope", package = "glmmplanr")}
+for the evidence behind each method.
 }
 \seealso{
 Useful links:
@@ -25,4 +45,4 @@ Authors:
 }
 
 }
-\keyword{internal}
+\keyword{package}

@@ -2,9 +2,14 @@
 % Please edit documentation in R/marginal_scale.R
 \name{true_prob_effect}
 \alias{true_prob_effect}
-\title{Compute True Population-Marginal or Conditional Probability Contrast from DGP}
+\title{Compute a Marginal or Conditional Probability Contrast}
 \usage{
-true_prob_effect(dgp, weights, estimand = c("marginal", "conditional"))
+true_prob_effect(
+  dgp,
+  weights,
+  estimand = c("marginal", "conditional"),
+  schedule = NULL
+)
 }
 \arguments{
 \item{dgp}{A \code{"glmmplanr_dgp"} object.}
@@ -14,13 +19,19 @@ true_prob_effect(dgp, weights, estimand = c("marginal", "conditional"))
 \item{estimand}{Either \code{"marginal"} (default; integrates out subject, item,
 and optional testlet random effects via Gauss-Hermite quadrature) or
 \code{"conditional"} (evaluates at average cluster random effects \eqn{u = 0}).}
+
+\item{schedule}{Optional output of \code{\link[=generate_design_schedule]{generate_design_schedule()}}. With a trial
+process, supply it to average over each cell's scheduled positions. Without
+a schedule the contrast refers to attentive first-trial probabilities.}
 }
 \value{
 Numeric scalar giving the weighted sum of cell probabilities
 (multiply by \code{100} for percentage points).
 }
 \description{
-Compute True Population-Marginal or Conditional Probability Contrast from DGP
+Apply contrast weights to the response probabilities implied by a
+calibrated model. Use the marginal contrast to average over random effects
+or the conditional contrast to set them to zero.
 }
 \examples{
 des <- design_crossed(list(condition = c("a", "b")))

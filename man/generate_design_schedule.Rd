@@ -2,7 +2,7 @@
 % Please edit documentation in R/design.R
 \name{generate_design_schedule}
 \alias{generate_design_schedule}
-\title{Generate a Balanced Experimental Trial Schedule for (n_subj, n_item)}
+\title{Generate a Balanced Trial Schedule for Participants and Items}
 \usage{
 generate_design_schedule(
   design,
@@ -19,7 +19,7 @@ generate_design_schedule(
 of \code{design$k_subj}).}
 
 \item{n_item}{Number of items (automatically checked/snapped to a multiple
-of \code{design$k_item}).}
+of \code{design$k_item}). Transition balance requires at least four items.}
 
 \item{strict}{Logical; if \code{TRUE} (default), abort if \code{n_subj} or \code{n_item} is
 not an exact multiple of \code{k_subj} / \code{k_item}.}
@@ -31,7 +31,8 @@ Unscheduled items each form an isolated component.}
 }
 \value{
 A list containing the trial schedule data frame \code{trials} (with
-\code{subj_id}, \code{item_id}, \code{testlet_id}, \code{list_id}, \code{cell_id}, and factor
+\code{subj_id}, \code{item_id}, optional \code{testlet_id}, \code{list_id}, \code{cell_id},
+\code{trial_id}, within-person \code{trial_position}, \code{block_id}, \code{schedule_id} and factor
 columns) plus row index mappings into \code{design$X_cells}.
 }
 \description{

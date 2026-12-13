@@ -9,7 +9,8 @@ cell_contrast_weights(design, effect_col, custom_weights = NULL)
 \arguments{
 \item{design}{A \code{"glmmplanr_design"} object.}
 
-\item{effect_col}{Model-matrix column name (resolved via \code{resolve_effect_column}).}
+\item{effect_col}{Name of a model-matrix column or a term that
+identifies one column. Use \code{colnames(design$X_cells)} to see the choices.}
 
 \item{custom_weights}{Optional numeric vector of length \code{design$n_cells} (named
 or unnamed) overriding automatic contrast extraction.}

@@ -1,8 +1,12 @@
+# Archived submission notes for glmmplanr 0.1.0
+
+These results refer to the 0.1.0 submission candidate.
+
 ## R CMD check results
 
 0 errors | 0 warnings | 1 note
 
-* This is a new submission (`glmmplanr` 0.1.0).
+* The candidate was prepared for a first submission.
 * `cmdstanr` is an optional dependency in `Suggests` (used only when a user
   explicitly selects `engine = "stan_hmc"` with CmdStan) and is available from
   `Additional_repositories: https://stan-dev.r-universe.dev/`. All examples,

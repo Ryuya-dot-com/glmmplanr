@@ -2,7 +2,7 @@
 % Please edit documentation in R/engines.R
 \name{stress_test_models}
 \alias{stress_test_models}
-\title{Stress-Test Analysis Models Under Maximal DGP Mismatch}
+\title{Compare Analysis Models for Data with Correlated Random Effects}
 \usage{
 stress_test_models(
   dgp,

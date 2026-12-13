@@ -57,7 +57,7 @@ Type 'q()' to quit R.
 > s <- specify_target(g, "learning", analysis_re = "intercept_only")
 > formula(s)
 y ~ learning + (1 | subj) + (1 | item)
-<environment: 0x00000253dd8a5648>
+<environment>
 > family(s)
 
 Family: binomial 

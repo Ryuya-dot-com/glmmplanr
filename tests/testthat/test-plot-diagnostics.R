@@ -15,6 +15,7 @@ test_that("scenario plots use verified rates and identify full and partial prese
   candidates <- as.data.frame(plan)[c("n_subj", "n_item")]
   figure <- plot(plan, type = "scenarios", candidates = candidates)
   expect_s3_class(figure, "ggplot")
+  expect_equal(figure$scales$get_scales("colour")$palette(3), plot_colours$decision)
   expect_equal(nlevels(figure$data$design), nrow(candidates))
   expect_true(all(c("full\n8 items per participant", "partial\n4 items per participant") %in%
                   as.character(figure$data$scenario)))
@@ -47,6 +48,8 @@ test_that("validation plots carry stored intervals, denominators and extreme sco
   expect_s3_class(check, c("glmmplanr_validation", "data.frame"))
   expect_identical(check$condition, c("null", "planned"))
   rates <- plot(check)
+  expect_equal(unique(ggplot2::layer_data(rates, 2)$colour), plot_colours$interval)
+  expect_equal(unique(ggplot2::layer_data(rates, 3)$colour), plot_colours$point)
   annotated <- plot(check, show_annotations = TRUE)
   expect_match(annotated$labels$subtitle, "8 items in bank / 4 items per participant")
   expect_match(annotated$labels$caption, "90% Wilson")
@@ -57,6 +60,27 @@ test_that("validation plots carry stored intervals, denominators and extreme sco
   expect_equal(rates$data$target, c(.1, spec$power_min, .9, .9))
   expect_true(all(grepl("3/3 valid fits", rates$data$studies, fixed = TRUE)))
   expect_warning(ggplot2::ggplot_build(rates), NA)
+
+  saved <- unserialize(serialize(check, NULL))
+  for (metric in c("power", "false_positive", "coverage")) {
+    fig <- plot(saved, metric = metric, show_annotations = TRUE)
+    rows <- switch(metric, power = 2L, false_positive = 1L, coverage = 3:4)
+    expect_equal(fig$data$rate, rates$data$rate[rows])
+    expect_equal(fig$data$lo, rates$data$lo[rows])
+    expect_equal(fig$data$hi, rates$data$hi[rows])
+    expect_equal(fig$data$target, rates$data$target[rows])
+    expect_match(fig$labels$caption, "90% Wilson")
+    expect_warning(built <- ggplot2::ggplot_build(fig), NA)
+    expect_length(built$layout$panel_params, 1L)
+    lim <- built$layout$panel_params[[1]]$x.range
+    expect_true(all(fig$data$lo >= lim[1] & fig$data$hi <= lim[2]))
+    expect_true(all(fig$data$target >= lim[1] & fig$data$target <= lim[2]))
+  }
+  expect_error(plot(check, type = "patterns", metric = "power"), "rate plots")
+  expect_error(plot(check, metric = "other"), "arg")
+  changed <- saved
+  changed$detection[1] <- .8
+  expect_error(plot(changed, metric = "false_positive"), "unchanged")
 
   patterns <- plot(check, type = "patterns")
   expect_equal(nrow(patterns$data), 12L)
@@ -74,6 +98,8 @@ test_that("validation plots carry stored intervals, denominators and extreme sco
   expect_true(all(is.na(missing$data$rate)))
   expect_match(missing$labels$caption, "Detection uses valid fits")
   expect_warning(ggplot2::ggplot_build(missing), NA)
+  expect_warning(ggplot2::ggplot_build(plot(empty, metric = "coverage")), NA)
+  expect_true(is.na(plot(empty, metric = "power")$data$rate))
 })
 
 test_that("absolute probability validation plots coverage and width attainment", {
@@ -87,6 +113,9 @@ test_that("absolute probability validation plots coverage and width attainment",
   expect_equal(precision$data$rate, c(check$coverage, check$width_attainment))
   expect_equal(precision$data$target, c(1 - spec$alpha, spec$ci_assurance))
   expect_warning(ggplot2::ggplot_build(precision), NA)
+  expect_equal(plot(check, metric = "coverage")$data$rate, check$coverage)
+  expect_error(plot(check, metric = "power"), "nonzero")
+  expect_error(plot(check, metric = "false_positive"), "verified zero")
 
   scenarios <- list(base = dgp, lower = calibrate_dgp(design, .45, subj_sd = .3, item_sd = .4))
   plan <- optimize_sample_size(spec, 16L, 8L, scenarios = scenarios, method = "grid",

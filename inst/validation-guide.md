@@ -1,5 +1,725 @@
 # Scope, Statistical Validation, and Related R Packages (`glmmplanr`)
 
+## Choosing among participant and item allocations
+
+For one prespecified effect, `validate_design_point()` checks a particular
+allocation. For several plausible differences on the marginal probability
+scale, the experimental `plan_effect_range()` screens a set of allocations
+and can verify the remaining candidates with fresh simulations. The two
+procedures answer different questions and use different Monte Carlo intervals.
+
+In the three-choice image classification example in the planning tutorial,
+we tested differences of +4, +4.5 and +5 percentage points plus zero.
+Three pairs survived screening. The independent comparison used three
+pairs × four points × two rates × two tails. Each tail received
+0.05/48. At +4 points, 144 × 32 gave 1,712 detections in 2,048 attempts.
+The lower bound was 80.94%. At zero, the upper bound for 61 possible
+false positives in 2,048 attempts was 4.32%. You can reconstruct these
+two exact binomial bounds directly in R.
+
+```r
+tail_area <- .05 / (3 * 4 * 2 * 2)
+qbeta(tail_area, 1712, 2048 - 1712 + 1)
+qbeta(tail_area, 61 + 1, 2048 - 61, lower.tail = FALSE)
+```
+
+For a joint goal of detection and equivalence, the control points include
+zero and six points at or beyond the equivalence margins. With three
+target differences, that gives ten points per allocation. Inspect the
+two error checks separately with `summary(plan, details = TRUE)`. A low
+false positive rate gives no guarantee about false equivalence.
+
+Screening can discard suitable pairs. The intervals address simulation
+error at the tested points, conditional on the model and retained pairs.
+They do not cover uncertainty in the assumed effect range, random effects
+or choice of population. Check those assumptions and the feasibility of
+recruitment and workload before recommending a design.
+
+## Published word-learning models
+
+[Monaghan, Olsthoorn, Mallinson and Chan](https://doi.org/10.1017/S136672892510059X)
+(2026, first online in 2025) asked whether presenting labels close together
+changes the disadvantage of learning two labels for an object. The relevant
+contrast is (two minus one under local training) minus (two minus one under
+global training). Only the first three blocks manipulated presentation
+order. In block 4 everyone experienced global presentation. The training
+factor there indicates earlier training history.
+
+| Source | Blocks | Trials | Interaction OR | Participant variance | Word variance | Interaction LR statistic |
+|---|---|---:|---:|---:|---:|---:|
+| Supplementary Table S2 | 1–3 | 19,200 | 0.62 | 0.29 | 0.19 | 39.611 |
+| Table 4 | 1–4 | 25,600 | 0.68 | 0.36 | 0.19 | 30.587 |
+| Table 5 | 4 | 6,400 | omitted | 1.00 | 0.27 | 0.057 |
+
+The last column compares models with and without the interaction (one
+degree of freedom). The final block model retains the mapping effect
+(OR 0.57, 95% CI 0.31–1.04). Omitting the interaction imposes a zero
+conditional coefficient. Its absence from that table cannot establish
+equivalence or a change from training. These analyses share people and
+words. Table 4 includes both other sets of trials.
+
+### Checking the inputs
+
+Independent binomial-logit refits of the [archived responses](https://osf.io/mdth6/)
+following the [authors' analysis](https://osf.io/t7z2j/) recover all 22
+reported odds ratios and random-intercept variances to two decimal places,
+and all three likelihood ratios to three places. `study_reference()`
+keeps the reported and refitted quantities side by side in `parameters`.
+The fitted link has no guessing floor even though participants choose
+between two objects. The latent logistic variance 3.29 adds no new
+random effect. Use log odds ratios and square roots of variances.
+
+There are 80 participants, 16 words and 10 objects. Per participant and
+block the data contain eight trials for each of four one-label words
+and four trials for each of twelve two-label words. This yields 32 and
+48 responses, respectively. Section 2.3 describes five trials per word.
+The repeated-trial simulation below follows the archived counts. In blocks
+1–3 observed accuracy was 81.38% versus 73.33% for one versus two labels
+under global training, and 84.53% versus 68.68% under local training,
+a raw interaction of −7.80 percentage points.
+
+For a new balanced design the default profile fixes the numeric block at
+2 and language code at 1 (bilingual). Code 2 denotes monolingual. Code 0
+would extrapolate outside the data. The S2 baseline log odds at this
+profile are `log(1.69) + 2 * log(1.55) + log(1.16)`. After averaging
+over participant and word effects the four projected accuracies are
+80.43%, 72.84%, 83.08% and 67.35% in the order used above. These are
+model predictions for one profile. Halving the conditional interaction
+leaves the other treatment-coded coefficients unchanged. Setting it to
+zero still implies a 0.68 percentage point interaction on the probability
+scale. Choose the scale that answers the research question.
+
+### Repeated trials under the source allocation
+
+We generated new participant and word intercepts from S2, kept the
+observed training and language group sizes, and simulated binomial counts
+within each participant, word and block. This is equivalent to independent
+Bernoulli trials conditional on the modeled effects within those groups.
+It presumes no additional dependence from object identities, order,
+foils, learning history or lapses. We tested one prespecified interaction
+by a likelihood ratio test at 5% using the random-intercept models.
+The original sequence of model selection was outside this simulation.
+
+| Generating slopes | Interaction multiplier | Valid fits | Rejections / 512 | Rate (95% Monte Carlo interval) |
+|---|---:|---:|---:|---:|
+| None | 0 | 510 | 23 | 4.5% (2.9–6.7%) |
+| None | 0.5 | 512 | 449 | 87.7% (84.5–90.4%) |
+| None | 1 | 512 | 512 | 100% (99.3–100%) |
+| Both SDs 0.25 | 0 | 510 | 201 | 39.3% (35.0–43.6%) |
+| Both SDs 0.25 | 0.5 | 510 | 367 | 71.7% (67.6–75.5%) |
+
+The additional, independent slopes apply to mapping by participant
+and training by word, with both predictors coded −0.5 and +0.5.
+Their SD of 0.25 is a sensitivity assumption. The two analysis models
+omit both slopes. Six negative numerical likelihood ratios below −0.00001
+counted as unsuccessful across all 2,560 attempts. Intervals are exact
+binomial intervals. With the extra variation, the rejection rate under
+the null far exceeds 5%. A high rejection rate under an alternative
+therefore gives insufficient evidence of a well-calibrated test.
+
+### How strongly can the planning result depend on slopes?
+
+An exploratory refit to blocks 1–3 added the two centered slopes with zero
+intercept-slope correlations. The conditional interaction remained similar
+(−0.482 versus −0.502) while its SE rose from 0.077 to 0.253. The
+likelihood ratio fell from 39.611 to 3.612 (p = 0.057). The grouped
+`nloptwrap` checks flagged gradients in each model comparison. A second
+optimizer, `bobyqa`, converged for both slope models without singularity
+and agreed on the likelihood ratio to three decimals. This sensitivity
+analysis does not determine the true random-effects structure. There
+are only 16 words.
+
+We next compared **new** designs with one response per participant-word
+pair, equal numbers of each word type and training group, and the profile
+above. We held the S2 fixed cell logits and intercept variances at their
+published values for each scenario. Both comparisons used centered
+coding after setting the treatment-coded effect. The second specification
+added the exploratory participant slope SD 0.460 and word slope SD 0.374.
+Generation and analysis used matching structures. The criterion was a
+95% interval excluding zero for the conditional interaction using the
+built-in `bayes_laplace` engine. All 512 attempts per cell were valid.
+
+| People × words | Intercepts only, full / half effect | With slopes, full / half effect | With slopes, zero effect |
+|---|---:|---:|---:|
+| 80 × 16 | 40.4% / 16.8% | 26.8% / 9.6% | 4.7% |
+| 160 × 48 | 99.4% / 57.6% | 79.7% / 30.1% | 3.7% |
+| 240 × 64 | 100% / 83.0% | 93.4% / 39.6% | 4.1% |
+
+At 240 × 64 with a half effect the 95% Wilson Monte Carlo intervals
+were 79.5–86.0% and 35.5–43.9%. The default treatment-coded projection
+gave 83.4% without slopes. Coding can affect prior regularization.
+None of these three designs demonstrated 80% detection across the
+sensitivity conditions. These intervals quantify simulation error given
+the chosen parameters. They exclude uncertainty about transfer, the
+estimated slopes and the published effect. Use
+`study_reference("monaghan_2026")` to inspect the published and refitted
+values before choosing a profile.
+
+### What happens if the analysis omits the slopes?
+
+The preceding comparison changed generation and analysis together.
+To isolate the analysis choice, we generated 240 learners × 64 words
+**with both slopes**. We fitted the same simulated responses twice
+using regularized Laplace estimation and two-sided 95% coefficient
+intervals. Only the random effects in the analysis changed. The half
+effect was specified in treatment coding before centering. The null
+sets the conditional interaction to zero in the same source coding.
+
+| Generating interaction | Analysis | Intervals excluding zero | Coverage | Mean width in logits |
+|---|---|---:|---:|---:|
+| Zero | Both slopes | 68/1,024 (6.6%) | 93.4% | 0.541 |
+| Zero | Intercepts only | 270/1,024 (26.4%) | 73.6% | 0.320 |
+| Half | Both slopes | 419/1,024 (40.9%) | 93.0% | 0.541 |
+| Half | Intercepts only | 718/1,024 (70.1%) | 72.2% | 0.317 |
+
+All 2,048 pairs yielded two usable intervals. Omitting slopes raised
+detection by 29.2 percentage points at the half effect (paired Monte
+Carlo SE 1.42 points), and false positives by 19.7 points at zero
+(SE 1.24). The narrower intervals missed the truth much more often.
+The higher detection rate cannot justify reducing the sample. Even
+with both slopes, the 95% Wilson interval for null detection was
+5.27–8.33%. This example does not establish nominal 5% error control.
+
+### Allocation decisions
+
+Can either of two designs with **11,520 responses** be justified?
+We selected both from an exploratory grid and simulated fresh data.
+We retained the full published interaction for S2, block 2, bilingual
+learners, and the two independent centered slopes above. Each learner
+answered each word once. Generating and analysis models included the
+slopes. The second pair of examples treats the public Verbal Aggression
+data as a pilot for a separate endorsement study. We retained the fitted
+participant intercept and slope covariance and item intercept variance.
+The fitted marginal contrast was −17.65 percentage points (self minus
+other). Replacing the cell probabilities with .55 and .45 gave −10 points.
+
+We set the following illustrative limits before these new runs. The
+lower bound for planned detection had to reach 80%, the upper bound
+for null detection had to stay at or below 7.5%, and the lower bound for
+planned coverage had to reach 92.5%. Each condition required at least
+90% valid intervals. Bounds are two-sided pointwise 95% Wilson limits.
+The regularized Laplace analysis used coefficient standard errors for the
+word-learning interaction and the joint delta method for endorsement.
+Detection means a 95% interval excluded zero. Each row used 1,024
+null and 1,024 planned replications. All intervals were valid.
+
+| Study and allocation | Planned detections (lower bound) | Null detections (upper bound) | Planned intervals covering truth (lower bound) | Decision |
+|---|---:|---:|---:|---|
+| Learning, 120 × 96 | 908 (86.58%) | 64 (7.90%) | 964 (92.53%) | Hold for null error |
+| Learning, 240 × 48 | 865 (82.13%) | 72 (8.76%) | 973 (93.51%) | Hold for null error |
+| Endorsement, 80 × 48, fitted | 959 (91.99%) | 60 (7.47%) | 959 (91.99%) | Hold for coverage |
+| Endorsement, 80 × 48, smaller | 553 (50.94%) | 57 (7.14%) | 960 (92.10%) | Revise for low detection, coverage unresolved |
+
+**Example justification.** We considered 120 learners answering 96 words
+each and 240 answering 48 each. Under the full published interaction,
+both met the detection target. The null detection intervals were
+4.92–7.90% and 5.62–8.76%. Neither established compliance with the
+7.5% ceiling. Both also include rates below the ceiling. We therefore
+deferred the choice. The ceiling is a study-specific tolerance and
+cannot establish calibration at the nominal 5% level.
+
+In the pilot illustration, the smaller effect yielded only 54.0%
+detection (50.94–57.04%). Additional simulations alone cannot address
+that shortfall. Revisit the allocation if this effect matters. These
+checks condition on the supplied parameters and give no simultaneous
+guarantee over allocations. A decision of `meets_limits` would apply
+only to that scenario. Check feasibility, the justification of each
+assumption and all required sensitivity conditions before adoption.
+
+#### How much does the item sample matter?
+
+With the smaller endorsement contrast, a simulated pilot of 72 people
+and eight items sometimes overestimated the effect and underestimated
+item variation. We repeated that pilot 96 times and compared three
+allocations in order of total responses, then items per person. Requiring
+the fitted effect and half that effect to pass left a choice for 21
+pilots. Independent checks put 11 of those choices below 80% detection.
+Also varying participant and item SDs by a factor of 1.25 left 16 choices,
+seven below target. Four pilots switched to an adequate allocation for
+detection, while five lost one. A stricter rule can leave fewer usable
+designs. The 64 attempts per screen also make it hard to clear an 80%
+lower bound. These multipliers are examples for sensitivity analysis.
+
+**At the same 9,600 responses**, the estimated mean full 95% interval
+width was 18.39 percentage points for 200 people × 48 items and 13.30
+for 80 × 120. In 1,024 new studies per allocation, 10 and 845 respectively
+both excluded zero and achieved a width of at most 15 points. We selected
+80 × 120 for separate checks of this joint criterion. Its initial coverage
+interval had crossed the 92.5% floor. The following checks used fresh
+samples of 6,400 under each null and planned condition. The 80% lower
+bound now applies to detection and precision in the same study.
+
+| Item SD | Detection | Width ≤15 points | Joint attainment (95% interval) | Null detection upper bound | Coverage lower bound |
+|---|---:|---:|---:|---:|---:|
+| Fitted, 1.026 | 83.31% | 99.47% | 82.94% (82.00–83.84%) | 6.18% | 94.26% |
+| Increased by 25%, 1.282 | 73.16% | 46.16% | 36.17% (35.00–37.36%) | 6.15% | 92.97% |
+
+All intervals were valid. The allocation meets the numerical limits at
+the fitted item SD. If the larger item SD is also required, revise the
+design. Both checks keep the marginal probabilities at .55 and .45.
+Neither a ten-point contrast nor a fifteen-point full width has been
+established as a meaningful threshold for this questionnaire. Its 24
+items share four situations. Sampling 120 independent items is a new
+design assumption that needs justification.
+
+#### Does a larger simulation budget improve the choice?
+
+More simulations can resolve an uncertain interval while leaving an
+optimistic pilot estimate intact. We repeated the search with the same
+288 simulated pilots, 96 of each size. We required either the fitted
+assumptions alone or all eight combinations of the fitted or halved
+effect, fitted or 25% larger participant SDs, and fitted or 25% larger
+item SD. Both rules assume independent items. Each fixed budget used
+the same initial draws. Each check required at least 90% valid fits
+and a 95% Wilson lower bound of at least 80% for detection.
+
+**Read the last two columns together.** The search preferred fewer
+responses and then fewer items per person. Independent simulations
+under the known population classified 80 × 48 and 200 × 48 below the
+power target. Only 80 × 120 cleared it, with its coverage still
+unresolved. The counts include 58 pilots excluded before the search.
+The totals describe this particular mix of pilot sizes.
+
+| Assumptions | Attempts per check | No choice | Chosen, power ≥80% confirmed | Chosen, power below 80% |
+|---|---:|---:|---:|---:|
+| Fitted | 64 | 151 | 41 | 96 |
+| Fitted | 256 | 145 | 38 | 105 |
+| Fitted | 1,024 | 141 | 38 | 109 |
+| All eight | 64 | 263 | 18 | 7 |
+| All eight | 256 | 257 | 23 | 8 |
+| All eight | 1,024 | 254 | 25 | 9 |
+
+**How can an improvement be lost?** Under the fitted rule, 10 of 30
+previously unresolved pilots gained a choice meeting the power target
+at 1,024 attempts. But 13 other pilots switched from 80 × 120 to an
+earlier, inadequate allocation. In one illustrative pilot the fitted
+difference was −13.97 points and the population difference was −10.
+For 80 × 48 the pilot-based simulation gave 55 detections in 64
+attempts and 866 in 1,024. The lower bound rose from 75.38% to 82.23%.
+The independent reference for that allocation was still only 553/1,024
+(54.00%). The additional computation narrowed the interval for power
+under the pilot assumptions. It left the assumed effect unchanged.
+
+Requiring all eight conditions gained nine adequate choices and lost
+two. In the 72 × 8 pilots, the two gains and two losses cancelled out.
+At 1,024 attempts, nine of 18 choices in that group were still below
+target (50%, pointwise 95% interval 29.03–70.97%). Always count pilots
+left without a choice as well as misses among selections.
+
+Use a fixed simulation budget
+to address Monte Carlo uncertainty. When a decision depends on the
+pilot effect or item variability, justify a plausible range and verify
+the selected allocation independently. These power-only comparisons
+establish neither a universal budget nor an allocation meeting every
+validation limit.
+
+#### What if items share a situation?
+
+Suppose 80 participants each answer 120 items, and we want to generalize
+to new situations. Each situation belongs to one condition. We keep
+60 responses per condition per person and the same total material
+variance, assigning 25% to situations and 75% to items within situations.
+This hypothetical split keeps the planned endorsement rates at .55 and
+.45. It adds no person-by-situation interaction. The original questionnaire
+has six items per situation. Four situations with 30 items each are an
+extreme example.
+
+With a situation intercept in the analysis, **none of the four layouts
+reached 80% joint attainment**. Each used 2,048 null and 2,048 planned
+studies. All yielded valid intervals. Joint success requires detection
+and a full 95% interval width of at most 15 percentage points in the
+same planned study.
+
+| Situations × items each | False positives | Coverage | Power | Width ≤15 | Joint success (95% Monte Carlo interval) |
+|---|---:|---:|---:|---:|---:|
+| 4 × 30 | 16.41% | 81.49% | 37.21% | 6.40% | 4.69% (3.85–5.69%) |
+| 20 × 6 | 7.32% | 93.55% | 56.69% | 7.23% | 4.88% (4.03–5.90%) |
+| 40 × 3 | 6.05% | 94.14% | 70.07% | 30.62% | 22.75% (20.99–24.62%) |
+| 60 × 2 | 5.66% | 95.31% | 77.05% | 66.21% | 53.03% (50.86–55.18%) |
+
+**Why check all three bounds?** At 60 × 2 the mean width was 14.62
+points, yet only 1,086 of 2,048 planned studies met both objectives.
+Omitting the situation intercept on those same responses raised apparent
+joint success to 81.49% (79.75–83.12%). Its lower bound missed 80%.
+The false-positive interval of 7.18–9.58% crossed the 7.5% ceiling and
+the coverage interval of 91.15–93.45% crossed the 92.5% floor. We would
+defer a decision from that analysis. At 20 × 6, omission increased
+false positives from 7.32% to 18.16% on the same null responses.
+
+**What changes the conclusion?** With zero shared variance, the model
+with independent items met all numerical limits, with 84.13% joint
+success. Adding a situation intercept even then gave 76.03% at 60 × 2.
+The choice of analysis matters even in the control. Justify both the
+sampling unit and the range of plausible shared variation. If 25% is a
+required scenario, reconsider the 9,600-response design. These checks
+neither identify a minimum number of situations nor validate the same
+contrast for a fixed questionnaire. The intervals are pointwise.
+
+## Public accuracy models
+
+`parameter_reference()` gives five separate fits of binary accuracy to
+a fixed intercept and independent normal participant and item intercepts.
+The two SDs are in logits. For 3AFC the logit describes success above a
+fixed guessing floor of 1/3. The other four fits use ordinary logits.
+No raw responses are bundled. The reported SDs come from these refits.
+
+| Source and sample | People | Items | Correct / trials | Participant SD (SE) | Item SD (SE) | Participant probability range | Item probability range |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [Hamada et al.](https://doi.org/10.1093/applin/amae087), L2 recognition | 1,220 | 50 | 26,862 / 36,600 | 0.848 (0.026) | 1.844 (0.190) | .504–.966 | .126–.995 |
+| Same study, L2 recall | 1,220 | 50 | 11,184 / 24,399 | 1.224 (0.035) | 2.133 (0.216) | .074–.907 | .013–.983 |
+| [Senaldi et al.](https://doi.org/10.1017/S1366728926101059), 3AFC | 45 | 32 | 605 / 720 | 1.289 (0.256) | 0.426 (0.239) | .522–.989 | .788–.946 |
+| [Balota et al.](https://doi.org/10.3758/BF03193014), lexical decisions on words | 808 | 404 | 11,370 / 13,594 | 0.722 (0.044) | 1.646 (0.079) | .742–.980 | .320–.997 |
+| Same study, nonwords | 808 | 404 | 11,933 / 13,592 | 0.788 (0.045) | 1.082 (0.055) | .739–.984 | .614–.991 |
+
+* The [vocabulary workbook](https://osf.io/t8ax6/) contributes each
+  available binary response. Recognition and recall used different
+  subsets of items for each person. Both models describe the observed
+  tasks, including any guessing.
+* For novel word–picture learning, use day-one explicit experimental
+  3AFC trials from the public data linked in the paper. Keep IDs with
+  one unambiguous 32-trial session and the first response per word
+  (16 words per person). The item SD is especially uncertain here.
+* For the [English Lexicon Project](https://elexicon.wustl.edu/), use
+  item serial numbers divisible by 100 across the lexical-decision
+  archive. Exclude ambiguous repeated person–item pairs. Check the
+  relevance of this systematic subset to the intended stimulus pool.
+
+`observed` divides correct responses by observed trials. `cell_probs`
+integrates over both fitted random effects. Those quantities can differ,
+especially with incomplete or uneven exposure. Each probability range
+transforms the fixed intercept plus or minus 1.96 times one SD through
+the fitted response function while holding the other effect at zero.
+It describes the central 95% of modeled latent probabilities along one
+dimension. It excludes response noise and uncertainty about the SD.
+Approximate SEs use twice the inverse deviance Hessian for the covariance
+of the fitted parameters. They can be unreliable near zero variance.
+
+For a pilot, check that the model represents the planned scoring, link,
+population and design. A pilot effect may be too optimistic. Pass an
+independently justified `cell_probs` to `dgp_from_fit()` and vary effects
+and SDs across plausible scenarios. Neither the pilot conversion nor
+the reference rows automatically propagate estimation uncertainty.
+Random-slope variation needs separate assumptions or a fitted slope model.
+
+## Order and carryover
+
+Can we detect a direct method effect if the preceding test item also
+matters? We simulated 48 people answering 24 three-choice items each.
+Attentive accuracy at the first trial was .60 and .70 under the planned
+effect. The direct logit difference was 0.819. The direct null set this
+coefficient to zero. Participant and item intercept SDs came from
+`parameter_reference("3afc")`. We assumed no random slopes or missingness,
+a decline of .4 logits over the session and lapses rising from .01 to .08.
+The regularized Laplace analysis omitted these trial processes.
+
+In the stress condition only a retrieval item followed by a restudy item
+added .4 logits to the second response. This is an illustrative test-order
+effect. It is not an estimate of learning transfer. Counts include transitions
+across block boundaries. All orders balance position. The mixed design adds
+two equally sized between-person contexts with the same true probabilities
+and fits their interaction with the within-person method. With method
+assigned between people the specified transition cannot occur.
+
+| Design | Shift | Retrieval then restudy | False positives for direct effect (95% MC interval) | Power | Planned coverage |
+|---|---:|---:|---:|---:|---:|
+| Within, runs up to two | 0 | 426 | 4.17% (3.60–4.83%) | 93.97% | 92.70% |
+| Within, runs up to two | +.4 | 426 | 26.22% (24.90–27.59%) | 61.65% | 56.18% |
+| Within, no run limit | 0 | 293 | 4.86% (4.24–5.56%) | 94.02% | 92.70% |
+| Within, no run limit | +.4 | 293 | 14.38% (13.34–15.49%) | 77.12% | 71.95% |
+| Mixed, runs up to two | 0 | 424 | 4.17% (3.60–4.83%) | 94.36% | 92.94% |
+| Mixed, runs up to two | +.4 | 424 | 24.61% (23.31–25.95%) | 63.40% | 57.98% |
+| Between | +.4 | 0 | 8.74% (7.91–9.64%) | 53.49% | 89.16% |
+
+All fits were valid in 4,096 simulations per arm per row. Each test used
+two-sided alpha .05. The comparisons condition on one order per design.
+Removing the run limit reduced exposure to the particular transition here.
+Neither that change nor assignment between people ensured adequate
+calibration. See [Brooks (2012)](https://doi.org/10.1037/a0029310)
+for counterbalancing repeated conditions, including self-transitions.
+
+**The target matters.** With the run limit and carryover, the direct
+null produces a scheduled accuracy difference of −3.46 percentage points.
+In a separate validation we calibrated a different null for zero average
+accuracy difference on that schedule. Joint-delta intervals excluded zero
+215/4,096 times (5.25%, 95% Wilson interval 4.61–5.97%). Under the planned
+difference of 6.09 points, detection was 63.04% and coverage 95.43%.
+This result cannot establish error control for the direct coefficient.
+
+### Does balancing transitions protect the direct effect? {#transition-adjustment}
+
+In a second experiment we removed fatigue and lapses to isolate carryover.
+The direct logit effect, chance level, participant and item variation, and
+48 × 24 design stayed the same. With `transition_balance = TRUE` each
+ordered pair occurred 276 times. A retrieval item followed by a restudy
+item still increased the restudy logit by .4. Retrieval items received
+no benefit. Equal transition counts therefore left the two methods
+differently affected.
+
+We fitted three models to the same responses. Each added predictor was
+zero on the first trial and its coefficient was estimated. The pair model
+used a single prespecified indicator for retrieval followed by restudy.
+All 4,096 null and 4,096 planned studies yielded usable fits per model.
+The test level was .05 and intervals for rates are pointwise 95% Wilson
+intervals.
+
+| Analysis of the balanced schedule | False positives (MC interval) | Power (MC interval) | Planned 95% coverage | Planned logit bias |
+|---|---:|---:|---:|---:|
+| Omit history | 13.99% (12.96–15.09%) | 84.40% (83.26–85.48%) | 79.52% | −.225 |
+| Add previous retrieval | 14.55% (13.50–15.66%) | 83.89% (82.73–84.98%) | 79.32% | −.227 |
+| Add the affected pair | 4.27% (3.69–4.94%) | 88.82% (87.82–89.75%) | 95.31% | −.044 |
+
+The pair model reduced false positives by 9.72 percentage points relative
+to omission (paired Monte Carlo SE 0.56 points). With another balanced
+order the pair model gave 4.13% false positives and 88.77% power. Reversing
+the shift to −.4 on the original order gave 4.25% and 89.67%. When the
+true shift was zero, estimating the extra coefficient reduced power from
+97.17% to 89.40%. On the order with a run limit of two and 426 affected
+transitions, power with the pair model was only 68.63% for the +.4 shift.
+
+These are research comparisons of a specific hypothesis about the test
+sequence. Justify the affected transition before observing responses.
+The package's usual fit still omits history. The extra-predictor fits
+are confined to this simulation. The results do not cover arbitrary
+interactions, training history, missing trials or interim decisions.
+
+### What if carryover affects the opposite transition? {#carryover-direction}
+
+We compared 36 people × 32 words, 48 × 24 and 64 × 18. Each design
+scheduled 1,152 trials. We used a fresh balanced order for each study
+and kept the direct effect, crossed intercepts and guessing floor from
+the preceding example. A denotes restudy and B denotes retrieval.
+We simulated five histories per allocation. The first three had no
+carryover, a +.4 logit shift on B → A alone or the same shift on A → B
+alone. The last two used B → A with either a complete reset halfway
+through the test or a 10% independent chance of skipping each trial.
+We rebuilt the history from presented words. An unanswered word that
+was shown still counts as exposure in the usual missing-response model.
+
+**Decide which transitions to adjust for before collecting responses.**
+All three analyses used the same responses within a study. We compared
+omitting history, estimating a B → A coefficient and estimating separate
+coefficients for B → A and A → B. All tests used two-sided alpha .05.
+The example required at least 90% valid fits in each arm, a false-positive
+upper bound of 7.5% or less, a power lower bound of at least 80% and
+a planned coverage lower bound of at least 92.5%. Bounds are pointwise
+95% Wilson intervals for simulation error.
+
+The 15-case screen used 2,048 studies per arm. With both transitions in
+the model, all 15 met the false-positive and coverage criteria. Power
+was unresolved in nine, passed in the three reset cases and missed in
+the three skipping cases (73.83–76.12% power, about 1,037 words presented
+across participants). We repeated the nine unresolved cases with fresh
+orders and responses, using 4,096 studies per arm. All nine remained
+unresolved under this analysis. All regularized fits were valid.
+
+| Actual shift at 48 × 24 | Adjusted transitions | False positives | Power (95% MC interval) | Planned coverage |
+|---|---|---:|---:|---:|
+| B → A | None | 15.14% | 84.08% (82.93–85.17%) | 79.13% |
+| B → A | B → A | 4.37% | 87.99% (86.96–88.95%) | 94.97% |
+| B → A | Both | 4.37% | 78.96% (77.68–80.18%) | 95.14% |
+| A → B | None | 14.50% | 99.88% (99.71–99.95%) | 91.21% |
+| A → B | B → A | 10.21% | 97.41% (96.88–97.86%) | 93.12% |
+| A → B | Both | 4.52% | 79.83% (78.58–81.03%) | 94.95% |
+
+These are the independent repeats. When only A → B was affected,
+adjusting for both transitions reduced false positives by 5.69 percentage
+points relative to adjusting only for B → A (paired Monte Carlo SE 0.48
+points). An unpenalized likelihood check on the first 1,024 repeats
+per arm at this size also found excess false positives with the wrong
+one-way adjustment (11.23% versus 11.04% for the regularized fit).
+
+We separately repeated the reset cases after seeing their narrow passes.
+With both transitions adjusted, power lower bounds were 79.05%, 80.05%
+and 80.55% in increasing order of participant count. This assumes a
+complete reset at a known point and a B → A shift. The experiment did
+not establish that breaks erase carryover or that recruiting more people
+is generally preferable. No allocation and fixed analysis met all five
+scenarios. These augmented models remain research comparisons.
+
+## Choosing alpha at fixed sample sizes {#alpha-comparison}
+
+For the same 48 × 24 example, we first removed the fatigue trend, lapses
+and carryover. We kept the run limit and the direct logit target. We
+screened two-sided levels .005 through .150 in steps of .001 using the same
+4,096 null and 4,096 planned fits. The original 95% estimation interval
+was held fixed. We required observed validity of at least 90%, a planned
+coverage lower bound of 92.5%, a false-positive upper bound of 7.5% and a
+power lower bound of 80%. These illustrative checks use pointwise 95%
+Wilson intervals. They provide no simultaneous guarantee over the grid.
+
+Write F for the simulated null rejection rate and B for one minus planned
+detection. The smallest absolute gap between B and 4F occurred at .018.
+With equal prior probabilities and a fourfold cost of a false positive,
+the lowest estimated loss (2F + 0.5B) occurred at .012. Both passed the
+example limits. We froze the two choices before a fresh run of 8,192
+studies per arm. The .05 row uses those same independent draws.
+
+| Test level | False positives (95% MC interval) | Power (95% MC interval) | B/F | Expected loss |
+|---|---:|---:|---:|---:|
+| .012 | 1.09% (0.88–1.33%) | 91.33% (90.70–91.92%) | 7.98 | .0651 |
+| .018 | 1.50% (1.26–1.79%) | 93.60% (93.05–94.11%) | 4.26 | .0620 |
+| .050 | 4.42% (3.99–4.89%) | 97.58% (97.23–97.89%) | 0.55 | .1005 |
+
+All fits were valid. Planned coverage of the fixed interval was 95.13%.
+The loss difference for .012 minus .018 changed sign (+.00305, paired
+Monte Carlo SE .00164). The ranking remains uncertain. With the run
+limit, fatigue, lapses and asymmetric shift, alpha .017 came closest to
+the balance objective but gave 13.45% false positives and 45.68% power.
+No level passed the limits there. These examples do not set a default
+ratio, prior probability, cost or threshold. See
+[Maier and Lakens (2022)](https://doi.org/10.1177/25152459221080396).
+
+**Do the same thresholds work with the pair model?** At the same sample
+size, the balanced +.4 example above gave 78.93% power (77.65–80.15%) at
+.018 and 74.49% (73.13–75.80%) at .012. Neither lower bound reached 80%.
+The .05 reference met all four example limits in this setting. Freeze the
+analysis and order assumptions as well as the sample sizes before judging
+a threshold.
+
+## Cumulative analyses
+
+`evaluate_sequential_design()` evaluates the repeated examination of
+responses from a single study. Each simulation generates the largest
+study once and reuses its trials at all applicable looks. Each look
+refits the prespecified model. The stopping rule checks the adjusted
+two-sided interval for exclusion of zero, the requested full width,
+or both. If the rule fails at an interim look, the study continues
+unless a prespecified futility rule applies. A failed interim analysis
+continues. A failed final fit counts as no success.
+
+Let the prespecified increments of a spending curve be the local
+two-sided error levels. Their sum is the total alpha. Weighted
+Bonferroni uses a separate normal critical value for each increment.
+The union bound permits dependent looks if each marginal test is valid.
+The O'Brien–Fleming and Pocock options use [Lan and DeMets spending
+shapes](https://doi.org/10.1093/biomet/70.3.659) to set these weights.
+Timing defaults to the fraction of scheduled trials. The actual
+information in a crossed design can differ. Approximate GLMM intervals
+and regularization warrant simulation under the proposed design.
+Precision, futility, growing banks and different engines require
+their own checks.
+
+### Checking the target at each look
+
+The maximum study defines the target for coverage and bias. For probability
+targets, the package evaluates each cumulative contrast under that same
+null and planned model, keeping each trial's original within-person position.
+This avoids rescaling fatigue when participants return. A difference larger
+than 1e-9 probability units times the largest absolute contrast weight
+triggers a warning. This tolerance only allows for numerical error.
+By default, `can_stop` is false at the affected looks for all conditions.
+The analysis is retained but success and futility are deferred and the
+unused alpha is left unspent. `drift_action = "warn"` allows stopping at
+those looks to study the risks. Fix the rule before seeing any outcomes.
+Neither rule repairs estimator bias under misspecification. For a logit
+target, the attentive coefficient is fixed across looks. A fit omitting
+fatigue or guessing during lapses may estimate a different coefficient.
+
+### Checks for cumulative detection designs
+
+All examples below used Latin-square allocation with 24 items, 16, 32 and
+48 cumulative participants, participant and item SDs
+of 0.6 and 0.5, zero slope SDs, no missingness, marginal percentage
+points, the regularized Laplace fit and joint-delta SEs. They used
+two-sided alpha .05 with O'Brien–Fleming spending weights and no
+futility rule. The binary model started at .45 and .55. The 3AFC
+model started at .60 and .70, added a linear change of −0.4 logits
+across the session and increased lapses from .01 to .08, with random
+guessing during a lapse. Independent shuffling used order seed 123.
+The balanced version kept the original Latin-square order so each
+position received equal condition counts across complete lists.
+Estimates at stopping are uncorrected for selection.
+
+| Model and rule | Null detections (95% Wilson interval) | Planned detections | Early stop under plan | Mean N under plan | True difference (pp) | Bias at stop (pp) | Planned interval coverage |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Binary, shuffled | 93/2,048, 4.54% (3.72–5.53%) | 1,942/2,048, 94.82% | 72.07% | 34.74 | 10.00 | +0.91 | 98.39% |
+| 3AFC, shuffled, default deferral | 83/2,048, 4.05% (3.28–5.00%) | 1,811/2,048, 88.43% | 0% | 48.00 | 9.28 | +0.06 | 96.44% |
+| 3AFC, shuffled, unrestricted | 91/2,048, 4.44% (3.63–5.42%) | 1,819/2,048, 88.82% | 62.94% | 36.97 | 9.28 | +0.71 | 97.95% |
+| 3AFC, balanced by position | 84/2,048, 4.10% (3.33–5.05%) | 1,854/2,048, 90.53% | 63.04% | 36.63 | 9.39 | +0.86 | 98.39% |
+
+The shuffled 3AFC study had interim differences of −0.153 and −0.033
+percentage points under the final null. The default therefore used only
+the last look for stopping. The unrestricted comparison uses the same
+simulated trials. In the balanced version the null stayed at zero
+and both interim analyses were eligible. Its schedule also changed
+the planned effect. Compare the consequences for the particular design
+of interest. Balance by position does not guarantee appropriate
+inference or address associations between item and position.
+
+### A growing-bank stress test
+
+For 96 participants answering each item in both conditions, the first
+look used four items and the second 24. The item bank expanded in blocks
+of conditions. Participant and item SDs were .4 and .3. The starting
+probabilities were .60 and .70. Each look had two-sided alpha .025.
+With a −1.5 logit linear change across the session the final null implied
+an interim difference of +9.47 percentage points. Unrestricted stopping
+detected a difference in 45 of 64 simulated null studies. Deferring
+the first decision gave 0 of 64. At −3 logits the corresponding counts
+were 64 and 1. These are counterexamples to treating all looks as
+tests of the same contrast. The small simulation cannot certify error
+control. In particular, 0/64 still has a Wilson upper limit of 5.66%.
+
+## Comparing stopping rules
+
+How much enrollment does an early decision save, and how often does
+a precise result also detect an effect? The word-learning example uses
+the published 3AFC refit above (participant SD 1.289, item SD 0.426).
+The other inputs are planning assumptions. A 24-word Latin square uses
+16, 32 and 48 learners, attentive probabilities .60 and .70, a guessing
+floor of one third, slope of −0.4 logits over the session and lapses
+increasing from .01 to .08. Complementary lists share a random order
+within each pair (seed 2026, run limit 2). The marginal contrast is
+9.433 points in the planned arm and zero in the null arm at every look.
+The fitted regularized Laplace model uses joint-delta standard errors
+and omits fatigue and lapses.
+
+For each profile and arm, 2,048 simulated maximum studies contributed all
+three cumulative fits. The five rules use the same responses within each
+study. The fixed analysis uses the final observations with a two-sided
+95% interval. Interim analyses use a total alpha of .05 with the weighted
+Bonferroni rule and O'Brien–Fleming spending described above. Detection
+requires excluding zero. Precision requires a full adjusted interval
+width at most 16 percentage points. Joint success requires both at one
+look. The futility rule checks detection first, then stops without success
+at an interim absolute z below .5. All terminal fits were valid.
+
+| Rule | Null exclusion at stop (95% MC interval) | Planned success | Planned exclusion at stop | Mean N | Bias (pp) | Coverage at stop | Ordinary 95% coverage at stop |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Fixed, detection | 4.93% (4.03–5.96) | 94.82% | 94.82% | 48.00 | +0.24 | 95.41% | 95.41% |
+| Detection | 3.56% (2.80–4.46) | 93.16% | 93.16% | 35.38 | +1.00 | 98.44% | 94.09% |
+| Precision | 2.15% (1.57–2.87) | 100% | 82.13% | 40.19 | +0.26 | 97.75% | 95.31% |
+| Joint | 3.27% (2.54–4.14) | 92.87% | 92.87% | 42.35 | +0.43 | 97.61% | 95.46% |
+| Detection with futility | 3.32% (2.59–4.19) | 89.21% | 89.21% | 33.54 | +0.65 | 98.78% | 92.92% |
+
+Enrollment, bias and coverage refer to the planned arm. Pointwise exact
+binomial intervals quantify Monte Carlo uncertainty. The ordinary column
+replaces the critical value at the selected look by 1.96. It illustrates
+the effect of ignoring the stopping rule. Exclusion in the precision row
+is descriptive, since the rule only checks width. With precision alone,
+366 of the 2,048 planned studies met their width target without excluding
+zero at the stop. With the joint rule, 1,902 met both targets (92.87%,
+95% MC interval 91.67–93.95%). Detection with futility saved an average
+of 1.84 additional learners relative to detection alone, at a cost of
+81 detections in these same planned studies.
+
+### When does the result change?
+
+| Change from reference | Null exclusion under joint rule | Planned joint success (95% MC interval) | Mean N | Adjusted coverage |
+|---|---:|---:|---:|---:|
+| 10% dropout and 10% independent trial loss | 3.17% | 85.45% (83.85–86.95) | 47.98 | 96.68% |
+| Independent random condition slopes, both SD ratios .25 | 1.81% | 86.38% (84.81–87.83) | 48.00 | 98.19% |
+| 48 learners, 8 then 16 then 24 words | 3.03% | 91.89% (90.63–93.04) | 48.00 | 96.34% |
+
+Loss and slope variation largely removed the enrollment saving. In the
+growing bank, the run limit was disabled. Position balance kept the null
+at zero but the planned effect changed from 9.769 to 9.607 to 9.433
+points. The default withheld both early stopping decisions. These
+comparisons address single changes under one order seed and one set of
+variance estimates. They do not propagate refit uncertainty or establish
+general validity. Use the intended study settings and check alternative
+orders before choosing a rule.
+
 ## Randomized direct comparisons on fixed words
 
 `evaluate_fixed_word_design()` estimates the marginal Post difference between
@@ -12,16 +732,15 @@ and 0.805% under the null. Even the admissible pairs cannot detect a difference
 at the two-sided 5% level. These results apply to the specified group-specific
 fixed-item Rasch estimator. Adding A words alone increases response burden.
 
-The source repository includes the validation script and simulation counts
-in `validation/fixed_word_direct.R` and `validation/fixed_word_direct.csv`.
-The tests enumerate all small response tables. A separate unequal-arm check
+The small-sample probabilities come from enumerating all possible response
+tables. A separate check with unequal group sizes
 uses adaptive quadrature and numerical derivatives for the estimate and SE.
 
 ## Meta-analysis of independent studies
 
 `evaluate_meta_design()` draws study-specific condition coefficients and independently samples the participants and items within each study. It fits the final primary-study estimator and uses REML with Knapp-Hartung intervals for the between-study analysis. Proposed comparisons retain both the number of studies and their response burden. Under the effective failure policy, an unsuccessful synthesis counts as a miss for attainment. Coverage is conditional on an available interval. A narrow interval can miss the mean effect.
 
-Validation includes a same-response comparison to direct `lme4` fits and `metafor` pooling, an analytic equal-SE case, and a numerical integration check of the marginal mean and its null. The independent-study benchmark in the source repository (validation/independent_meta_design.R) compares 12 studies of 60 people and 24 items with eight studies of 90 people and 48 items. Both conditions use independent item samples and common population distributions. These validations apply to the tested inputs and estimators.
+Validation includes a same-response comparison to direct `lme4` fits and `metafor` pooling, an analytic equal-SE case, and a numerical integration check of the marginal mean and its null. The independent-study comparison compares 12 studies of 60 people and 24 items with eight studies of 90 people and 48 items. Both conditions use independent item samples and common population distributions. These validations apply to the tested inputs and estimators.
 
 For binary pre/post studies, `evaluate_prepost_meta_design()` uses the fixed
 standardization weights of a plan from `evaluate_prepost_design()`. Each study
@@ -37,9 +756,9 @@ For twelve studies with this heterogeneity, an independent 8,192-replication
 follow-up found 80.29% joint detection and width attainment for the adjusted
 effect at correlation 0.6 (95% Monte Carlo interval 79.41–81.13%) and
 14.64% for the pre-incorrect effect. The adjusted null false-positive rate
-was 5.55%. Study fits and pooled intervals are retained by the public function.
-The source repository includes the inputs and summary tables under
-`validation/prepost_meta_design.R` and `validation/prepost_meta_followup.R`.
+was 5.55%. Use `study_fits` and `replications` in the result of
+`evaluate_prepost_meta_design()` to inspect the individual estimates and
+pooled intervals.
 
 ## Built-in Estimation and External Checks
 
@@ -65,120 +784,110 @@ below retain their original implementation and should not be read as a fresh
 validation of every old design under the correction. Fixed-bank MML is
 unchanged by this update and retains its existing calibration evidence.
 
-**Current numerical diagnostics.** Native covariance-score stopping is
-implemented for zero-guessing, uncorrelated fits. Other paths retain fast
-approximate moment updates; their convergence does not certify stationarity
-of the same marginal covariance objective. Specifications, printed optimization
-results and plan reports identify those paths. An uncomputed covariance score
-is `NA`, including fits with covariance held fixed. Native likelihoods are also
-`NA` unless the fit
-converges and the final, unclamped observed curvature is positive definite.
-Curvature clipping may aid intermediate search steps, but cannot certify a
-conditional mode or supply its final Laplace determinant. A small Fisher step
-at a saddle is rejected. Do not use intermediate values from failed fits as
-objective evaluations. These checks do not certify a global mode for the
-nonconcave guessing-adjusted model or nominal interval calibration.
+### Interpreting convergence and sparse errors
 
-The curvature guard rejects a deterministic four-person/two-item 3AFC saddle
-that previously returned a finite likelihood. On the saved medium-study
-responses, all 2,048 native final/coarse fits and 84 selected profiles remain
-valid with unchanged point estimates, SEs and decisions relative to the
-preceding roundoff repair. This is a numerical regression check, not a new
-independent assessment of inference.
+With zero guessing and uncorrelated random effects, the built-in GLMM
+estimator checks the covariance score before declaring convergence.
+Other specifications use approximate moment updates. A missing score
+(`NA`) indicates that the score was not evaluated, including when the
+covariance was held fixed. Convergence under these specifications cannot
+establish that the same covariance objective is stationary.
 
-The conditional-mode line search now accounts for floating-point roundoff
-only when a small Newton step has predicted improvement below that scale.
-It then rechecks the original 2e-7 mode tolerance; neither this tolerance nor
-the iteration budget is relaxed. The study below used the preceding source;
-its raw records retain the old zero diagnostic sentinel and failed returns.
-The same-response repair replay is recorded separately in the validation
-suite. All 69 previously failed diagnostic optimizations recovered under the
-same acceptance rules, and 15 selected valid controls remained valid. Native
-replays of all 2,048 responses changed no coverage, detection or width decision.
-Three fits exceeded the predeclared 1e-4pp numerical comparison tolerance:
-maximum point/SE changes were .000222/.000381pp. Independent likelihood and
-mode checks passed for those exceptions; they are not reported as bitwise
-identical fits. This change does not turn the moment updates into exact joint
-MAP estimation or introduce a new public estimator. The selected repair
-replay is not an independent confirmation of nominal inference.
+If the observed curvature at the fitted mode is not positive definite,
+the fit returns `non_pd_hessian`, `converged = FALSE` and `logLik = NA`.
+Reaching the iteration limit is a separate failure. A small step can occur
+at a saddle point, as in a four-person, two-item three-choice example.
+The curvature check rejects this fit. Even a valid local mode can leave
+considerable uncertainty about an effect.
+
+With only three errors in 1,536 trials at `chance = .995`, a small
+improvement in log likelihood was lost to rounding on Linux ARM64 in
+version 0.1.1. Version 0.1.3 compares per-trial log probability ratios and
+the change in the random-effects penalty when a small step stalls. The
+mode tolerance of `2e-7`, curvature requirement and iteration limit are
+unchanged. With so few errors, inspect the response patterns and the
+uncertainty of the estimated effect even if the fit converges.
+
+### What the numerical comparisons establish
+
+Repeated fits to the same simulated responses measure numerical stability.
+They do not supply independent evidence about coverage or false positives.
+
+* In a comparison of rounding methods, all 69 previously failed diagnostic
+  optimizations converged and 15 valid controls remained valid. Repeating
+  the 2,048 built-in fits changed no coverage, detection or width decision.
+  Three exceeded the prespecified tolerance of 0.0001 percentage points.
+  The largest changes were 0.000222 points for the estimate and 0.000381
+  for the SE. Independent checks of likelihood and mode passed for all three.
+* After the curvature check was added, all 2,048 fits and 84 selected
+  profiles remained valid. Further comparisons of 2,048 fits, 168 reference
+  fits and 84 profiles found no changes in estimates, SEs or decisions.
+  These results apply to the saved responses in the study below.
+
+## Setting up a search and interpreting saved results
+
+### Screening and verification
+
+If all slope SDs are zero, scaling them cannot change the generating model.
+The search skips this sensitivity analysis to avoid presenting simulation
+noise as a difference between scenarios.
+
+With `mc_adjustment = "bonferroni"`, the search uses adjusted Wilson bounds
+to decide whether to check larger designs or add simulations. Adding
+verified candidates can change earlier decisions. For multiple scenarios
+the search chooses a common set of candidates, then uses fresh simulations
+for each candidate and scenario. The number of comparisons is fixed before
+verification. The Wilson bounds remain approximate. Check the selected
+design independently before relying on its interval coverage.
+
+For one cell probability or a positive-weight mean probability, use
+`criterion = "ci_width"` or an explicit region of practical equivalence.
+There is no between-condition difference to test against zero. Detection
+power and joint detection and width attainment are `NA`. Coverage and
+precision remain meaningful.
+
+With `failure_policy = "conditional"` and no valid fits, the conditional
+rates, `power_mcse` and Wilson bounds are `NA`. Effective rates count all
+attempts and are zero. `ci_width_q80` always refers to the 80th percentile.
+Use `ci_width_q_assurance` for the percentile requested with `ci_assurance`.
+For a ROPE target, `as_gt()` shows exclusion rates. Sensitivity and
+robustness tables are available only when those analyses were run.
+
+### Preparing inputs and reusing plans
+
+* Specify sample sizes, testlet sizes and item counts as positive integers.
+  Choose factor names distinct from schedule columns such as `subj_id`,
+  `item_id` and `testlet_id`. In `calibrate_dgp()`, name random-effect
+  SDs and correlations by column or single-degree-of-freedom term. In
+  `cell_probs_from_diffs()`, supply each contrast once and omit `"(Intercept)"`.
+* Use a schedule that matches the design's levels, condition order,
+  allocation, passage structure and number of items per participant.
+  Preserve the assigned participant, item and cell combinations.
+  For a custom `data_fn`, use positive integer IDs from the schedule.
+  If IDs are omitted, `subj` and `item` labels must match `schedule$trials`.
+  Passage IDs can be inferred from items. Supplied IDs must agree with
+  the planned mapping.
+* Keep the same package installation across parallel workers. If a saved
+  plan uses an incompatible simulation version, rerun the search before
+  adding simulations with `topup_verification()`. `switch_preference()`
+  warns when the saved candidate table is incompatible.
+
+### Checking Rasch data
+
+For fixed-bank marginal maximum likelihood, use one row per person and
+item. Each estimable item needs both outcomes and at least one participant
+must have responses to two or more estimable items. Unobserved and constant
+items count as misses for a full-bank precision requirement.
+
+For random-item Rasch models, observe at least two participants and two
+items. At least one participant and one item must each have two or more
+responses. Check the saved item names, partial presentation settings
+(`items_per_subject`, `item_seed`), attrition and participant dropout when
+comparing plans.
 
 <a id="covariance-review-medium"></a>
 
-## Planning and Input Contracts
-
-Random-slope sensitivity is skipped when all participant, item and testlet
-slope SDs are zero. Multiplying zero by the sensitivity factors would repeat
-the same DGP and turn Monte Carlo noise into apparent sensitivity.
-
-With `mc_adjustment = "bonferroni"`, adjusted Wilson decisions govern whether
-to evaluate larger candidates or run the requested top-up. Adding verified
-candidates updates earlier decisions. Multi-scenario searches select a common
-candidate set before a fresh confirmation of every candidate-by-scenario pair;
-this also fixes the multiplicity used for that confirmation. Search draws are
-not reused as confirmation. This can add computation relative to earlier
-versions. Wilson coverage remains approximate, and these changes do not make
-an adaptively searched design a guarantee of nominal model-based inference.
-
-A single-cell probability or positive-weight mean probability has no
-between-condition zero-difference null. Use `criterion = "ci_width"` (or an
-explicit ROPE). Its detection-power and joint detection/width fields are `NA`;
-coverage and precision remain meaningful. Reports distinguish accuracy from
-an accuracy difference, rather than interpreting an interval above 0% as power.
-
-Custom `data_fn` responses must use positive integer subject, item and cell IDs
-within the schedule (when `subj_id` or `item_id` is omitted, character/factor
-`subj` and `item` labels are matched against `schedule$trials` rather than
-re-numbered within observed rows). Experimental factor names cannot use
-reserved internal schedule or formula identifiers (`subj_id`, `item_id`,
-`testlet_id`, etc.), positive integer sample-size ranges and `testlet_size` /
-`items_per_subject` counts are validated before coercion, and schedules passed to
-`simulate_dgp_data()` must match `dgp$design`'s factor levels, cell ordering,
-testlet structure, allocation (`crossed`, `latin_square`, `between_subj`,
-`between_item`), `items_per_subject`, trial counts, per-subject item quotas,
-distinct within-pair conditions (`(subj_id, item_id, cell_id)`), and
-between/within-unit balance. Named random-effect SD vectors (`subj_sd`,
-`item_sd`, `testlet_sd`, `slope_sd_ratio`) and named correlation matrices in
-`calibrate_dgp()` are aligned by random-effect column or single-df term name
-rather than position, `mafc_binomial()` uses IEEE-754 machine-precision bounds
-strictly inside `(chance, 1)` rather than fixed `1e-6` / `1e-10` clamping, and
-`cell_probs_from_diffs()` rejects duplicate, conflicting, or `"(Intercept)"`
-specifications. Parallel `mirai` execution verifies that all active daemons load
-the exact `.glmmplanr_source_md5` build of the parent session before returning
-results, and `simulation_version = 5L` ensures `topup_verification()` blocks and
-`switch_preference()` warns when re-ranking incompatible pre-v5 saved candidate
-tables (including `simulation_version = 4` positive-`chance` plans). Under `failure_policy = "conditional"`, `n_valid == 0` returns
-`NA` for conditional rates, `power_mcse`, and Wilson intervals while keeping
-effective rates at `0` (`fail`); `ci_width_q80` remains fixed at the 80th
-percentile alongside `ci_width_q_assurance` at `ci_assurance`; `as_gt()`
-displays ROPE exclusion rates for `criterion = "rope"` plans and aborts if
-uncomputed `"sensitivity"` or `"robust"` tables are requested; and validation
-figures plot `"planned"` rows with verified zero truth as `"Type I error"`
-against `alpha`. For testlets, omitted passage IDs are recovered from the
-scheduled item mapping; supplied labels/IDs must agree with it. Fixed-bank MML
-requires unique person-item rows, nonconstant responses for items marked
-estimable, and at least one participant with two or more observed responses on
-estimable items; random-item Rasch requires at least two observed participants,
-two observed items, and within-unit replication (`>= 2` observed responses) on
-at least one participant and at least one item so variance components are
-identifiable. Public Rasch planning objects retain generating DGP,
-partial-presentation (`items_per_subject`, `item_seed`) and missingness
-(`attrition`, `participant_dropout`) metadata, preserve input item names in
-`item_difficulties` and `item_summary$item_name`, diagnose constant/unobserved
-items, and retain them as failures of a full-bank precision requirement.
-
-Native GLMM polishing and derivative calculations require unmodified observed
-curvature, and starting intercepts initialize strictly inside the above-chance
-probability interval `[chance + 0.05(1 - chance), chance + 0.95(1 - chance)]`
-for all `chance` in `[0, 1)`. Failed curvature checks return `non_pd_hessian`,
-`converged = FALSE` and `logLik = NA`; ordinary iteration nonconvergence remains
-a separate diagnosis. A fresh isolated replay of all 2,048 saved native fits,
-168 reference fits and 84 selected profiles leaves point estimates, SEs and
-decisions numerically unchanged from the preceding curvature repair (maximum
-point/SE difference zero, no decision changes). This is a regression check, not
-new evidence of nominal coverage or null rejection. Details and reproduction are
-in the repository's `validation/README.md`, section `planning-contract-repair`.
-
-## Focused Check of Covariance Paths
+## How covariance assumptions affect interval estimates
 
 A paired study used a single two-level experimental factor in 16 simulation
 conditions with 128 datasets each: complete 32-person
@@ -197,7 +906,7 @@ on the corrected zero-guessing/zero-correlation path; all 1,521 evaluable
 scores on the other paths exceeded the diagnostic .01 threshold. Fifteen
 additional scores could not be evaluated because of failed perturbations.
 In that historical run, a zero returned covariance score on those native
-paths denoted a bypassed check. The current implementation returns `NA`.
+paths denoted a bypassed check. In version 0.1.3 an unevaluated score is `NA`.
 
 Among common valid pairs, noncanonical-path effect changes had cell-specific
 RMS .032–.120pp, maximum .538pp, and RMS-SE ratios .985–1.004. Eight of 1,979
@@ -215,8 +924,7 @@ its failures. Counts, sample sizes and total exposure change together, so
 this does not demonstrate that partial presentation itself improves precision.
 The study did not test the default bootstrap intervals or justify switching
 defaults. Numerical stationarity, successful fitting and inferential accuracy
-remain distinct requirements. Detailed scripts, responses, failures and
-MC intervals are retained in the repository's validation suite.
+remain distinct requirements.
 
 <a id="visualization"></a>
 
@@ -591,7 +1299,7 @@ continue to be read separately.
 
 The fresh comparison used `joint_delta` intervals, with 2,048 null and
 2,048 planned trials per design,
-with the same responses for previous and corrected executables. Each person
+using identical responses before and after the covariance correction. Each person
 answers 30 words. The corrected results are:
 
 | Profile; N×J | Null rejection (95% MC interval) | Planned coverage (95% MC interval) | Detection AND width (95% MC interval) |
@@ -627,7 +1335,7 @@ promise of total simulation wall time. The small intercept-only design
 remains around 0.002–0.003 seconds per fit. CPU timings also vary with
 concurrent load and processor frequency.
 
-[Detailed protocol, executable provenance and paired results](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#l2-uncertainty-correction)
+[Study protocol, estimator versions and paired results](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#l2-uncertainty-correction)
 are retained with the earlier results.
 
 <a id="default-bootstrap-confirmation"></a>
@@ -692,10 +1400,10 @@ are not public interval options. With 99 refits, percentile intervals reduce
 162×30 null rejection from 40/512 to 32/512 (95% MC interval 4.46–8.69%),
 while 72×60 joint attainment falls from 395/512 to 318/512; planned coverage
 there remains 489/512. These tradeoffs do not justify an automatic method
-switch. The results use the covariance-corrected executable before the
-mode-roundoff repair and are not new independent confirmation of current
-inference. Defaults and the need to match planning/analysis settings remain
-unchanged. [Detailed saved-draw audit](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#interval-mechanism-audit).
+switch. These results use the covariance correction and predate the
+change in how the estimator handles rounding near the conditional mode.
+They provide no independent confirmation for the revised estimator.
+[Detailed saved-draw audit](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#interval-mechanism-audit).
 
 [Protocol, paired results, retained inner counts and figure](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#default-bootstrap-confirmation).
 
@@ -709,16 +1417,16 @@ when the profile right derivative is nonpositive and its likelihood is not
 lower. Fallback convergence also checks the variance score, since tiny EM
 updates near zero can misleadingly suggest convergence.
 
-Replaying 457 previously capped fits recovered 456 (99.8%); one near-zero
-positive-variance case still reached the limit and remains a miss. An initial
-update-only stopping rule returned all 457, but independent likelihood checks
-revealed premature convergence; that rule was rejected. The 112 previously
-successful controls retained exactly the same item RMSE and person SD.
+Of 457 fits that previously reached the iteration limit, 456 (99.8%)
+converged. One case with positive variance near zero still reached the
+limit and counted as a miss. Checking only the change between successive
+iterations would have accepted all 457, including a case of premature
+convergence identified by an independent likelihood check. The 112
+previously successful controls retained exactly the same item RMSE and person SD.
 On 564 common valid pairs with archived TAM results, all bank pass/fail
 decisions agreed. Parameter and likelihood differences remain, especially
-near the boundary; neither package is treated as the truth. Direct marginal
-likelihood optimization and mirt checks are saved separately. This repair
-does not validate crossed-GLMM intervals or all possible item banks.
+near the boundary. These comparisons apply to the tested item banks and
+provide no evidence about crossed-GLMM intervals.
 
 <a id="cross-field-designs"></a>
 
@@ -730,26 +1438,35 @@ In experiments and assessments where multiple participants respond (`0` / `1`) t
 
 ### Validation Status by Design and Estimator
 
-Because `glmmplanr` supports more design structures than have undergone large-sample external confirmation, the table below separates **floor-checked / calibrated** benchmark regimes from **exploratory** regimes where users should explicitly verify interval coverage, null Type I error, and estimator agreement at their target design via `validate_design_point()`.
+The strength of the evidence depends on the design, estimator and outcome.
+Use the table to find the closest comparison, then check the assumptions,
+coverage, false-positive rate and fit failures at your own sample sizes.
 
-Distinguish two validation tiers below:
+* **Minimum performance checked** means that a prespecified minimum was
+  tested for the outcome shown. For example, a coverage check required
+  the exact 95% lower confidence bound for nominal 95% coverage to reach
+  90%. A width check required 80% attainment. With 96 to 192 simulations,
+  a 4–5% false-positive rate can still have a 95% upper bound near 7–11%.
+* **Null error and coverage checked** refers to 512 datasets per design.
+  The exact 95% lower bound for coverage had to reach 92.5% and the upper
+  bound for false positives had to be at most 7.5%.
+* **Exploratory** comparisons show where estimates can be unstable or
+  where the simulations leave the decision unresolved.
 
-- **Floor-checked**: Pre-specified confirmation ruled out large calibration breakdown (e.g., exact 95% CI lower bound on empirical 95% coverage $\ge 90\%$, width attainment $\ge 80\%$); null Type I error is reported with its 95% CI rather than equivalence-tested tightly around 5% (e.g., at $N = 96\text{–}192$, exact 95% upper bounds on a 4–5% rate remain around 7–11%).
-- **Calibrated (high-$N$ Type I error gate)**: Pre-specified confirmation at $N = 512$ datasets per design with explicit formal gates on both coverage (exact 95% CI lower bound $\ge 92.5\%$) and strict null Type I error (exact 95% CI upper bound $\le 7.5\%$).
-
-All validation scripts and trial-level CSVs are archived in the public repository's [`validation/` directory](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation) (excluded from CRAN source tarballs to keep installs compact; 3AFC confirmation CSVs are also shipped inside `inst/validation/`). Re-running any script via `sh validation/run-isolated.sh <script>` writes `environment.txt` and execution logs to an isolated temporary directory.
+See the [methods and results for version 0.1.1](https://github.com/Ryuya-dot-com/glmmplanr/tree/v0.1.1/validation)
+and the [three-choice example with data and code](#three-choice-precision).
 
 | Design / Model Regime | Estimators Benchmarked | Validation Status | Empirical Basis & Caveats |
 |---|---|---|---|
-| Complete-presentation canonical logit (`chance = 0`), random intercepts, marginal pp & logit contrasts | `bayes_laplace`, `lme4::glmer`, `simr`, `PowRPriori` | **Floor-checked** (benchmarked regimes) | 96-dataset paired coverage confirmation (`95/96` native, `94/96` `lme4`), 96-dataset paired null checks (between-subject & Latin square; Type I error 3.1–8.3%, wide 95% CIs), and 192-dataset paired calibration against `simr`/`PowRPriori`. |
-| Complete-presentation $2 \times 2$ Latin-square 3AFC (`chance = 1/3`), correlated random intercepts & slopes, conditional logit | `bayes_laplace`, `rstan` HMC | **Calibrated (strict null, $N=512$) / Floor-checked (planned)** | 40-dataset paired HMC decomposition (`48 x 32`), 192-dataset sufficiency (`72 x 32`, `48 x 48`) and boundary (`32 x 32` to `48 x 40`) checks, plus 512-dataset strict conditional-null ($\beta = 0$) confirmation (Type I error `3.3% [1.9%, 5.3%]` and `3.5% [2.1%, 5.5%]`; slightly conservative). Laplace SEs omit SD-SD covariances and correlation uncertainty; cross-check with `stan_hmc` if HMC is the final analysis. |
-| Random-item 1PL Rasch recovery (complete presentation, `chance = 0`) | `cpp_laplace`, `lme4` | **Floor-checked** (benchmarked regimes) | 32-dataset recovery checks (`144 x 12` vs. `72 x 24`) and 64-dataset independent confirmation (`62/64` joint attainment at `144 x 24`). |
-| Fixed-bank 1PL Rasch calibration (complete presentation, including extreme anchor items) | `mml`, `TAM::tam.mml`, `cpp_laplace`, `lme4` | **Floor-checked** (benchmarked regimes) | 64-dataset paired cross-validation against `TAM` on a 16-item bank with extreme anchors ($\pm 3.5$ logit); constant-response items retained in denominator. |
+| Complete-presentation canonical logit (`chance = 0`), random intercepts, marginal pp & logit contrasts | `bayes_laplace`, `lme4::glmer`, `simr`, `PowRPriori` | **Minimum performance checked** | 96-dataset paired coverage confirmation (`95/96` native, `94/96` `lme4`), 96-dataset paired null checks (between-subject & Latin square; Type I error 3.1–8.3%, wide 95% CIs), and 192-dataset paired calibration against `simr`/`PowRPriori`. |
+| Complete-presentation $2 \times 2$ Latin-square 3AFC (`chance = 1/3`), correlated random intercepts & slopes, conditional logit | `bayes_laplace`, `rstan` HMC | **Null error and coverage checked** under the null. **Minimum performance checked** under the planned effect. | 40-dataset paired HMC decomposition (`48 x 32`), 192-dataset sufficiency (`72 x 32`, `48 x 48`) and boundary (`32 x 32` to `48 x 40`) checks, plus 512-dataset strict conditional-null ($\beta = 0$) confirmation (Type I error `3.3% [1.9%, 5.3%]` and `3.5% [2.1%, 5.5%]`; slightly conservative). Laplace SEs omit SD-SD covariances and correlation uncertainty; cross-check with `stan_hmc` if HMC is the final analysis. |
+| Random-item 1PL Rasch recovery (complete presentation, `chance = 0`) | `cpp_laplace`, `lme4` | **Minimum performance checked** | 32-dataset recovery checks (`144 x 12` vs. `72 x 24`) and 64-dataset independent confirmation (`62/64` joint attainment at `144 x 24`). |
+| Fixed-bank 1PL Rasch calibration (complete presentation, including extreme anchor items) | `mml`, `TAM::tam.mml`, `cpp_laplace`, `lme4` | **Minimum performance checked** | 64-dataset paired cross-validation against `TAM` on a 16-item bank with extreme anchors ($\pm 3.5$ logit); constant-response items retained in denominator. |
 | Partial item presentation (`items_per_subject`), random intercepts (`chance = 0`) | `bayes_laplace`, `lme4::glmer` | **Exploratory** (`indeterminate` at $N=96$ vs. 90% floor) | On `64 x 20` (5 items/person = `320` trials, between-subject), 96-dataset paired confirmation gave `89/96` (`92.7% [85.6%, 97.0%]`) planned and `90/96`–`91/96` (`93.8–94.8%`, Type I error `5.2–6.2%`) null coverage under `bayes_laplace`, matching `lme4::glmer` (`88/96` planned, `48/96` singular ML fits); verify coverage for your specific schedule via `validate_design_point()`. |
 | Sparse / partial presentation with **correlated random slopes**, or higher-order interactions (`A:B:C`) | `bayes_laplace`, `cpp_laplace` | **Exploratory** (schedule-dependent) | On within-unit `64 x 24` Latin square (`8` items/person = `512` trials, `slope_sd_ratio = 0.30`, `corr = 0.20`), `bayes_laplace` achieved `94/96`–`95/96` (`97.9–99.0%`) coverage and `2.1%` null detection (`pass`, conservative Half-$t$ regularization), but sparser schedules or `chance > 0` remain unestablished; verify with `validate_design_point()`. |
-| Passage / testlet nesting (`design_testlet()`) and participant-by-testlet local dependence | `bayes_laplace` with `joint_delta`; pilot `lme4::glmer` | **Exploratory** (allocation- and variance-dependent) | In a 1,024-dataset confirmation per scenario at `48 x 24`, `6 x 4` and `12 x 2` passages × questions gave 12.7% and 8.0% null detection with passage SD 0.5 and participant-by-passage SD 0.4. Planned coverage was 87.6% and 92.5%, respectively. The `12 x 2` design passed the coverage floor and had an indeterminate Type I error gate. |
+| Passage / testlet nesting (`design_testlet()`) and participant-by-testlet local dependence | `bayes_laplace` with `joint_delta`; pilot `lme4::glmer` | **Exploratory** (allocation- and variance-dependent) | In a 1,024-dataset confirmation per scenario at `48 x 24`, `6 x 4` and `12 x 2` passages × questions gave 12.7% and 8.0% null detection with passage SD 0.5 and participant-by-passage SD 0.4. Planned coverage was 87.6% and 92.5%, respectively. The `12 x 2` design passed the coverage floor and left the Type I error criterion unresolved. |
 
-At the same 1,152 responses, a single passage per arm (`2 x 12`) gave 41.0% null detection and 60.7% planned coverage in the same benchmark. With weaker shared passage variation (SD 0.25), `6 x 4` and `12 x 2` both passed coverage and null gates. A separate `3 x 8` benchmark shared all passages across arms and randomized readers, with 94.9% coverage and 5.9% null detection under a common effect across passages. All tested designs fell below the 80% power target. The [allocation benchmark](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#4b-passage-allocation-at-fixed-response-count) uses binary logit with full presentation and lists the exact Monte Carlo intervals for each scenario.
+At the same 1,152 responses, a single passage per arm (`2 x 12`) gave 41.0% null detection and 60.7% planned coverage in the same benchmark. With weaker shared passage variation (SD 0.25), `6 x 4` and `12 x 2` both met the coverage and false-positive criteria. A separate `3 x 8` benchmark shared all passages across arms and randomized readers, with 94.9% coverage and 5.9% null detection under a common effect across passages. All tested designs fell below the 80% power target. The [allocation benchmark](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#4b-passage-allocation-at-fixed-response-count) uses binary logit with full presentation and lists the exact Monte Carlo intervals for each scenario.
 
 When both arms use the same passages, state whether the interval describes the average for those passages or for a population of passages. In a shared-passage benchmark with 48 readers, 24 questions and heterogeneous condition effects, the fixed passage-by-condition analysis with two passages covered the presented-passage average in 244/256 runs (95.3%) and the population average in 197/256 (77.0%). In the population-null scenario, adding a random passage slope reduced false detection from 63/256 (24.6%) to 12/256 (4.7%). At the planned ten-point effect, it also increased mean interval width from 18.26 to 28.65 percentage points. All fits were valid and the results varied with the effect heterogeneity and the intended scope of inference. The benchmark uses the native kernel and research code to specify the fixed passage effects. [Shared-passage benchmark and Monte Carlo intervals](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#4h-fixed-and-random-passage-effects-with-two-to-six-shared-passages)
 
@@ -759,11 +1476,11 @@ In an exploratory fixed-bank comparison with 128 datasets per scenario, the nati
 
 For the same 16-item bank and 240 responses per item, 240 readers answering all items gave 240 co-observations per item pair, and 480 readers answering eight items in balanced booklets gave 112. With wide discrimination heterogeneity, the joint difficulty and discrimination criterion under mirt and TAM 2PL was met in 27/128 complete runs and 5/128 booklet runs. Under equal true discrimination, the Rasch difficulty criterion was met in 124/128 and 125/128 runs. An independent 2PL workflow in `irtsim` using the same booklet matrix also gave lower joint attainment for the booklets. [Equal-exposure comparison and reproduction](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#4k-complete-and-incomplete-presentation-at-equal-item-exposure)
 
-In a complete-presentation vocabulary-learning benchmark with 2,048 datasets per generating model, the relative precision of 32 participants × 48 words and 96 × 16 reversed when the dominant source of treatment-effect variation switched between participants and words. With words rotated across conditions, 48 × 32 passed coverage, null detection, and 80% power gates for an eight-point marginal recall effect under balanced slopes. The three 3,072-response layouts passed across all four core slope profiles. The highest power for a five-point effect was 71.7%. These checks use binary logit, `bayes_laplace`, and `joint_delta`. Numerical results for complete presentation also include participant and word assignment, correlation sensitivity, and a separate internal example with continuous covariates. [L2 vocabulary benchmark](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#4c-l2-vocabulary-recall-and-the-allocation-of-participants-and-words)
+In a complete-presentation vocabulary-learning benchmark with 2,048 datasets per generating model, the relative precision of 32 participants × 48 words and 96 × 16 reversed when the dominant source of treatment-effect variation switched between participants and words. With words rotated across conditions, 48 × 32 met the coverage, false-positive and 80% power criteria for an eight-point marginal recall effect under balanced slopes. The three 3,072-response layouts passed across all four core slope profiles. The highest power for a five-point effect was 71.7%. These checks use binary logit, `bayes_laplace`, and `joint_delta`. Numerical results for complete presentation also include participant and word assignment, correlation sensitivity, and a separate analysis with continuous covariates fitted outside the standard planning functions. [L2 vocabulary benchmark](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#4c-l2-vocabulary-recall-and-the-allocation-of-participants-and-words)
 
-A complementary L2 vocabulary benchmark uses 3,072 datasets per generating model and 1,536 scheduled responses per dataset. At the word-dominant slope setting, spreading 96 participants' responses across 48 words in linked lists reduced mean interval width from 12.67 to 10.81 percentage points compared with giving everyone the same 16 words. Linked and disjoint lists gave similar precision for the marginal method effect under the common-form assumptions. An allocation with identical participant and word margins still produced about 12.9 points of bias when compatible participant–word pairs were overrepresented in one arm. Modeling observed compatibility corrected that bias in the benchmark. Outcome-dependent missingness left bias after adjustment. This benchmark uses precomputed balanced schedules and internal interfaces to the native estimator. [Partial-presentation and compatibility benchmark](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#4d-partial-presentation-and-participantword-compatibility)
+A complementary L2 vocabulary benchmark uses 3,072 datasets per generating model and 1,536 scheduled responses per dataset. At the word-dominant slope setting, spreading 96 participants' responses across 48 words in linked lists reduced mean interval width from 12.67 to 10.81 percentage points compared with giving everyone the same 16 words. Linked and disjoint lists gave similar precision for the marginal method effect under the common-form assumptions. An allocation with identical participant and word margins still produced about 12.9 points of bias when compatible participant–word pairs were overrepresented in one arm. Modeling observed compatibility corrected that bias in the benchmark. Outcome-dependent missingness left bias after adjustment. This benchmark uses precomputed balanced schedules and calls the estimator directly. The standard planning functions cannot reproduce all of these settings. [Partial-presentation and compatibility benchmark](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#4d-partial-presentation-and-participantword-compatibility)
 
-In a related 2,048-dataset-per-scenario benchmark, a 48-word bank supplied initial 16-word lists to 96 participants. When known-word rates were 30% at −1 vocabulary SD and 70% at +1 SD, topping up to 16 words under perfect screening raised eight-point unknown-word power from 56.7% to 82.1%. The top vocabulary quartile screened an average of 46.1 words to learn 12.0 genuinely unknown words. With 90% sensitivity and 95% specificity, the same quartile learned 10.7 genuinely unknown words, and population unknown-word power fell to 73.9%. The analysis uses a common generating reference distribution for the unknown-word contrast and internal covariate matrices. [Prior knowledge and screening benchmark](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#4e-prior-word-knowledge-and-vocabulary-screening)
+In a related 2,048-dataset-per-scenario benchmark, a 48-word bank supplied initial 16-word lists to 96 participants. When known-word rates were 30% at −1 vocabulary SD and 70% at +1 SD, topping up to 16 words under perfect screening raised eight-point unknown-word power from 56.7% to 82.1%. The top vocabulary quartile screened an average of 46.1 words to learn 12.0 genuinely unknown words. With 90% sensitivity and 95% specificity, the same quartile learned 10.7 genuinely unknown words, and population unknown-word power fell to 73.9%. The analysis uses a common generating reference distribution for the unknown-word contrast and custom covariate matrices constructed outside the planning functions. [Prior knowledge and screening benchmark](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#4e-prior-word-knowledge-and-vocabulary-screening)
 
 `evaluate_prepost_design()` evaluates observed binary pretest adjustment and restriction on the same simulated learner–item pairs. In a two-arm, 20-item example the all-pair target is 8 points and the pre-incorrect target is 12 points. At 48 learners per arm with pre/post random-intercept correlation .6, pre-incorrect intervals excluded zero in 81 of 1,024 null studies (7.9%, 95% Wilson interval 6.4–9.7%). An independent recheck gave 57/1,024 (5.6%, 4.3–7.1%). The recheck was selected after inspecting the first simulation. Check coverage and false positives before using detection rates to select a sample size. [Benchmark and independent recheck](https://github.com/Ryuya-dot-com/glmmplanr/blob/d0c8306/validation/prepost_design.csv)
 
@@ -776,7 +1493,7 @@ In a floor and ceiling vocabulary benchmark with 2,048 datasets per scenario, 96
 Built-in simulation and calibration (`calibrate_dgp()`, `simulate_dgp_data()`, `optimize_sample_size()`) rely on the following structural assumptions:
 
 1. **Multivariate normal random effects**: Participant and item random intercepts and slopes are drawn from zero-mean multivariate normal distributions (`MASS`/Cholesky draws). Heavy-tailed, skewed, or mixture ability/difficulty distributions are not generated by the built-in DGP.
-2. **Shared guessing floor (`chance`) and zero upper lapse**: All items share one fixed lower asymptote $g = \text{chance}$ and an upper asymptote of $1.0$ (no item-specific guessing parameters, no 2PL/3PL discrimination heterogeneity, and no attentional lapses).
+2. **Shared attentive guessing floor.** With `trial_process()`, add the linear and quadratic position effect to the attentive predictor. The resulting probability is mixed with `lapse_prob` at the specified lapse rate. Its default is the positive guessing floor, or .5 for an ordinary binary task. Lapses default to zero. Position counts scheduled trials before missingness. Probability targets use the scheduled distribution in each cell, and logit targets retain the attentive coefficients. The fitted GLMM omits these mechanisms. Use the trial process for single-study GLMM planning. Rasch and independent-study planning require a separate specification.
 3. **Missingness independent of ability and responses (MCAR)**: Trial-level missingness (`attrition`), whole-participant dropout (`participant_dropout`), and partial item assignment (`items_per_subject`) are sampled independently of latent random effects and trial outcomes. Ability-dependent dropout (MNAR) or adaptive routing is outside the built-in DGP.
 4. **Scope of `scenario_dgps()` and custom `data_fn` testing**: Multi-scenario planning varies effect sizes, variance components, or missingness rates *within this same parametric family*. Passing across multiple scenarios does not guarantee robustness when the structural assumptions above are violated. To stress-test structural misspecification (e.g., ability-dependent dropout or item-specific guessing) directly under your planned analysis model, pass a custom `data_fn(schedule, spec)` function to `evaluate_design_point()` or `validate_design_point()`. Because a custom generator can change the true marginal contrast (or depart from zero under `null_target_spec(spec)`), truth-dependent metrics (`true_target`, `coverage`, `bias`, `rmse`) default to `NA` and `null`-row detection is not labeled as nominal Type I error unless you supply the verified `true_target` on `spec$scale`:
 
@@ -801,7 +1518,7 @@ Check the number of observed responses for each learner and each item. A correct
 
 The ceiling and the guessing floor are two different limits. Write the conditional correct probability as $p=g+(1-g)s$, with $g=1/m$ and $s=\operatorname{logit}^{-1}(\eta)$. The contribution of one binary response to expected information about $\eta$ is $[(1-g)s(1-s)]^2/[p(1-p)]$. This approaches zero near either limit. Few responses per learner, few per item, or little within-unit variation in condition can leave variances and slope correlations weakly determined. Cell balance and fixed-effect rank checks verify fixed-effect estimability, not variance-component identifiability: for example, fixed-item Rasch MML with a free person ability SD is unidentifiable unless at least one examinee responds to two or more estimable (non-constant) items, and `plan_rasch_fixed_bank()` marks replications violating that condition invalid. Likewise, partial-presentation evaluations (`items_per_subject`) and `validate_design_point()` condition on the fixed allocation schedule generated from `design$item_seed`; to assess robustness across re-randomized item subsets, pass multiple `design_crossed(..., item_seed = ...)` schedules via `scenario_dgps()`. First-order Laplace approximation uses local curvature, and increasing the total trial count while keeping each unit sparse can leave appreciable approximation error. Its direction and size depend on the design. [Joe (2008)](https://doi.org/10.1016/j.csda.2008.05.002)
 
-In the initial 32-dataset partial-presentation pilot (`64` people each seeing `5` of `20` items = `320` trials, between-subject, random intercepts, `chance = 0`, true marginal difference $-5$ percentage points, `29` bootstrap refits), `bayes_laplace` covered the truth in `30/32` datasets (`93.8%`, exact 95% CI `79.2–99.2%`). A subsequent pre-specified 96-dataset paired confirmation (`validation/sparse_and_testlet_recheck.R`, `99` bootstrap refits, seeds `30001–31096`) yielded `89/96` (`92.7%`, `[85.6%, 97.0%]`) planned coverage and `6/96` (`6.2%`, `[2.3%, 13.1%]`) null Type I error under `bayes_laplace` (`5/96` with `joint_delta`), closely matching `lme4::glmer` (`88/96 = 91.7%` planned coverage; `48/96` singular ML fits), while leaving the 90% floor `indeterminate` at $N = 96$. On a `64 x 24` within-unit Latin-square schedule (`8` items/person = `512` trials) with correlated random slopes (`slope_sd_ratio = 0.30`, `corr = 0.20`), `bayes_laplace` achieved `94/96`–`95/96` (`97.9–99.0%`) coverage (`2/96` null detection), whereas a between-passage testlet design with only `6` passages (`48 x 24 = 1,152` trials) suffered small-cluster Wald undercoverage under both `lme4::glmer` (`20/96 = 20.8%` null Type I error, `below_floor`) and `bayes_laplace` (`14/96 = 14.6%`), worsening further under unmodeled participant-by-passage local dependence (`SD = 0.4`, planned coverage `76.0–82.3%`, `below_floor`). Always inspect `n_valid`, coverage, and null detection from `validate_design_point()` for your specific sparse or clustered schedule, and note that `bayes_laplace` reports boundary singularity as not applicable (`NA`) because Half-$t$ priors prevent zero-variance boundary collapse even when data provide little variance information.
+In the initial 32-dataset partial-presentation pilot (`64` people each seeing `5` of `20` items = `320` trials, between-subject, random intercepts, `chance = 0`, true marginal difference $-5$ percentage points, `29` bootstrap refits), `bayes_laplace` covered the truth in `30/32` datasets (`93.8%`, exact 95% CI `79.2–99.2%`). A subsequent pre-specified 96-dataset paired confirmation (`99` bootstrap refits, seeds `30001–31096`) yielded `89/96` (`92.7%`, `[85.6%, 97.0%]`) planned coverage and `6/96` (`6.2%`, `[2.3%, 13.1%]`) null Type I error under `bayes_laplace` (`5/96` with `joint_delta`), closely matching `lme4::glmer` (`88/96 = 91.7%` planned coverage; `48/96` singular ML fits), while leaving the 90% floor `indeterminate` at $N = 96$. On a `64 x 24` within-unit Latin-square schedule (`8` items/person = `512` trials) with correlated random slopes (`slope_sd_ratio = 0.30`, `corr = 0.20`), `bayes_laplace` achieved `94/96`–`95/96` (`97.9–99.0%`) coverage (`2/96` null detection), whereas a between-passage testlet design with only `6` passages (`48 x 24 = 1,152` trials) suffered small-cluster Wald undercoverage under both `lme4::glmer` (`20/96 = 20.8%` null Type I error, `below_floor`) and `bayes_laplace` (`14/96 = 14.6%`), worsening further under unmodeled participant-by-passage local dependence (`SD = 0.4`, planned coverage `76.0–82.3%`, `below_floor`). Always inspect `n_valid`, coverage, and null detection from `validate_design_point()` for your specific sparse or clustered schedule, and note that `bayes_laplace` reports boundary singularity as not applicable (`NA`) because Half-$t$ priors prevent zero-variance boundary collapse even when data provide little variance information.
 
 <a id="coverage-recheck"></a>
 
@@ -815,15 +1532,15 @@ Under the paired null condition ($60\%$ vs. $60\%$ on the same $64 \times 20$ sc
 
 ## Conditional-Logit Uncertainty in 3-Choice (3AFC) Tasks
 
-In a paired benchmark across 40 simulated 48-by-32 datasets fitted using both built-in Laplace and RStan HMC estimators, fixing covariance at the generating values yielded a mean Laplace SE of 0.201 logit versus a mean posterior SD of 0.204 (38 valid HMC fits). With covariance estimated, the mean joint Laplace SE was 0.227 and the mean HMC posterior SD was 0.270 (40 paired fits). In `src/glmm_laplace.cpp`, the analytical variance-uncertainty correction propagates marginal log-SD curvature diagonally (`J_beta_theta * diag(var_log_tau) * J_beta_theta'`), omitting off-diagonal covariances among SD estimates and estimation uncertainty in random-slope correlation parameters. Because this diagonal approximation and full joint HMC differ in covariance propagation, numerical integration, and regularization, finite-sample interval widths can still differ between the two estimators.
+In a paired benchmark across 40 simulated 48-by-32 datasets fitted using both built-in Laplace and RStan HMC estimators, fixing covariance at the generating values yielded a mean Laplace SE of 0.201 logit versus a mean posterior SD of 0.204 (38 valid HMC fits). With covariance estimated, the mean joint Laplace SE was 0.227 and the mean HMC posterior SD was 0.270 (40 paired fits). The analytical correction accounts for uncertainty in each log standard deviation separately. It omits covariances among these estimates and uncertainty in the estimated random-slope correlations. Because this diagonal approximation and full joint HMC differ in covariance propagation, numerical integration, and regularization, finite-sample interval widths can still differ between the two estimators.
 
 When four candidate $(N_{\text{subj}}, N_{\text{item}})$ designs were compared on the same within-participant $2 \times 2$ 3AFC task (true conditional coefficient `1.616` logit) across 40 paired datasets per candidate, the smallest scheduled trial count achieving $\ge 80\%$ attainment of full 95% interval width $\le 1.00$ logit under RStan HMC was `2,304` trials ($72 \times 32$ and $48 \times 48$).
 
 **Sufficiency confirmation (`72 x 32` and `48 x 48`, 192 datasets each).** Evaluating the joint-covariance `bayes_laplace` engine on 192 independent confirmation datasets at $72 \times 32$ and $48 \times 48$ yielded `192/192` valid fits and `192/192` width attainment ($\le 1.00$ logit) at both designs under the planned effect (`1.616` logit), with empirical 95% coverage of `183/192` (`95.3%`, exact 95% CI `[91.3%, 97.8%]`) at $72 \times 32$ and `187/192` (`97.4%`, `[94.0%, 99.1%]`) at $48 \times 48$. Under the strict conditional null generated via `null_target_spec()` (`conditional_null`, where the true conditional exposure coefficient is identically `0` logit), `bayes_laplace` produced `192/192` valid fits at both $72 \times 32$ and $48 \times 48$, with 95% coverage of `186/192` (`96.9%`, `[93.3%, 98.8%]`) and `184/192` (`95.8%`, `[92.0%, 98.2%]`), width attainment of `192/192` at both designs, and strict Type I error rates (zero excluded, all 192 datasets in the denominator) of `6/192` (`3.1%`, `[1.2%, 6.7%]`) at $72 \times 32$ and `8/192` (`4.2%`, `[1.8%, 8.0%]`) at $48 \times 48$. In the historical CSV condition labeled `null` (equal marginal accuracies of 59% and 73% within each spacing condition, corresponding to a small nonzero conditional exposure coefficient of `+0.004097` logit), zero was excluded in `6/192` (`3.1%`, `192/192` valid) and `10/192` (`5.2%`, `192/192` valid) trials, respectively.
 
-**High-$N$ strict conditional-null calibration ($N = 512$ datasets per design).** Because 192 replications leave wide exact 95% upper bounds on a 5% Type I error rate (6.7–8.0%), a separate pre-specified confirmation (`validation/three_choice_boundary_and_null.R`, seeds `7711001–7712512`) evaluated `512` fresh strict conditional-null ($\beta = 0$) datasets at `72 x 32` and `48 x 48` against tighter gates (exact 95% Type I error upper bound $\le 7.5\%$ and coverage lower bound $\ge 92.5\%$). At $48 \times 48$, `512/512` fits were valid, coverage was `495/512` (`96.7%`, `[94.7%, 98.1%]`), and Type I error was `17/512` (`3.32%`, `[1.95%, 5.26%]`). At $72 \times 32$, `511/512` fits were valid, coverage was `493/511` (`96.5%`, `[94.5%, 97.9%]`), and Type I error was `18/512` (`3.52%`, `[2.10%, 5.50%]`). Both designs passed the tighter gates, showing slightly conservative calibration under the strict null. Note that the `<= 7.5%` upper-bound gate rules out gross Type I error inflation rather than proving exact equivalence to `5.0%`, and this confirmation applies to `72 x 32` and `48 x 48` under the stated variance/correlation settings (not automatically to `72 x 24` or other regimes).
+**False positives under the conditional null (512 datasets per design).** Because 192 replications leave wide exact 95% upper bounds on a 5% Type I error rate (6.7–8.0%), a separate pre-specified confirmation (seeds `7711001–7712512`) evaluated `512` fresh strict conditional-null ($\beta = 0$) datasets at `72 x 32` and `48 x 48` against tighter criteria (exact 95% Type I error upper bound $\le 7.5\%$ and coverage lower bound $\ge 92.5\%$). At $48 \times 48$, `512/512` fits were valid, coverage was `495/512` (`96.7%`, `[94.7%, 98.1%]`), and Type I error was `17/512` (`3.32%`, `[1.95%, 5.26%]`). At $72 \times 32$, `511/512` fits were valid, coverage was `493/511` (`96.5%`, `[94.5%, 97.9%]`), and Type I error was `18/512` (`3.52%`, `[2.10%, 5.50%]`). Both designs met the tighter criteria, showing slightly conservative calibration under the strict null. Note that the `<= 7.5%` upper limit rules out gross Type I error inflation rather than proving exact equivalence to `5.0%`, and this confirmation applies to `72 x 32` and `48 x 48` under the stated variance/correlation settings (not automatically to `72 x 24` or other regimes).
 
-**Necessity and pass/fail boundary check (`32 x 32` to `48 x 40`, 192 datasets each).** Because `192/192` width attainment at `2,304` trials confirms sufficiency rather than minimum required sample size, six smaller adjacent candidates were evaluated under the same planned DGP (`validation/three_choice_boundary_and_null.R`, seeds `7611001–7616192`). Width attainment ($\le 1.00$ logit) fell cleanly below the 80% floor at `32 x 32` (`1,024` trials: `10/192 = 5.2%`, `[2.5%, 9.4%]`) and `48 x 24` (`1,152` trials: `25/192 = 13.0%`, `[8.6%, 18.6%]`), straddled the boundary as `indeterminate` at `48 x 32` (`1,536` trials: `163/192 = 84.9%`, `[79.0%, 89.6%]`) and `64 x 24` (`1,536` trials: `163/192 = 84.9%`, `[79.0%, 89.6%]`), and passed at `72 x 24` (`1,728` trials: `187/192 = 97.4%`, `[94.0%, 99.1%]`) and `48 x 40` (`1,920` trials: `191/192 = 99.5%`, `[97.1%, 100.0%]`). Across five independent search seeds (`nsim_final = 96`, `prefer = "fewer_trials"`), `optimize_sample_size()` achieved an internal Stage-2 `pass` on `5/5` seeds, selecting `72 x 24` (`1,728` trials) on 4/5 seeds and `48 x 32` (`1,536` trials) on 1/5 seed. Checked against the independent 192-rep boundary evaluations above, 4/5 selected designs (`72 x 24`) confirmed as independent `pass`, 1/5 (`48 x 32`) was `indeterminate` on the boundary, and 0/5 were `below_floor`. When RStan HMC is the planned final estimator or when small-sample candidates are considered, verify candidate width and coverage directly under the target estimator (e.g., `engine = "stan_hmc"`).
+**Necessity and pass/fail boundary check (`32 x 32` to `48 x 40`, 192 datasets each).** Because `192/192` width attainment at `2,304` trials confirms sufficiency rather than minimum required sample size, six smaller adjacent candidates were evaluated under the same planned DGP (seeds `7611001–7616192`). Width attainment ($\le 1.00$ logit) fell cleanly below the 80% floor at `32 x 32` (`1,024` trials: `10/192 = 5.2%`, `[2.5%, 9.4%]`) and `48 x 24` (`1,152` trials: `25/192 = 13.0%`, `[8.6%, 18.6%]`), straddled the boundary as `indeterminate` at `48 x 32` (`1,536` trials: `163/192 = 84.9%`, `[79.0%, 89.6%]`) and `64 x 24` (`1,536` trials: `163/192 = 84.9%`, `[79.0%, 89.6%]`), and passed at `72 x 24` (`1,728` trials: `187/192 = 97.4%`, `[94.0%, 99.1%]`) and `48 x 40` (`1,920` trials: `191/192 = 99.5%`, `[97.1%, 100.0%]`). Across five independent search seeds (`nsim_final = 96`, `prefer = "fewer_trials"`), `optimize_sample_size()` found a design that passed verification in all five searches, selecting `72 x 24` (`1,728` trials) on 4/5 seeds and `48 x 32` (`1,536` trials) on 1/5 seed. Checked against the independent 192-rep boundary evaluations above, 4/5 selected designs (`72 x 24`) confirmed as independent `pass`, 1/5 (`48 x 32`) was `indeterminate` on the boundary, and 0/5 were `below_floor`. When RStan HMC is the planned final estimator or when small-sample candidates are considered, verify candidate width and coverage directly under the target estimator (e.g., `engine = "stan_hmc"`).
 
 The 0.1.0 confirmation covers all 1,152 trial seeds (`planned`, `null`, and `conditional_null`; 192 datasets per condition and candidate design) in R 4.6.1. These are operating characteristics for the stated generating model, analysis, and two candidate designs. The following code reads the trial-level results shipped with the package. Each row identifies the seed, true coefficient, estimate, SE, and fit validity.
 
@@ -882,7 +1599,7 @@ validation script's Laplace GLMM. [Rasch fit, separation, and anchored DIF bench
 
 ## Related R Packages by Research Goal
 
-To situate `glmmplanr` 0.1.0 within the R ecosystem, the tables below summarize CRAN and R-universe packages that address statistical power, multi-axis design search, interval precision, or psychometric calibration for binary and multilevel data, based on each package's documented interface and primary methodological reference. Empirical benchmarks include the [matched irtsim/mlpwr item-pool comparison](#item-pool-package-comparison), marginal probability intervals (`lme4::glmer`), 3AFC conditional-logit intervals (`rstan`), fixed-bank Rasch calibration (`TAM`), and [probability-to-logit input calibration (`PowRPriori`, `simr`, and `mlpwr`)](#package-calibration).
+The tables compare the documented capabilities of R packages for power, design search, interval precision and psychometric calibration. The comparison was prepared for `glmmplanr` 0.1.0. Check the linked documentation for changes since then. Empirical benchmarks include the [matched irtsim/mlpwr item-pool comparison](#item-pool-package-comparison), marginal probability intervals (`lme4::glmer`), 3AFC conditional-logit intervals (`rstan`), fixed-bank Rasch calibration (`TAM`), and [probability-to-logit input calibration (`PowRPriori`, `simr`, and `mlpwr`)](#package-calibration).
 
 `glmmplanr` is specifically designed for studies that start from substantive population-averaged accuracy differences (percentage points), lower guessing asymptotes, and crossed presentation schedules, and then identify non-dominated Pareto-optimal $(N_{\text{subj}}, N_{\text{item}})$ designs meeting power and interval-width criteria. For arbitrary numbers of hierarchical random factors, group-mean centering of continuous predictors, or free 2PL/3PL slope and guessing estimation, the packages below provide complementary capabilities.
 

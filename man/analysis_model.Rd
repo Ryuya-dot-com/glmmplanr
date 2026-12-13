@@ -37,7 +37,7 @@ Use the planned model structure in an analysis of observed responses
 d <- design_crossed(list(learning = c("incidental", "instruction")))
 g <- calibrate_dgp(d, c(.60, .70), chance = 1/3, subj_sd = .8, item_sd = .6)
 s <- specify_target(g, "learning", analysis_re = "intercept_only")
-formula(s)
+print(formula(s), showEnv = FALSE)
 family(s)
 coef(g)
 }

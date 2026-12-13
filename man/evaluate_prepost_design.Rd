@@ -50,9 +50,9 @@ selecting on pretest correctness changes their distribution.}
 The two planned analyses determine baseline strata, weights and contrast.}
 }
 \value{
-A list with one \code{summary} and one observed-data \code{handoff} row for
-each estimand, paired \code{replications} with retained counts and diagnostics,
-and the generating \code{settings}. Detection uses all replications, treating
+A list with a \code{summary} row for each estimand, paired \code{replications}
+with counts and diagnostics, and the generating \code{settings}. The \code{handoff}
+table provides a row for each observed estimate and its sampling SE. Detection uses all replications, treating
 failures as misses. Coverage, mean full interval width and bias use valid
 fits. Bounds on rates are pointwise 95\% Wilson Monte Carlo intervals.
 With identical arm probabilities in both strata, detection measures

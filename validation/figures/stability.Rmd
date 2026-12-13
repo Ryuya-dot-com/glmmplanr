@@ -1,0 +1,191 @@
+---
+lang: ja
+pagetitle: 標本サイズ探索の誤採用と再現性
+---
+
+```{r setup,include=FALSE}
+knitr::opts_chunk$set(echo=FALSE,results="asis",error=FALSE)
+rates <- read.csv("../range_stability.csv")
+choices <- read.csv("../range_choices.csv")
+sensitivity <- read.csv("../range_precision.csv")
+stopifnot(nrow(rates)==1152, nrow(choices)==576, nrow(sensitivity)==192)
+rates <- subset(rates,metric %in% c("no_selection","false_all","false_selected",
+  "same_all","same_selected","both_none","reference_fail","reference_unclear"))
+archive <- readRDS("../range_selection.rds")
+cells <- archive$signature$settings$cells
+trials <- with(cells[!duplicated(cells$id),], n_subj*n_item)
+ties <- outer(trials,trials,"==")
+same_trials <- subset(rates,metric=="same_selected")
+for (i in seq_len(nrow(same_trials))) {
+  j <- match(same_trials$seed[i],archive$jobs$seed)
+  h <- archive$results[[j]][[same_trials$rule[i]]]$pairs[-1,-1]
+  k <- sum(h[ties])
+  n <- sum(h)
+  stopifnot(same_trials$total[i]==n,k>=same_trials$events[i])
+  same_trials$events[i] <- k
+  same_trials$estimate[i] <- if (n) k/n else NA_real_
+  same_trials[i,c("lo","hi")] <- if (n) as.numeric(binom.test(k,n)$conf.int) else NA_real_
+}
+same_trials$metric <- "same_trials"
+rates <- rbind(rates,same_trials)
+rates <- rates[c("case","budget","rule","metric","events","total","estimate","lo","hi")]
+choices <- choices[c("case","budget","rule","id","reference","prob")]
+sensitivity <- subset(sensitivity,metric=="same_selected")
+json <- function(x) jsonlite::toJSON(x, digits=10, na="null", dataframe="rows")
+```
+
+<style>
+*{box-sizing:border-box}
+html{background:#f1f5f4;color:#183747;font:16px/1.72 system-ui,"Hiragino Sans",sans-serif}
+body{margin:0 auto;padding:26px clamp(16px,4.5vw,52px) 55px;background:#fff;max-width:1040px}
+h1,h2,h3{line-height:1.4;text-wrap:balance}h1{font-size:clamp(1.5rem,4vw,2.1rem);margin:.6em 0}
+h2{font-size:1.23rem;margin:1.7em 0 .5em}p{margin:.68em 0}a,summary{color:#00675c;font-weight:650}
+a{text-underline-offset:4px}.tag{border-top:5px solid #21918c;padding-top:10px;font-size:.9rem;font-weight:650;color:#00675c}
+.options{display:flex;gap:12px;flex-wrap:wrap;background:#eff6f4;padding:15px;border-radius:8px}
+.options>p{display:contents}
+.options label{flex:1 1 16em;font-size:.93rem;font-weight:650;min-width:0}
+select{display:block;background:white;width:100%;padding:10px 6px;color:inherit;font:inherit;border:1px solid #87aaa6;border-radius:5px;margin-top:4px}
+:focus-visible{outline:3px solid #453781;outline-offset:2px}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:.95rem}
+th,td{padding:9px 12px;border-bottom:1px solid #dbe6e6;text-align:right}
+th:first-child,td:first-child{text-align:left}thead{background:#eaf3f1}tbody th{font-weight:500}
+.note{font-size:.9rem;color:#405d6a}#takeaway{border-left:4px solid #21918c;background:#f0f7f5;padding:10px 14px}
+.track{width:100%;height:13px;background:#edf1f1;border-radius:3px;overflow:hidden}
+.fill{height:100%;background:#21918c}.other{background:#6b7e85}
+details{border-top:1px solid #dbe6e6;margin-top:1.6em;padding:1em 0}summary{cursor:pointer}
+@media(max-width:610px){th,td{padding:7px 6px}table{font-size:.84rem}.bars{display:none}body{padding-top:16px}}
+</style>
+
+<div class="tag">glmmplanr　／　配分の再現性</div>
+
+# 乱数を変えても、同じ人数と語数を選べるか
+
+計画を2回立てて選ぶ配分が変わることと、基準に届かない配分を選ぶことを分けて調べます。条件ごとに20万回の探索を行い、重ならない10万組で2回の結果を比較しました。
+
+<div class="options">
+<label>想定する条件
+<select id="scenario">
+<optgroup label="3択課題のGLMMから判定率を推定">
+<option value="difference_planned">有意差　＋4〜＋5ポイント</option>
+<option value="equivalence_planned">同等性　−1〜＋1ポイント</option>
+<option value="both_planned">同じ研究で両方　＋4〜＋5ポイント</option>
+<option value="difference_nominal">有意差　既定の検定水準</option>
+<option value="equivalence_nominal">同等性　既定の検定水準</option>
+<option value="both_nominal">同じ研究で両方　既定の検定水準</option>
+</optgroup>
+<optgroup label="真の判定率が既知の条件">
+<option value="power">最小案の成功率が79.9%</option>
+<option value="error">最小案で誤って同等とする率が5.01%</option>
+<option value="validity">最小案の有効率が98.99%</option>
+<option value="none">全案の成功率が79.9%</option>
+<option value="edge">全案が80〜84%に集中</option>
+<option value="close">同時成立の成功率が79.9〜90%</option>
+</optgroup>
+</select></label>
+<label>各点の反復数　探索 ／ 独立確認
+<select id="budget">
+<option value="1">128回 ／ 2,048回</option>
+<option value="2">200回 ／ 2,000回</option>
+<option value="3">512回 ／ 8,192回</option>
+<option value="4">2,048回 ／ 32,768回</option>
+</select></label>
+</div>
+<div aria-live="polite">
+<p id="assumption"></p>
+<p id="takeaway"></p>
+<h2>どの配分が選ばれたか</h2>
+<div class="scroll"><table>
+<thead><tr><th>参加者×語</th><th>基準の充足</th><th>選択率</th><th class="bars" style="width:25%">0〜100%</th><th>点推定のみ</th></tr></thead>
+<tbody id="pairs"></tbody></table></div>
+<p class="note" id="evidence"></p>
+<h2>選択の正しさと再現性</h2>
+<div class="scroll"><table><thead><tr><th>指標</th><th>現行の判定</th><th>件数 ／ 分母</th><th>95%区間</th><th>点推定のみ</th></tr></thead>
+<tbody id="outcomes"></tbody></table></div>
+<p class="note" id="uncertainty"></p>
+</div>
+
+## どこまで判断できるか
+
+- 成功率80%以上、誤判定率5%以下、有効率99%以上を全ての評価点で求めます。探索を通過した配分を新しい乱数で確認し、全条件を満たすものから予定回答数が最少の案を選びます。同数なら語数の少ない案を優先します。
+- 現行の判定は独立確認の全配分・全評価点について、同時95%モンテカルロ区間を使います。比較欄は、同じ確認データの点推定値だけで決めた結果です。
+- 2回とも候補なしの組は「同じ配分」の件数に含めません。2回とも選べた組がゼロの場合、条件付き一致率は計算できません。
+- 144人×32語と96人×48語は、ともに4,608回答です。この2案の入れ替わりは、総回答数の一致に含めます。参加者募集と教材準備の負担は異なります。
+- 表の95%区間は各割合の二項区間です。GLMMの想定、保持期間や許容幅を変えた影響は含みません。結果を見て採用できるまで試行を繰り返す手続きは評価していません。
+
+<details><summary>研究の設定と、推定した判定率の読み方</summary>
+
+3択課題で再学習の平均正答率を65%に固定し、検索練習の正答率を動かしました。参加者と語のランダム切片の標準偏差は1.289と0.426ロジットです。ランダム傾きと持ち越しはありません。両方法の差は検索練習から再学習を引いた値です。各範囲の両端と中央を調べました。
+
+47万1,040件の独立したGLMMシミュレーションから判定率を推定しました。推定した判定率を固定し、各候補・真値ごとに推定の失敗数と有効時の判定件数を生成して、探索から採用までを繰り返しました。表の20万回は探索の回数です。GLMMを20万回の探索ごとに再推定したわけではありません。
+
+別の45万9,520件で、検証時の関数を3目標につき2回ずつ直接実行しました。探索128回・確認2,048回、検定水準は有意差が両側2.5%、同等性が片側2.5%です。有意差では144人×32語と156人×32語、同等性では2回とも144人×32語、両方の成立では2回とも156人×32語を選びました。
+
+適否が未確定の案がある場合、誤採用率は推定した判定率を真と置いた試算です。判定率が既知の例では、各基準をわずかに外れる場合の誤採用を直接数えられます。
+
+</details>
+
+[人数と項目数を選ぶための図に戻る](index.html)
+
+```{r data}
+cat('<script>\nconst rates=',json(rates),', choices=',json(choices),', sensitivity=',json(sensitivity),';\n</script>\n',sep="")
+```
+
+<script>
+const el = id => document.getElementById(id);
+const count = n => n.toLocaleString("ja-JP");
+const pct = x => x == null ? "算出不可" : x === 0 || x === 1 ? (100*x)+"%" :
+  x<.000001 ? "0.0001%未満" : x>.99995 ? "99.995%超" :
+  (100*x).toFixed(x<.001?4:2)+"%";
+const names = ["候補なし","120人 × 32語","144人 × 32語","96人 × 48語","156人 × 32語","192人 × 36語"];
+const statusName = {none:"—",pass:"達成",fail:"未達",indeterminate:"未確定"};
+const knownText = {
+  power:"有意差の検出力を、予定回答数の少ない順に79.9%、80.1%、83%、86%、93%と設定しました。",
+  error:"同等性の最小案で下側境界の誤判定率が5.01%と、上限5%をわずかに超えます。",
+  validity:"両方の成立を目指す最小案で、一つの目標点の有効率が98.99%と、下限99%をわずかに下回ります。",
+  none:"有意差の検出力が全案とも79.9%で、採用できる配分がありません。選べた場合は全て誤採用です。",
+  edge:"有意差の検出力を80%、80.1%、81%、82%、84%と設定しました。全案が適格です。",
+  close:"両方が成立する確率を79.9%、82%、82.5%、83%、90%と設定しました。"
+};
+function refresh(){
+  const key = el("scenario").value, budget = Number(el("budget").value);
+  const select = r => r.case===key && r.budget===budget;
+  const rows = rates.filter(select);
+  const metric = (name,rule="checked") => rows.find(r=>r.metric===name && r.rule===rule);
+  const pick = choices.filter(select);
+  const model = !knownText[key];
+  const eq = key.startsWith("equivalence"), joint = key.startsWith("both");
+  const aim = eq ? "真の差は−1、0、＋1ポイント、許容幅は±5ポイントです。" :
+    "真の差は＋4、＋4.5、＋5ポイントです。"+(joint?"両方の成立には許容幅±9ポイントを仮定しました。":"");
+  const nominal = key.endsWith("nominal");
+  const levels = [eq?"":"有意差は両側"+(nominal?"5%":"2.5%"),eq||joint?"同等性は片側"+(nominal?"4%":"2.5%"):""].filter(Boolean);
+  el("assumption").textContent = model ? aim+" 検定水準は"+levels.join("、")+"です。" : knownText[key];
+  const main = metric("same_selected");
+  el("takeaway").textContent = "独立な10万組のうち、両方で配分を選べたのは"+count(main.total)+"組。"+
+    (main.total ? "このうち同じ配分になったのは"+count(main.events)+"組（"+pct(main.estimate)+"）です。" :
+    "条件付きの一致率は算出できません。")+(main.total<100 && main.total>0 ? "分母が小さく、安定した見積もりは困難です。" : "");
+  el("pairs").innerHTML = [1,2,3,4,5,0].map(id=>{
+    const a = pick.find(r=>r.id===id && r.rule==="checked");
+    const other = pick.find(r=>r.id===id && r.rule==="point");
+    return '<tr><th scope="row">'+names[id]+'</th><td>'+statusName[a.reference]+'</td><td>'+pct(a.prob)+'</td>'+
+      '<td class="bars"><div class="track" aria-hidden="true"><div class="fill '+(id?"":"other")+'" style="width:'+(100*a.prob)+'%"></div></div></td><td>'+pct(other.prob)+'</td></tr>';
+  }).join("");
+  el("evidence").textContent = model ?
+    "基準の充足は、独立した参照用GLMMの同時区間で評価しました。未確定の案を選んだのは"+count(metric("reference_unclear").events)+"回です。下の誤採用率は、参照用GLMMの点推定を真と置いた試算です。" :
+    "基準の充足は事前に設定した既知の確率で判定しました。";
+  const lines = [["false_all","全探索での誤採用"],["false_selected","選べた中での誤採用"],
+    ["no_selection","候補なし"],["same_all","全組で同じ配分"],["same_selected","両方で選べた中で配分が一致"],
+    ["same_trials","両方で選べた中で総回答数が一致"],["both_none","両方とも候補なし"]];
+  el("outcomes").innerHTML = lines.map(([name,title])=>{
+    const a = metric(name);
+    return '<tr><th scope="row">'+title+'</th><td>'+pct(a.estimate)+'</td><td>'+count(a.events)+' ／ '+count(a.total)+'</td><td>'+
+      (a.total ? pct(a.lo)+"〜"+pct(a.hi) : "—")+'</td><td>'+pct(metric(name,"point").estimate)+'</td></tr>';
+  }).join("");
+  const u = sensitivity.find(r=>select(r) && r.metric==="same_selected");
+  el("uncertainty").textContent = model ?
+    "参照用GLMMの判定率を2,048回再標本化すると、両方で選べた場合の理論上一致率の中央95%は"+pct(u.low)+"〜"+pct(u.high)+"でした。表の区間とは別の不確かさです。観測されなかった推定失敗は含みません。" :
+    "各条件で、どの候補が探索を通過するかを32通りに分けた直接計算でも照合しました。";
+}
+el("scenario").addEventListener("change",refresh);
+el("budget").addEventListener("change",refresh);
+refresh();
+</script>

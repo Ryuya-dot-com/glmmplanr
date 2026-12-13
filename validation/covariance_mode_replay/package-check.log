@@ -1,4 +1,4 @@
-* using log directory ‘/private/tmp/glmmplanr-mode-repair-check/glmmplanr.Rcheck’
+* using log directory ‘$TEMP/glmmplanr-mode-repair-check/glmmplanr.Rcheck’
 * using R version 4.6.1 (2026-06-24)
 * using platform: aarch64-apple-darwin23
 * R was compiled by
@@ -82,6 +82,6 @@ Package suggested but not available for checking: ‘instantiate’
 
 Status: 1 NOTE
 See
-  ‘/private/tmp/glmmplanr-mode-repair-check/glmmplanr.Rcheck/00check.log’
+  ‘$TEMP/glmmplanr-mode-repair-check/glmmplanr.Rcheck/00check.log’
 for details.
 

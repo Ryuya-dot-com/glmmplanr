@@ -312,7 +312,7 @@ evaluate_stan_hmc_diagnostics <- function(
 }
 
 fit_via_stan_hmc <- function(
-  df, X, Z_s, Z_i, Z_t, chance, corr_mode, spec, eff_idx
+  df, X, Z_s, Z_i, Z_t, chance, corr_mode, spec, eff_idx, stan_control = NULL
 ) {
   stan_data <- build_stan_data(df, X, Z_s, Z_i, Z_t, chance, corr_mode, spec)
   mod_info <- get_compiled_stan_model(prefer = "any")
@@ -340,12 +340,12 @@ fit_via_stan_hmc <- function(
     ))
   }
 
-  run_attempt <- function(chains, iter_warmup, iter_sampling, adapt_delta, max_td) {
+  run_attempt <- function(chains, iter_warmup, iter_sampling, adapt_delta, max_td, seed = NULL) {
     if (identical(mod_info$backend, "cmdstan")) {
       err_msg <- ""
       fit <- tryCatch(
         mod_info$model$sample(
-          data = stan_data, chains = chains, parallel_chains = 1L,
+          data = stan_data, chains = chains, parallel_chains = 1L, seed = seed,
           iter_warmup = iter_warmup, iter_sampling = iter_sampling,
           adapt_delta = adapt_delta, max_treedepth = max_td,
           refresh = 0L, show_messages = FALSE, show_exceptions = FALSE
@@ -377,6 +377,7 @@ fit_via_stan_hmc <- function(
           mod_info$model,
           data = stan_data,
           chains = chains,
+          seed = if (is.null(seed)) sample.int(.Machine$integer.max, 1L) else seed,
           iter = iter_warmup + iter_sampling,
           warmup = iter_warmup,
           cores = 1L,
@@ -441,6 +442,10 @@ fit_via_stan_hmc <- function(
       error_reason = reason_txt
     )
   }
+
+  # Independent validation uses one prespecified sampling budget, regardless
+  # of the observed difference between estimators.
+  if (!is.null(stan_control)) return(do.call(run_attempt, stan_control))
 
   # Initial fast HMC run; if convergence diagnostics fail, retry once with 4 chains
   # and tighter NUTS adaptation matching the validation protocol.

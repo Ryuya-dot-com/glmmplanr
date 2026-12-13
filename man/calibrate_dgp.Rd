@@ -14,7 +14,8 @@ calibrate_dgp(
   item_prob_range = NULL,
   slope_sd_ratio = 0,
   corr_structure = 0.2,
-  control = calibrate_control()
+  control = calibrate_control(),
+  trial_process = NULL
 )
 }
 \arguments{
@@ -63,6 +64,10 @@ random effects), a correlation matrix, or a named list
 testlet variance arguments (\code{testlet_sd}, \code{testlet_prob_range},
 \code{participant_testlet_sd}) and numerical settings (\code{n_quad}, \code{check_nsim},
 \code{seed}).}
+
+\item{trial_process}{Optional \code{\link[=trial_process]{trial_process()}} for simulation. With this
+option, inputs and prior checks describe attentive responses at position
+one. Use \code{\link[=true_prob_effect]{true_prob_effect()}} with a schedule for the actual contrast.}
 }
 \value{
 An S3 object of class \code{"glmmplanr_dgp"} containing the calibrated
@@ -75,7 +80,7 @@ predictive check results.
 Numerically inverts researcher-specified marginal cell response probabilities
 \eqn{P(Y = 1 \mid X)} into data-generating conditional fixed-effect
 coefficients \eqn{\beta} on the guessing-adjusted logit scale using
-exact 1D Gauss-Hermite quadrature over the combined normal random-effect
+one-dimensional Gauss-Hermite quadrature over the combined normal random-effect
 variance per cell and \code{nleqslv}, correcting both non-collapsibility
 (random-effect attenuation toward the midpoint) and lower guessing
 asymptotes (\eqn{g = 1/m} in forced-choice tasks).
@@ -103,4 +108,7 @@ dgp <- calibrate_dgp(
   corr_structure  = 0.20
 )
 print(dgp)
+}
+\seealso{
+\code{\link[=dgp_from_parameters]{dgp_from_parameters()}} for conditional logit coefficients.
 }

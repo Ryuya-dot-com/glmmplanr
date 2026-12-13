@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>人数と項目数を選ぶための図の比較 | glmmplanr</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7f5;color:#18384a;font:16px/1.75 system-ui,"Hiragino Sans",sans-serif}
+main{max-width:1100px;margin:auto;padding:24px clamp(14px,4vw,42px) 64px}
+header{border-top:5px solid #007468}h1,h2,h3{line-height:1.4;letter-spacing:.01em;text-wrap:balance}
+h1{font-size:clamp(1.55rem,4vw,2.28rem);margin:.28em 0}h2{font-size:clamp(1.24rem,3.6vw,1.6rem)}
+h3{font-size:1.08rem;margin-top:1.9em}p{max-width:54em;margin:.7em 0}nav,.tools,.flex{display:flex;align-items:center;gap:.8em 1.1em;flex-wrap:wrap}
+nav{font-size:.95rem;margin:1em 0 0}a,summary{color:#00685e;font-weight:600;text-underline-offset:4px}section{margin-top:31px;border-top:1px solid #cbd8d6;padding-top:8px}
+.tag{display:block;font-weight:700;font-size:14px;color:#00685e;letter-spacing:.055em;margin-top:13px}
+.tools,.flex{justify-content:space-between}.tools{margin:18px 0 12px}.switch{display:flex;gap:4px;background:#e4edeb;padding:4px;border-radius:10px}
+button{color:#27495a;cursor:pointer;font:inherit;font-weight:600;line-height:1.3;background:none;border:0;border-radius:7px;padding:10px 16px}
+button[aria-pressed=true]{background:#18384a;color:white}button:hover:not([aria-pressed=true]){background:white}
+button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid #bc6413;outline-offset:3px}
+figure{margin:10px 0}img{display:block;width:100%;height:auto;border:1px solid #d7e3e0;background:white;border-radius:10px}
+figcaption,small{font-size:.91rem;color:#405d6a}figcaption{margin:.6em 0}.finding{background:#e1f1ec;border-left:4px solid #007468;padding:12px 16px;margin:14px 0;font-weight:550}
+summary{cursor:pointer}details{margin:1.2em 0}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;border-bottom:1px solid #d3dfdd;padding:.72em;line-height:1.55;white-space:pre-line}thead{background:#e5edec}tbody th{font-weight:550}
+.scroller{overflow-x:auto}td.good{color:#2a788e}td.hold{color:#414487}td.bad{color:#440154}
+code{font:.93em/1.6 ui-monospace,monospace}pre{color:#eef7ff;background:#18384a;border-radius:8px;overflow:auto;padding:16px}
+input[type=range]{width:100%;margin:12px 0;accent-color:#007468;cursor:pointer}output{color:#00685e;font-weight:700}
+.slider{padding:18px;background:white;border:1px solid #d7e3e0;border-radius:10px;margin-top:14px}
+small{display:block}footer{margin-top:32px;border-top:1px solid #cbd8d6;padding-top:15px}
+@media(max-width:655px){body{font-size:15px}main{padding-top:13px}.tools{gap:8px}.switch{width:100%}button{flex:1;padding:10px 5px;font-size:.94rem}th,td{font-size:13px;padding:8px 4px}.slider{padding:10px}.slider td,.slider th{white-space:normal}nav{gap:5px 13px}.guide th:first-child{min-width:7em}figcaption{font-size:13px}.flex{gap:5px 8px}section{margin-top:23px}#rates-table th,#rates-table td{font-size:12px}}
+@media print{body{background:white}.tools,nav,.download,input{display:none}figure,table,.slider{break-inside:avoid}main{padding:0}}
+#moves td,#moves thead th{text-align:center}#moves td:last-child,#moves tr:last-child{font-weight:700}
+@media(max-width:655px){#moves td,#moves th{font-size:12px;padding:8px 2px}#pilot-group button{font-size:12px}}
+</style>
+</head>
+<body><main>
+<header><span class="tag">glmmplanr　／　標本サイズ設計の検証</span>
+<h1>どの配分なら、研究の目的を満たせるか</h1>
+<p>質問紙の例で配分と予備調査の不確実性を、語彙学習の例で解析方法と提示順の影響を調べます。</p>
+<nav aria-label="目次"><a href="#design">配分と採用基準</a><a href="#pilot">予備調査の分布</a><a href="#precision">推定精度と被覆率</a><a href="#carryover">提示順と持ち越し</a><a href="equivalence.html">語彙学習法の同等性</a><a href="published.html">公刊研究と並行フォーム</a><a href="truth.html">真の差と追試の判定</a><a href="stability.html">配分選択の誤りと再現性</a><a href="defaults.html">検定水準と許容上限</a><a href="#options">図の使い分け</a></nav>
+</header>
+<section id="design"><h2>1　検出力、偽陽性率、被覆率を一つずつ調べる</h2>
+<p>同じ9,600回答でも、200人×48項目と80人×120項目で結果が変わります。指標を切り替えて、どの基準で判断が変わるかを確認してください。各図の横軸は異なります。</p>
+<div class="tools">
+<div class="switch" role="group" aria-label="性能指標" id="metric"><button aria-pressed="true" value="power">検出力</button><button aria-pressed="false" value="false_positive">偽陽性率</button><button aria-pressed="false" value="coverage">被覆率</button></div>
+<div class="switch" role="group" aria-label="表示形式" id="mode"><button aria-pressed="true" value="">リッジ＋区間</button><button aria-pressed="false" value="_interval">点と区間のみ</button></div>
+</div>
+<figure><a id="large" href="power.png"><img src="power.png" id="chart" alt="4配分の検出力と95% Wilson区間"></a>
+<figcaption class="flex"><span id="method">各山は観測割合を使った二項モデルによる反復誤差。推定した効果の分布は第2節で比較します。</span><a class="download" id="save" href="power.png" download>この図を保存</a></figcaption></figure>
+<div class="finding" id="assessment" aria-live="polite"></div>
+<table id="rates-table"><thead><tr><th scope="col">配分と想定差</th><th scope="col">件数</th><th scope="col" id="label">検出力</th><th scope="col">95%区間</th><th scope="col">判定</th></tr></thead><tbody></tbody></table>
+<small>想定差は効果ありの条件での自己と他者の肯定率差。偽陽性率を調べるときの真の差はすべてゼロです。各行で帰無・対立を各1,024回評価し、すべて有効でした。</small>
+<details><summary>どの基準が採用を妨げているかを一覧で見る</summary>
+<p>今回は検出力の下限80%以上、偽陽性率の上限7.5%以下、効果ありでの被覆率の下限92.5%以上、両条件の観測有効率90%以上を求めました。各基準は説明用で、複数の判断を同時に保証するものではありません。</p>
+<table><thead><tr><th>配分</th><th>検出力</th><th>偽陽性率</th><th>被覆率</th><th>総合</th></tr></thead><tbody id="matrix"></tbody></table>
+<p>採用するには募集可能人数や1人が回答できる項目数も確認します。例えば上限が64項目なら、検出力の目標を満たした80人×120項目は実施できません。</p>
+</details>
+<details><summary>山の意味と、採否に区間端を使う理由</summary>
+<p>この3図では、観測割合を p、分母を n とし、同じ条件で独立に n 回やり直したと仮定したときの件数 K の分布を K ～ Binomial(n, p) として計算し、横軸を K/n としました。各山の最大の高さは同じです。これらは説明用の近似で、率の事後分布や個々の研究の効果量分布ではありません。山を重ねた部分の面積で有意差は判定できません。</p>
+<p>判定には元の点ごとの95% Wilson区間を使います。成功が0件または全件の場合には山が一点に集中するため、この作図例では対象外としました。保存した観測数と区間は点と横線で報告できます。</p>
+</details>
+<details><summary>Rで指標別の標準図を作成する</summary>
+<p>glmmplanr 0.1.3で <code>validate_design_point()</code> の結果を <code>v</code> とします。標準図は1配分の点と区間を描き、被覆率には利用可能な帰無・対立の両条件を含めます。複数配分のリッジ図と追加の判定基準は、このガイド用の比較例です。</p>
+<pre><code>plot(v, metric = "power")
+plot(v, metric = "false_positive")
+p &lt;- plot(v, metric = "coverage")
+ggplot2::ggsave("coverage.pdf", p, width = 7, height = 3)</code></pre>
+<p>標準図の破線は名目水準または計画目標です。追加の許容基準は <code>summary(v)</code> で確認します。<code>plot(v)</code> は従来どおり全指標を表示します。</p>
+</details></section>
+<section id="pilot"><h2>2　予備調査の効果はどれくらい振れるか</h2>
+<p>ここでの山は、実際に反復生成した予備調査で推定した効果の分布です。同じ総回答数576でも、72人×8項目の方が24人×24項目より横に広がっています。場面の種類を項目間で変えた質問紙の例です。</p>
+<figure><a href="pilot_effect.png"><img src="pilot_effect.png" alt="24人×24項目、72人×8項目、72人×24項目の順で、推定差が逆方向になったのは5件、15件、5件"></a>
+<figcaption>全288件から特異な適合33件を除いた255件を描画。中央80%の範囲は上から順に −20.64〜−1.51、−24.79〜5.67、−20.51〜−2.02ポイント。短い縦線が元の推定値です。</figcaption></figure>
+<h3>効果と項目間のばらつきを同時に見る</h3>
+<p>推定した効果と、その半分の効果で両方とも検出力の目標を満たす候補を選びました。三角は、選んだ配分が別の検証で検出力の目標を下回った例です。左下では、効果の絶対値を大きく、項目差を小さく見積もっています。</p>
+<figure><a href="pilot_joint.png"><img src="pilot_joint.png" alt="項目別切片の標準偏差と推定差の散布図。72人×8項目では、検出力未達を示す三角が11件ある。"></a><figcaption>72人×8項目では候補を選べた21件のうち11件が検出力未達。選べなかった75件には特異な適合22件も含みます。単一の仮想母集団と3候補での探索結果です。</figcaption></figure>
+</section>
+<section id="changes"><h2>選び方を変えると、どの配分に移るか</h2>
+<p>同じ予備調査を二つの規則で評価しました。各行が推定差だけで選んだ配分、各列が効果を半減しても検出力の目標を満たすよう求めたときの配分です。数字は予備調査の件数です。</p>
+<div class="switch" id="pilot-group" role="group" aria-label="予備調査の設計">
+<button value="0" aria-pressed="false">24人×24項目</button><button value="1" aria-pressed="true">72人×8項目</button><button value="2" aria-pressed="false">72人×24項目</button>
+</div>
+<table id="moves" aria-label="配分の選択が変わった予備調査の件数"><thead><tr><th scope="col">元の配分 ↓</th><th scope="col">80×48</th><th scope="col">200×48</th><th scope="col">80×120</th><th scope="col">なし</th><th scope="col">計</th></tr></thead><tbody></tbody></table>
+<small>人数×項目数。各表は同じ96件を行と列で対応させています。色が濃いほど件数が多く、「なし」には特異な適合や逆方向の例も含まれます。</small>
+<div class="finding" id="move-result" aria-live="polite"></div>
+<p>この探索では総回答数が少ない順に調べ、同数なら1人当たりの項目数が少ない方を優先しました。選択には各仮定64回のシミュレーションを用いました。真の条件で行う第1節の検証は別の計算です。</p></section>
+<section id="precision"><h2>3　区間の狭さと被覆率を両方見る</h2>
+<p>語彙学習研究を基に、240人×64語の同じ回答に2モデルを当てました。データ生成には参加者と語のランダム傾きを含め、分析モデルだけを変えています。</p>
+<figure><a href="interval_width.png"><img src="interval_width.png" alt="効果あり1,024組の区間幅の累積分布。中央値はランダム傾きありで0.541、切片のみで0.317。"></a></figure>
+<div class="slider"><div class="flex"><label for="width">許容する95%区間の幅（ロジット）</label><output for="width" id="amount">0.55</output></div>
+<input type="range" id="width" min="30" max="70" value="55" step="1" aria-label="許容する区間幅">
+<table><thead><tr><th>分析モデル</th><th>幅を満たした件数</th><th>達成割合</th><th>全体の被覆率</th></tr></thead>
+<tbody id="attainment" aria-live="polite"></tbody></table>
+<small>分母は各1,024件。スライダーは幅の判定だけを変えます。被覆率は全有効区間について別に求めた値です。許容幅0.55は操作例です。</small></div>
+<p>切片のみでは狭い区間が増えましたが、真の効果を含む区間は72.2%でした。帰無条件でも偽陽性率は傾きありの6.6%から26.4%に上昇しました。この例で区間幅だけを根拠に解析を簡略化するのは危険です。</p>
+</section>
+<section id="carryover"><h2>4　持ち越しの方向が分からないとき、人数と語数をどう決めるか</h2>
+<p>3択の語彙テストで、検索練習と再学習の直接効果を調べます。全員が両条件を経験し、予定した1,152試行では4種類の遷移数をそろえました。矢印は直前の語から次の語への順序です。</p>
+<p class="finding">48人×24語で、検索練習の次に再学習をした語だけが有利になると想定して解析しました。実際の影響が逆向きなら、検出力は97.41%でも偽陽性率は10.21%でした。両方向を調整すると偽陽性率は4.52%に下がり、検出力は79.83%で保留になりました。</p>
+<p>「一方向」は検索練習 → 再学習だけを、「両方向」は逆向きも別の係数で調整します。モデルは事前に固定し、同じ回答に適用しました。下の2条件では検索練習 → 再学習に影響を仮定しました。</p>
+<div class="scroller" tabindex="0" role="region" aria-label="15条件の判定表。狭い画面では横にスクロールできます">
+<table id="history-results" style="min-width:710px">
+<thead><tr><th scope="col">持ち越しの仮定</th><th scope="col">人数と語数</th><th scope="col">調整なし</th><th scope="col">一方向</th><th scope="col">両方向</th><th scope="col">両方向の検出力［95%区間］</th></tr></thead>
+<tbody>
+<tr><th scope="row">持ち越しなし</th><td>36人×32語</td><td class="good">達成</td><td class="good">達成</td><td class="hold">保留</td><td>80.79%［79.55–81.96］</td></tr>
+<tr><th scope="row">持ち越しなし</th><td>48人×24語</td><td class="good">達成</td><td class="good">達成</td><td class="hold">保留</td><td>79.98%［78.73–81.18］</td></tr>
+<tr><th scope="row">持ち越しなし</th><td>64人×18語</td><td class="good">達成</td><td class="good">達成</td><td class="hold">保留</td><td>80.49%［79.25–81.68］</td></tr>
+<tr><th scope="row">検索練習 → 再学習</th><td>36人×32語</td><td class="bad">未達</td><td class="good">達成</td><td class="hold">保留</td><td>79.42%［78.15–80.63］</td></tr>
+<tr><th scope="row">検索練習 → 再学習</th><td>48人×24語</td><td class="bad">未達</td><td class="good">達成</td><td class="hold">保留</td><td>78.96%［77.68–80.18］</td></tr>
+<tr><th scope="row">検索練習 → 再学習</th><td>64人×18語</td><td class="bad">未達</td><td class="good">達成</td><td class="hold">保留</td><td>81.10%［79.88–82.27］</td></tr>
+<tr><th scope="row">再学習 → 検索練習</th><td>36人×32語</td><td class="bad">未達</td><td class="bad">未達</td><td class="hold">保留</td><td>80.49%［79.25–81.68］</td></tr>
+<tr><th scope="row">再学習 → 検索練習</th><td>48人×24語</td><td class="bad">未達</td><td class="bad">未達</td><td class="hold">保留</td><td>79.83%［78.58–81.03］</td></tr>
+<tr><th scope="row">再学習 → 検索練習</th><td>64人×18語</td><td class="bad">未達</td><td class="bad">未達</td><td class="hold">保留</td><td>79.64%［78.38–80.84］</td></tr>
+<tr><th scope="row">中間休憩で消失</th><td>36人×32語</td><td class="bad">未達</td><td class="good">達成</td><td class="hold">保留</td><td>80.30%［79.05–81.49］</td></tr>
+<tr><th scope="row">中間休憩で消失</th><td>48人×24語</td><td class="bad">未達</td><td class="good">達成</td><td class="good">達成</td><td>81.27%［80.05–82.44］</td></tr>
+<tr><th scope="row">中間休憩で消失</th><td>64人×18語</td><td class="bad">未達</td><td class="good">達成</td><td class="good">達成</td><td>81.76%［80.55–82.92］</td></tr>
+<tr><th scope="row">10%を未提示</th><td>36人×32語</td><td class="bad">未達</td><td class="good">達成</td><td class="bad">未達</td><td>76.12%［74.23–77.92］</td></tr>
+<tr><th scope="row">10%を未提示</th><td>48人×24語</td><td class="bad">未達</td><td class="good">達成</td><td class="bad">未達</td><td>74.61%［72.68–76.45］</td></tr>
+<tr><th scope="row">10%を未提示</th><td>64人×18語</td><td class="bad">未達</td><td class="good">達成</td><td class="bad">未達</td><td>73.83%［71.88–75.69］</td></tr>
+</tbody></table></div>
+<small>上の12行は新しい乱数で帰無・対立を各4,096回検証。最後の3行は探索時の各2,048回。全件有効でした。表の3列は総合判定で、数値は両方向を調整した場合の検出力です。</small>
+<p>点ごとの95% Wilson区間で、偽陽性率の上限7.5%以下、検出力の下限80%以上、効果ありの被覆率の下限92.5%以上を求めました。有効率は両条件で90%以上が必要です。区間全体が基準外なら未達、未達がなくても区間が基準をまたげば保留です。</p>
+<p>途中で影響が完全に消え、解析でもその位置が分かると仮定した場合、両方向を調整した36人×32語は探索時の達成から保留に変わりました。残る2配分の達成も、この仮定に依存します。実際の休憩で影響が消えるかは未確認です。</p>
+<details><summary>探索時の偽陽性率を見る</summary><figure><a href="carryover_fpr.png"><img loading="lazy" src="carryover_fpr.png" alt="両方向の調整で15条件すべてが偽陽性率の上限基準を達成。一方向では逆向きの3配分が未達。"></a></figure></details>
+<details><summary>探索時の検出力を見る</summary><figure><a href="carryover_power.png"><img loading="lazy" src="carryover_power.png" alt="両方向では9条件が保留、休憩の3条件が達成、未提示の3条件が未達。"></a></figure></details>
+<details><summary>探索時の被覆率を見る</summary><figure><a href="carryover_coverage.png"><img loading="lazy" src="carryover_coverage.png" alt="両方向を調整すると、15条件すべてで効果ありの被覆率の下限が92.5%以上。"></a></figure></details>
+<details><summary>何を仮定したか、どこまで一般化できるか</summary>
+<p>正答率60%と70%を想定し、参加者と語のランダム切片を含めました。持ち越しのある条件では、該当する遷移に限り次の語のロジットを0.4高くしました。効果の大きさは説明用です。未提示は予定した各試行を独立に10%の確率で省き、実際に見た語で履歴を再構成します。提示済みで無回答の場合は別です。</p>
+<p>持ち越しの調整は検証用で、通常の推定には含まれません。学習時の転移、個人による効果の違い、複数の判断をまとめた誤り率は検証していません。計画書には、想定した方向や休憩の効果を裏付ける根拠を添えてください。</p>
+<nav><a href="../carryover_screen.csv">15条件の探索結果</a><a href="../carryover_confirm.csv">9条件の独立確認</a><a href="../carryover_reset.csv">休憩を含む3条件の再検証</a><a href="carryover.R">指標別の作図コード</a></nav>
+</details></section>
+<section id="options"><h2>どの図を選ぶか</h2>
+<table class="guide"><thead><tr><th>判断したいこと</th><th>推奨する表示</th><th>注意点</th></tr></thead><tbody>
+<tr><th>配分の探索</th><td>等高線と費用別のパレート曲線</td><td>探索面と独立検証を区別。総回答数に加え募集上限や1人の負担も示す。</td></tr>
+<tr><th>候補の採否</th><td>指標別の区間図と判断表</td><td>有効数と全反復数を区別。判定が未確定のときは区間端を残す。</td></tr>
+<tr><th>仮定への依存</th><td>リッジ図、効果と項目差の散布図</td><td>推定のばらつきとシミュレーションの反復誤差を区別。元の件数も示す。</td></tr>
+<tr><th>推定精度</th><td>区間幅の累積分布と被覆率</td><td>平均幅だけでは目標幅を満たす頻度が分からない。</td></tr>
+<tr><th>選択の不安定さ</th><td>選択なしを含む件数表、選択前後の遷移表</td><td>同じ予備調査に異なる選択規則を適用したときの対応を保つ。</td></tr>
+<tr><th>反復の不足</th><td>基準との距離とモンテカルロ区間</td><td>境界付近の不確定さと、設計の性能不足を区別する。</td></tr>
+</tbody></table></section>
+<footer>
+<nav><a href="comparison.R">図を作るRコード</a><a href="../pilot_choices.csv">予備調査の選択件数</a><a href="../pilot_reference.csv">本研究の検証結果</a></nav>
+<p>参考資料　<a href="https://clauswilke.com/dataviz/boxplots-violins.html">Wilkeによる複数の分布の比較</a>、<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6492164/">Morrisらによるシミュレーションの性能と反復誤差の報告</a></p>
+</footer>
+</main>
+<script src="data.js"></script>
+<script>
+const get=id=>document.getElementById(id)
+const explain={
+  power:"差を−10ポイントとした3配分のうち、検出力の下限が80%を超えたのは80人×120項目です。被覆率も確認してください。",
+  false_positive:"200人×48項目の上限は8.33%で、許容上限7.5%をまたぎます。許容条件を満たした場合も名目5%以下の保証はありません。",
+  coverage:"80人×120項目の点推定は94.0%です。区間下限92.42%が基準92.5%をわずかに下回るため、採用は保留です。"
+}
+const color={"達成":"good","未達":"bad","未確定":"hold"}
+const percent=(x,d=1)=>(100*x).toFixed(d)+"%"
+function row(body,heading,values){
+ const tr=body.insertRow(),th=document.createElement("th")
+ th.scope="row";th.textContent=heading;tr.append(th)
+ for(const v of values){const td=tr.insertCell();td.textContent=v;td.className=color[v]||""}
+}
+function render(){
+ const key=document.querySelector("#metric [aria-pressed=true]"),mode=document.querySelector("#mode [aria-pressed=true]").value
+ const name=key.textContent,src=key.value+mode+".png"
+ get("chart").src=src;get("chart").alt="4条件の"+name+"と95% Wilson区間。下の表に数値を掲載。"
+ get("large").href=src;get("save").href=src;get("assessment").textContent=explain[key.value]
+ get("method").textContent=mode?"点と横線は推定値と95% Wilson区間。図を押すと拡大できます。":"山は二項モデルによる反復誤差。効果の推定値の分布は第2節で比較します。"
+ get("label").textContent=name
+ const body=get("rates-table").tBodies[0];body.replaceChildren()
+ for(const r of results[key.value])row(body,r.design,[r.k+" / "+r.n,percent(r.rate),percent(r.lo,2)+"〜"+percent(r.hi,2),r.status])
+}
+function moves(){
+ const group=Number(document.querySelector("#pilot-group [aria-pressed=true]").value)
+ const t=results.transitions[group], body=get("moves").tBodies[0],labels=["80×48","200×48","80×120","なし"]
+ const total=v=>v.reduce((a,b)=>a+b,0)
+ body.replaceChildren()
+ t.forEach((r,i)=>{
+  row(body,labels[i],[...r,total(r)])
+  r.forEach((v,j)=>{body.rows[i].cells[j+1].style.backgroundColor="rgba(0,116,104,"+(v/220)+")"})
+ })
+ const sums=labels.map((_,i)=>total(t.map(r=>r[i])))
+ row(body,"計",[...sums,total(sums)])
+ get("move-result").textContent="最初に80人×48項目を選んだ"+total(t[0])+"件のうち、"+t[0][0]+"件が同じ配分に残り、"+t[0][1]+"件が200人×48項目、"+t[0][2]+"件が80人×120項目に移りました。残る"+t[0][3]+"件は候補なしです。"
+}
+for(const button of document.querySelectorAll(".switch button")){
+ button.onclick=()=>{for(const b of button.parentElement.children)b.setAttribute("aria-pressed",b===button);if(button.parentElement.id==="pilot-group") moves();else render()}
+}
+results.power.forEach((r,i)=>{
+ const flags=[r.status,results.false_positive[i].status,results.coverage[i].status]
+ row(get("matrix"),r.design,[...flags,flags.includes("未達")?"見直し":flags.includes("未確定")?"保留":"基準達成"])
+})
+function width(){
+ const d=results.counts[Number(get("width").value)-30]
+ get("amount").textContent=d.widths.toFixed(2);get("width").setAttribute("aria-valuetext",d.widths.toFixed(2)+"ロジット")
+ const body=get("attainment");body.replaceChildren()
+ row(body,"傾きあり",[d.slopes+" / 1024",percent(d.slopes/1024),"93.0%"])
+ row(body,"切片のみ",[d.intercepts+" / 1024",percent(d.intercepts/1024),"72.2%"])
+}
+get("width").oninput=width;render();width();moves()
+</script>
+</body></html>

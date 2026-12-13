@@ -3,8 +3,8 @@ Platform: aarch64-apple-darwin23
 Running under: macOS Golden Gate 27.2.1
 
 Matrix products: default
-BLAS:   /Library/Frameworks/R.framework/Versions/4.6/Resources/lib/libRblas.0.dylib 
-LAPACK: /Library/Frameworks/R.framework/Versions/4.6/Resources/lib/libRlapack.dylib;  LAPACK version 3.12.1
+BLAS:   $R_HOME/lib/libRblas.0.dylib
+LAPACK: $R_HOME/lib/libRlapack.dylib;  LAPACK version 3.12.1
 
 Random number generation:
  RNG:     L'Ecuyer-CMRG 

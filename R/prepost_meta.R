@@ -23,7 +23,8 @@
 #' @param seed Integer random seed.
 #' @return A list with `summary`, pooled `replications`, `study_fits` with
 #'   primary estimates, sampling SEs, true effects and diagnostics, `studies`,
-#'   the primary plan's `handoff` template, and the generating `settings`.
+#'   the primary plan's template for observed estimates and sampling SEs
+#'   (`handoff`), and the generating `settings`.
 #'   Estimates, SEs and full widths use percentage points, and pooled tau2
 #'   uses squared percentage points. Coverage, bias, empirical SD and mean
 #'   reported SE use successful syntheses. Detection and precision attainment

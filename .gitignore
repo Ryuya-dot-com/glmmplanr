@@ -20,6 +20,7 @@ __pycache__/
 /inst/doc/
 /Meta/
 /docs/
+/artifacts/
 /inst/stan/crossed_binomial_mafc
 /inst/stan/*.exe
 

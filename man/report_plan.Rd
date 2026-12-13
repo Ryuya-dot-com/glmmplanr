@@ -7,7 +7,7 @@
 report_plan(x, print_output = TRUE)
 }
 \arguments{
-\item{x}{A result from \code{\link[=optimize_sample_size]{optimize_sample_size()}}, \code{\link[=evaluate_meta_design]{evaluate_meta_design()}}, \code{\link[=evaluate_prepost_meta_design]{evaluate_prepost_meta_design()}}, \code{\link[=evaluate_prepost_design]{evaluate_prepost_design()}},
+\item{x}{A result from \code{\link[=optimize_sample_size]{optimize_sample_size()}}, \code{\link[=plan_effect_range]{plan_effect_range()}}, \code{\link[=validate_design_point]{validate_design_point()}}, \code{\link[=evaluate_sequential_design]{evaluate_sequential_design()}}, \code{\link[=evaluate_meta_design]{evaluate_meta_design()}}, \code{\link[=evaluate_prepost_meta_design]{evaluate_prepost_meta_design()}}, \code{\link[=evaluate_prepost_design]{evaluate_prepost_design()}},
 \code{\link[=evaluate_fixed_word_design]{evaluate_fixed_word_design()}}, \code{\link[=plan_rasch_fixed_bank]{plan_rasch_fixed_bank()}}, or \code{\link[=plan_rasch_precision]{plan_rasch_precision()}}.}
 
 \item{print_output}{Logical; if \code{TRUE} (default), prints the formatted text
@@ -23,7 +23,9 @@ scheduled and expected post-attrition trials, the Pareto trade-off frontier,
 percentage-point and conditional logit effects, and estimation failure accounting.
 It reports Monte Carlo intervals (Morris et al., 2019) and available sensitivity
 results for alternative scenarios and random-slope assumptions. GLMM reports show
-event counts alongside their denominators. Coverage uses valid intervals. Detection
+event counts alongside their denominators. Fixed and sequential GLMM
+reports retain parameter sources and scenario adjustments when supplied.
+Coverage uses valid intervals. Detection
 and width attainment follow the plan's failure policy. When fits fail, the report
 also counts attempts that produced an interval covering the true effect.
 For a future meta-analysis it gives the model's level codes, the planned
@@ -35,6 +37,16 @@ number of evaluable studies, and confirmed designs.
 For independent-study meta-analysis plans it reports study sizes, assumed
 cell probabilities and heterogeneity, pooled decision rules, simulation
 denominators and Monte Carlo intervals.
+A complete \code{\link[=validate_design_point]{validate_design_point()}} result gives a fixed-design report.
+It includes the parameter source, planned and null results, denominators,
+and any prespecified limits. For an unconfirmed GLMM search, verified
+candidates are distinguished by insufficient fits, indeterminate bounds
+or an upper bound below a required minimum. A target pass alone cannot establish that
+an allocation is suitable. See \code{\link[=summary.glmmplanr_validation]{summary.glmmplanr_validation()}}.
+For \code{\link[=plan_effect_range]{plan_effect_range()}}, the report distinguishes screening shortfalls,
+failed verification and unresolved checks. It lists confirmed alternatives
+tied for the fewest scheduled trials. Use \code{summary(x, details = TRUE)}
+after simulation to inspect each allocation's limiting counts and bounds.
 }
 \examples{
 # Create the five-replication demonstration plan from the optimizer help.

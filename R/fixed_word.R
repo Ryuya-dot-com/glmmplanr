@@ -43,9 +43,10 @@
 #'   bounds by candidate and condition), `replications` (estimates, SEs,
 #'   interval limits and arm-specific status), `handoff` (one planned
 #'   effect per candidate, with empty observed estimate and SE), and `settings`.
-#'   Candidate rows are alternative protocols for one study. The handoff for
-#'   the selected protocol applies after data collection.
-#'   Use [report_plan()] for a report or [synthesis_effect()] for the handoff.
+#'   Candidate rows are alternative protocols for one study. After data
+#'   collection, enter the observed estimate and its sampling SE in the row
+#'   for the chosen protocol. [synthesis_effect()] returns the template and
+#'   [report_plan()] summarizes the design.
 #'   Use [plot()][plot_design_performance] to compare candidates graphically.
 #' @examples
 #' layouts <- data.frame(n_reference = c(5, 24), n_comparison = c(5, 24),

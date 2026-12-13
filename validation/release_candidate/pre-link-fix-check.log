@@ -1,4 +1,4 @@
-* using log directory ‘/private/tmp/glmmplanr-default-bootstrap-check/glmmplanr.Rcheck’
+* using log directory ‘$TEMP/glmmplanr-default-bootstrap-check/glmmplanr.Rcheck’
 * using R version 4.6.1 (2026-06-24)
 * using platform: aarch64-apple-darwin23
 * R was compiled by

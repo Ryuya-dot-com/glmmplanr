@@ -1,0 +1,134 @@
+---
+lang: ja
+pagetitle: 検定水準と誤判定率の上限を決める
+---
+
+```{r setup,include=FALSE}
+knitr::opts_chunk$set(echo=FALSE,results="asis",error=FALSE)
+limits <- read.csv("../default_limits.csv")
+choices <- read.csv("../default_sensitivity.csv")
+stopifnot(nrow(limits)==54,nrow(choices)==60)
+json <- function(x)jsonlite::toJSON(x,dataframe="rows",digits=12,na="null")
+```
+
+<style>
+*{box-sizing:border-box}
+html{background:#f1f5f4;color:#17364a;font:16px/1.75 system-ui,"Hiragino Sans",sans-serif}
+body{max-width:1060px;margin:auto;background:white;padding:24px clamp(15px,4.5vw,48px) 56px}
+a,summary{color:#00675c;text-underline-offset:4px;font-weight:650}summary{cursor:pointer}
+h1,h2{line-height:1.45;text-wrap:balance;margin:.7em 0}h1{font-size:clamp(1.55rem,4vw,2.15rem)}
+h2{font-size:1.26rem;margin-top:1.7em}p{margin:.7em 0}
+.tag{border-top:5px solid #21918c;color:#00675c;font-size:.93rem;padding-top:12px;font-weight:650}
+.controls{display:flex;flex-wrap:wrap;gap:12px;padding:15px;background:#eff6f4;border-radius:8px}
+.controls>p{display:contents}label{flex:1 1 13em;font-size:.94rem;font-weight:600;min-width:0}
+select{display:block;width:100%;border:1px solid #87aaa6;border-radius:4px;background:white;color:inherit;font:inherit;margin-top:5px;padding:9px}
+:focus-visible{outline:3px solid #453781;outline-offset:2px}
+.scroll{overflow:auto}table{border-collapse:collapse;white-space:nowrap;width:100%;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid #d7e2e2;padding:9px 11px;text-align:right}thead{background:#e7f1ee}
+th:first-child,td:first-child{text-align:left}tbody th{font-weight:500}
+.current{background:#eef6fa;color:#253c69;font-weight:650}.note{font-size:.91rem;color:#415969}
+#conclusion{border-left:4px solid #21918c;background:#eff6f4;padding:12px 16px;font-weight:550}
+details{padding:12px 0;margin:1em 0;border-top:1px solid #dae3e5}
+@media(max-width:680px){table{font-size:.86rem}td,th{padding:7px}body{padding-top:16px}}
+</style>
+
+<div class="tag">glmmplanr　／　検定水準と誤判定率の上限</div>
+
+# 「5%で検定する」と「誤判定率が5%以下と確認する」
+
+検定水準は1件の研究で使う判定規則です。誤判定率の上限は、その規則を繰り返し適用したときにどこまでの誤りを許せるかを表します。シミュレーションでは実際の誤判定率を推定し、不確かさを含めて上限を満たすかを確認します。
+
+<div class="controls">
+<label>目標
+<select id="goal"><option value="difference">有意差</option><option value="equivalence">同等性</option><option value="both">同じ研究で両方</option></select></label>
+<label>各点の探索回数 ／ 確認回数
+<select id="budget"><option value="2000">200回 ／ 2,000回</option><option value="8192">512回 ／ 8,192回</option></select></label>
+</div>
+
+## 1　実際の誤判定率がいくらなら、確認を通りやすいか
+
+<div class="controls">
+<label>独立確認に残った配分数
+<select id="retained"><option value="5">5案</option><option value="1">1案</option></select></label>
+<label>許容する誤判定率の上限
+<select id="cap"><option value="0.05">5%</option><option value="0.06">6%</option><option value="0.075">7.5%</option></select></label>
+</div>
+<p id="conclusion" aria-live="polite"></p>
+<div class="scroll"><table>
+<thead><tr><th>真の誤判定率</th><th>この1点で上限を満たすと確認できる確率</th></tr></thead>
+<tbody id="gate"></tbody></table></div>
+<p class="note">表の左列は、無効な推定も誤りに数えた真の率です。名目上の検定水準と異なる可能性があります。1点での確認を通っても、他の全ての点で誤判定率、成功率、有効率の基準を満たす必要があります。</p>
+
+## 2　検定水準と上限を変えると、どの配分が選ばれるか
+
+<p id="scenario"></p>
+<p>この表では毎回5案を探索し、残った案の数に応じて補正を変えています。上の「独立確認に残った配分数」と「許容する誤判定率の上限」は第1表だけに適用します。青い行は現在の検定水準と上限です。</p>
+<div class="scroll"><table>
+<thead><tr><th>差の両側水準</th><th>同等性の片側水準</th><th>上限</th><th>候補なし</th><th>最多の配分</th><th>配分一致率</th><th>平均回答数</th></tr></thead>
+<tbody id="results"></tbody></table></div>
+<p id="precision" aria-live="polite"></p>
+<p class="note">最多の配分と平均回答数は選べた探索に限ります。配分一致率は、独立な2回の探索で両方とも選べた場合の一致確率です。「候補なし」が多い場合は、選べた例だけで実用性を判断できません。値は参照データから推定した率を固定した計算です。</p>
+
+## 計画書で決めておくこと
+
+- 差を見落とす不利益と、誤って差を主張する不利益を比べます。同等性では、許容できない差を見逃して同等とする場合の損失も検討します。
+- 許容幅は、教育上無視できる正答率差を百分率ポイントで指定します。誤判定率の上限とは別の量です。
+- 検定水準は研究の判定規則、上限は必要な保証、反復数は確認の精度を変えます。採用案が出るまで設定を変え続けると、事前に決めた1回の探索の誤採用率は適用できません。
+
+**開発上の提案**　探索時に例示値と研究者の指定値を区別します。確認済みの推奨案を出すには、該当する検定水準と上限を研究者が明示し、計算前に確認可能な誤判定件数を表示する設計が有力です。現在の関数の挙動は変更していません。
+
+<details><summary>計算の根拠と限界</summary>
+
+3択課題で再学習の平均正答率65%、参加者と語のランダム切片の標準偏差1.289、0.426ロジットを仮定しました。120人×32語、144人×32語、96人×48語、156人×32語、192人×36語を比較します。総回答数を優先し、同数なら語数の少ない案を選びます。成功率下限80%、有効率下限99%を求めます。
+
+確認の各端には0.05を、確認に残った配分数、各配分で調べる真値の数、評価する率の数（2）、端の数（2）の積で割った確率を配分します。第1表は正確二項区間の上限を満たす最大件数を求め、二項分布から直接計算しました。
+
+第2表は既存47万1,040件と追加36万8,640件のGLMMの推定値を再判定し、探索を通過する候補集合32通りの確率を合計しました。観測のなかった失敗、未検証のモデル、想定した効果量の誤りは扱えません。2.5〜5%の検定水準や上限6%、7.5%は感度分析の例です。
+
+[検定水準を事前に根拠づける理由](https://research.tue.nl/files/119109470/Lakens_et_al._2018_Justify_your_alpha.pdf)、[同等性の両側区間と片側検定](https://pmc.ncbi.nlm.nih.gov/articles/PMC3019319/)、[シミュレーション誤差の評価](https://pmc.ncbi.nlm.nih.gov/articles/PMC6492164/)を参照してください。
+
+</details>
+
+[誤採用と再現性の検証を読む](stability.html)　／　[図と表の一覧](index.html)
+
+```{r data}
+cat('<script>\nconst limits=',json(limits),', choices=',json(choices),';\n</script>\n',sep="")
+```
+
+<script>
+const el = id => document.getElementById(id);
+const pct = x => x==null ? "—" : x===0 || x===1 ? 100*x+"%" :
+  x<.000001 ? "0.0001%未満" : x>.99995 ? "99.995%超" :
+  (100*x).toFixed(x<.001?4:2)+"%";
+const limitLabel = v => v==null ? "—" : Number((100*v).toFixed(2))+"%";
+const number = x => Math.round(x).toLocaleString("ja-JP");
+function show(){
+  const goal=el("goal").value, n=Number(el("budget").value), cap=Number(el("cap").value);
+  const k=Number(el("retained").value);
+  const row=limits.find(r=>r.goal===goal && r.n===n && r.survivors===k && r.cap===cap);
+  el("conclusion").textContent="許容上限"+limitLabel(cap)+"を確認するには、"+number(n)+"回のうち誤判定は"+
+    row.allowed+"件以下（観測率"+pct(row.observed_limit)+"以下）が必要です。80%以上の確率でこの確認を通るには、真の誤判定率が約"+
+    pct(row.rate_for_80)+"以下である必要があります。";
+  el("gate").innerHTML=[25,30,35,40,45,50,55,60,70,75,80].map(r=>
+    '<tr class="'+(r===cap*1000?"current":"")+'"><th scope="row">'+limitLabel(r/1000)+
+    '</th><td>'+pct(row["pass_per_1000_"+r])+'</td></tr>').join("");
+  el("scenario").textContent={
+    difference:"真の正答率差は＋4〜＋5ポイントの5点。ゼロで偽陽性率を点検します。",
+    equivalence:"真の正答率差は−1〜＋1ポイントの5点。許容幅±5ポイントの両端と外側で、誤って同等とする確率を点検します。",
+    both:"真の正答率差は＋4〜＋5ポイントの5点、許容幅は±9ポイントです。有意差と同等性の両方が成立することを求め、誤判定率はそれぞれ点検します。"
+  }[goal];
+  const subset=choices.filter(r=>r.goal===goal && r.verify===n);
+  const base=subset.find(r=>(r.alpha==null||r.alpha===.05)&&(r.eq_alpha==null||r.eq_alpha===.04)&&r.cap===.05);
+  el("precision").textContent="青い行の参照データを2,048回再標本化したとき、候補なしの確率の中央95%は"+
+    pct(base.none_low)+"〜"+pct(base.none_high)+"、配分一致率は"+pct(base.same_selected_low)+"〜"+pct(base.same_selected_high)+"でした。";
+  el("results").innerHTML=subset.map(r=>{
+    const current=r===base;
+    return '<tr class="'+(current?"current":"")+'"><th scope="row">'+limitLabel(r.alpha)+'</th><td>'+
+      limitLabel(r.eq_alpha)+'</td><td>'+limitLabel(r.cap)+'</td><td>'+pct(r.none)+'</td><td>'+
+      r.modal_participants+'人 × '+r.modal_items+'語</td><td>'+pct(r.same_selected)+'</td><td>'+
+      number(r.mean_trials)+'</td></tr>';
+  }).join("");
+}
+["goal","retained","cap","budget"].forEach(id=>el(id).addEventListener("change",show));
+show();
+</script>

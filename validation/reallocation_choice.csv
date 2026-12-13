@@ -1,0 +1,2 @@
+"plan","people","words","total","min_power","lower_power","max_error","upper_error","lower_valid","eligible"
+12,288,32,9216,0.84912109375,0.832876730870703,0.03076171875,0.0391876640927592,0.998200410535462,TRUE

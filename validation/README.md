@@ -1,8 +1,24 @@
 # Statistical Validation & Reproducibility Suite (`glmmplanr`)
 
-This directory archives the simulation scripts, trial-level CSVs, and summary tables supporting the benchmarks summarized in [`inst/validation-guide.md`](../inst/validation-guide.md). It is tracked in Git for full reproducibility alongside the package source, and excluded from CRAN source tarballs via `.Rbuildignore` to keep package downloads compact (the core 3AFC confirmation script and CSVs are also shipped inside `inst/validation/`).
+These scripts and results support the [statistical validation guide](../inst/validation-guide.md).
+The R package includes the three-choice confirmation data and script.
+The remaining studies are available in this repository.
 
-Current development centers on built-in estimation for participant-by-item
+The shared records use relative paths and omit local account names.
+In historical logs, `$PROJECT`, `$LIBRARY`, `$R_HOME`, `$R_ARM64` and `$TEMP`
+denote the source directory, R library, R installation, ARM64 dependencies
+and temporary workspace. `$R_COMPILE` and `$RTOOLS` mark the Windows
+build and tool directories. R environment addresses are omitted.
+The Windows records distinguish original and shared file checksums.
+Historical source hashes identify the scripts used for those runs, before
+changes to path reporting.
+
+For an exact replay, match the source, input checksums and software
+versions recorded for the study. Two installations with the same version
+number can contain different code. To check the published counts without
+refitting models, use the saved results and the recount scripts below.
+
+These studies assess the built-in estimators for participant-by-item
 sample-size and precision planning. TAM and mirt are the primary IRT
 comparators for fixed-bank calibration; comparisons with mfrmr in Sections
 4L and 4M are retained as checks of a binary special case of its many-facet
@@ -18,6 +34,2043 @@ benchmarks, including the 60-design vocabulary study. Those results retain
 their original executable and remain historical evidence, not confirmation
 of the corrected implementation over the entire old grid. Fixed-bank MML
 is byte-identical across this correction; its existing evidence is retained.
+
+## Building a package and site for review
+
+From the repository root, run `python3 .github/scripts/build-public.py` with
+Python 3.12 or later, R, Pandoc and the vignette dependencies installed.
+The build takes its inputs from the current Git commit. Uncommitted edits
+and the research archive are excluded. The output goes to
+`artifacts/<short commit>/` by default. To keep a second build of the same
+commit, pass a new output directory as the final argument.
+
+The output contains the source package, its SHA-256 checksum, the full
+commit identifier and a `site/` directory with the gallery and three articles.
+Only the site directory is used by the Pages workflow. The local command
+does not upload files. Run package checks in a separate directory so that
+they cannot replace previous results.
+
+## Evidence for an allocation
+
+The [allocation comparison](../inst/validation-guide.md#allocation-decisions)
+uses the [reproduction script](allocation_evidence.R) and [saved validations](allocation_evidence.rds).
+From the package root with glmmplanr 0.1.3 loaded, read
+the results without refitting. Each validation includes the target, seed,
+limits, denominator policy, source and assumptions. Combine only summaries.
+
+```r
+checks <- readRDS("validation/allocation_evidence.rds")
+do.call(rbind, lapply(checks, summary))
+report_plan(checks$more_words)
+report_plan(checks$smaller)
+```
+
+To regenerate the saved results, run `Rscript --vanilla validation/allocation_evidence.R`
+with the matching package installed. The checks used R 4.6.1 on macOS
+ARM64, lme4 2.1-0, 1,024 attempts per condition, seeds 614811–614814
+in table order and separate null and planned streams. The first two
+allocations were chosen after exploratory simulation. The new runs use
+fresh seeds and exclude exploratory counts. The two pilot examples use
+the same fitted covariance matrices. All four checks used effective
+detection, conditional coverage and pointwise 95% Wilson bounds. These
+illustrations do not estimate uncertainty over possible pilot samples.
+
+### Comparing two analyses of the same responses
+
+The [paired analysis script](monaghan/paired_analysis.R) generates
+one response vector per pair with both centered slopes and passes it
+to `check_robustness()`. Both analyses use the same engine and target.
+The [saved paired estimates](monaghan/paired_analysis.rds) include
+the response hash, estimate, SE, interval, fit status and failure reason.
+Seed 614815 supplies separate L'Ecuyer streams for 1,024 null and
+1,024 half-effect pairs at 240 learners × 64 words. These draws are
+separate from the grid and the allocation comparison above.
+
+```r
+pairs <- readRDS("validation/monaghan/paired_analysis.rds")
+for (x in split(pairs, pairs$condition)) {
+  a <- subset(x, specification == "slopes")
+  b <- subset(x, specification == "intercepts")
+  stopifnot(identical(a$pair, b$pair), identical(a$response, b$response))
+  print(table(a$valid, b$valid))
+  print(table(a$detected, b$detected))
+  z <- as.integer(b$detected) - as.integer(a$detected)
+  print(c(change = mean(z), paired_mcse = sd(z) / sqrt(length(z))))
+}
+```
+
+There were 202 null and 299 half-effect pairs with detection only by
+the intercept-only analysis and none in the opposite direction. Both
+models produced usable intervals in every pair. Detection counts all
+attempts. Coverage and width describe usable intervals. See the
+[interpretation and limits](../inst/validation-guide.md#what-happens-if-the-analysis-omits-the-slopes).
+
+### Choosing an allocation from a simulated pilot
+
+Could a small pilot make an inadequate allocation look sufficient? The
+[repeated pilot experiment](pilot_selection.R) uses one known population,
+the smaller effect from the endorsement example above. We fixed the
+marginal probabilities at .55 for other and .45 for self and retained the
+fitted covariance matrices. The target is self minus other in percentage
+points. Each participant answers each item once. Situation varies between
+items. This is a synthetic example separate from the word-learning study.
+
+We generated 96 independent pilots for each of 24 people × 24 items,
+72 × 8 and 72 × 24. The first two each schedule 576 responses. We refit
+a logistic mixed model with correlated participant intercepts and slopes
+and an item intercept using `lme4::glmer()`. An unusable fit, rejected
+conversion or nonnegative estimated contrast ends the search for that
+pilot. These pilots still count in the denominator.
+
+Each eligible pilot supplies its own marginal probabilities and covariance
+estimates. The first policy uses the fitted contrast. The second requires
+passing for both that contrast and half the fitted difference, keeping
+the other-condition probability and covariance estimates fixed. Half
+the contrast is a sensitivity assumption. Both policies prefer fewer
+responses, then fewer items per person. We examined 80 × 48 (3,840
+responses), 200 × 48 and 80 × 120 (9,600 each), in that order.
+
+The screen requires a pointwise 95% Wilson lower bound of at least 80%
+for detection and at least 90% valid intervals. Detection counts all
+attempts whose analysis interval excludes zero, divided by all attempts.
+The budget of 64 per candidate and assumption requires at least 58 hits.
+We reused the same streams across effect assumptions within a pilot and
+candidate. A second screen is needed only if the first passes. The search
+stops once both policies have a choice. The screen uses regularized
+Laplace estimation with the full random effects and joint delta intervals.
+
+We independently checked each candidate under the known population and
+its null, 1,024 attempts per condition. We reused the original 80 × 48
+check and generated two new checks with seeds 761012 and 761013.
+For a fixed design the future data distribution is independent of the
+pilot. Thus we use a single estimate per design, weighted by selection
+counts for the conditional means. The same reference estimate applies to
+every pilot choosing that design. It does not add independent pilots.
+The additional checks require an upper bound of at most 7.5% for null
+detection, a lower bound of at least 92.5% for planned coverage among
+valid intervals and observed validity of at least 90% in both conditions.
+
+From the package root, with glmmplanr 0.1.3 installed,
+run the following on the [saved pilot and validation results](pilot_selection.rds).
+The [independent recount](pilot_results.R) checks the order of the search,
+reconstructs both choices, and recomputes Wilson bounds with
+`stats::prop.test(correct = FALSE)`. The [illustration script](pilot_figures.R)
+uses ggplot2, scales and ragg. Set `PILOT_FONT` to an installed Japanese
+font if Hiragino Sans is unavailable.
+
+```sh
+Rscript --vanilla validation/pilot_results.R
+Rscript --vanilla validation/pilot_figures.R
+```
+
+To regenerate the simulations in a fresh directory containing the
+[original reference check](allocation_evidence.rds) under `validation/`,
+run `Rscript --vanilla validation/pilot_selection.R`. Each pilot uses
+seed 762000 plus the row index. Each screen uses 763000 plus ten times
+that index plus the candidate number. The archive includes software
+versions for the parent process, status messages, pilot estimates and
+the actual screens run. Forked workers used lme4 2.1-0 and Matrix 1.7-7
+with R 4.6.1 and glmmplanr 0.1.3 on macOS ARM64.
+
+#### Results for one endorsement population
+
+The [selection counts and estimates](pilot_choices.csv) and
+[selection figure](pilot_choices.png) include all 288 pilots. A miss
+means the reference upper bound on detection was below 80%. The first
+two columns after the design count pilots excluded before screening.
+The last four columns distinguish selection from a miss given selection.
+
+| Pilot | Singular | Opposite sign | Fitted selected | Misses / selected | Both selected | Misses / selected |
+|---|---:|---:|---:|---:|---:|---:|
+| 24 × 24 | 11 | 5 | 47/96 | 32/47 | 7/96 | 1/7 |
+| 72 × 8 | 22 | 15 | 37/96 | 31/37 | 21/96 | 11/21 |
+| 72 × 24 | 0 | 5 | 53/96 | 33/53 | 11/96 | 1/11 |
+
+**Why did the fitted-effect screen leave 151 pilots without a choice?**
+The [screening counts by pilot size](pilot_screening.csv) separate 33
+singular fits and 25 contrasts in the opposite direction from the 93
+eligible pilots with no passing candidate. The direction requirement
+belongs to this study. In all 93 cases every candidate had 64 usable
+intervals. For 63 pilots all three upper bounds were below 80% (at most
+44 detections each). For the other 30 at least one interval crossed 80%
+(45–57 detections). A more precise check could resolve the latter.
+These pointwise bounds describe the fitted pilot assumptions. A miss in
+the table above concerns the independent reference check **after** selection.
+
+The requirement to pass both screens reduced selection by 41.7, 16.7
+and 43.8 percentage points, respectively (paired Monte Carlo SEs
+5.06, 3.82 and 5.09 points). All 61,824 inner fits returned usable
+intervals across 671 fitted and 295 half-effect screens. Nonselection
+can occur even for a sufficient candidate because 64 attempts give
+coarse bounds. At 96 pilots per group the largest binomial Monte Carlo
+SE of a selection rate is 5.1 points. Conditional rates are less precise.
+For example, 11/21 has a pointwise 95% Wilson interval of 32.4–71.7%.
+The intervals for pilot fractions treat the reference classifications
+as fixed. The policies can select different designs on the same pilot.
+
+The [reference counts](pilot_reference.csv) and [comparison of decision
+limits](pilot_reference.png) explain these misses. At the same 9,600
+responses the 200 × 48 and 80 × 120 designs detected 586 and 860 times,
+respectively. The first had a detection upper bound of 60.22%. The
+second had a lower bound of 81.61% and a null upper bound of 5.72%,
+but its coverage interval of 92.42–95.33% straddled the 92.5% floor.
+No candidate cleared all checks. The figure also shows the earlier
+fitted effect for comparison. It was never used to score the choices.
+
+One 72 × 8 pilot (seed 762097) estimated a difference of −30.28 points
+and an item SD of 0.57 versus the generating −10 and 1.03. At 80 × 48
+both screens passed (64/64 and 63/64) even though the independent
+check detected only 553/1,024 times. Halving an inflated contrast
+can still leave an optimistic effect and retains uncertainty in the
+variance estimates. We replayed this pilot, a reversed contrast (762006)
+and a singular fit (762008) in a separate session. These results depend
+on the population, ordering, candidate set and screening budget. They
+do not establish a preferred pilot size or a general shrinkage factor.
+
+### Sensitivity to the effect and to variation across people and items
+
+Would requiring more assumptions to pass improve the choice? We kept the
+same 288 pilots, candidate order, 64 attempts and independent performance
+estimates. Every policy requires the fitted screen. Each extra condition
+is a requirement for the **same** allocation. All conditions within a
+pilot and candidate use the same stream. Tests stop at a failed requirement
+or the first acceptable candidate for that policy. Unneeded screens are
+missing by design. We reused all earlier screens and replayed only pilots
+with at least one passing fitted screen to recover their baseline probability.
+
+The [selection experiment](pilot_sensitivity.R) varies three inputs.
+
+- Use the estimated marginal difference or half of it. Hold the fitted
+  other-condition probability fixed.
+- Use the fitted participant intercept and slope SDs or multiply both by
+  1.25, retaining their correlation.
+- Use the fitted item intercept SD or multiply it by 1.25. Recalibrate
+  the logits for each change in SDs to keep the marginal means fixed.
+
+The eight combinations define the full sensitivity analysis. The multiplier
+is illustrative. It defines neither a confidence limit nor a distribution
+over parameters. The [counts and conditional performance](pilot_sensitivity.csv)
+also give results for each subset of these three changes. Each row includes
+all 96 pilots at that size. Differences and their Monte Carlo SEs compare
+the same pilots, including those with no choice. Power, false positives,
+coverage, expected interval width and burden are conditional on selection,
+weighted by the frequencies of the three allocations. Misses use the
+original classification by detection alone. A decision on all limits
+requires a separate check of every required assumption.
+
+Three information benchmarks add a fixed −10 point contrast, an item SD
+of 1.0256, or both values and their combination to the fitted screen.
+These keep each pilot's baseline and participant covariance. The contrast
+matches the generator. The item SD is the rounded estimate from the same
+public questionnaire fit used to set up the population. These comparisons
+show what information would help under favorable assumptions. They provide
+no independent rationale for transferring those values to another study.
+
+The [questionnaire design](https://rdrr.io/cran/psychotools/man/VerbalAggression.html)
+and the item labels in the [public data](https://lme4.github.io/lme4/reference/VerbAgg.html)
+show that six items share each of four situations. Our generator treats
+item effects as independent. It does not validate generalization across
+shared situations, new paraphrases of the same items or repeated trials.
+
+| Pilot | Fitted only | Fitted and half | Fitted and larger item SD | All eight | Fitted and −10 points | Both effects and both item SDs |
+|---|---:|---:|---:|---:|---:|---:|
+| 24 × 24 | 32/47 | 1/7 | 21/41 | 0/3 | 0/16 | 0/8 |
+| 72 × 8 | 31/37 | 11/21 | 26/35 | 7/16 | 9/19 | 0/5 |
+| 72 × 24 | 33/53 | 1/11 | 27/41 | 0/6 | 3/24 | 0/9 |
+
+Each entry is **misses / pilots selecting an allocation**, out of 96
+pilots per row. The last column crosses the two fixed-value benchmarks
+with the fitted values. At 72 × 8, requiring all eight conditions moved
+four pilots from an inadequate design to one meeting the detection target,
+but five that had met the target under the half-effect rule no longer
+selected anything. The fraction missing among all 96 fell by 4.17 points
+(paired Monte Carlo SE 2.05 points). The fraction selecting anything fell by
+5.21 points (SE 2.28). Even 0/5 in the benchmark has an upper 95% Wilson
+bound of 43.4%. An apparent gain in conditional success can mask a large
+increase in empty searches.
+
+In these 288 pilots the full eight conditions gave exactly the same choices
+as crossing the two effects and two item SDs at the fitted participant SDs.
+The participant SD change alone altered some choices. These comparisons do
+not rule out participant heterogeneity in other designs. The 1,314 additional
+screens gave 84,096 valid intervals. Across 841 newly evaluated pilot and
+assumption pairs, the largest absolute probability discrepancy against
+direct integration was below 1e−10.
+
+The screening budget matters even with known parameters. Suppose all
+intervals are valid and a single candidate detects with probability .84.
+The Wilson lower bound reaches .80 with at least 58/64, 218/256 or
+845/1,024 hits. The corresponding exact binomial probabilities of passing
+are 9.55%, 34.34% and 90.79%. These are single-screen probabilities.
+Multiplying them across the paired conditions would assume independence.
+An empty search with 64 attempts can reflect insufficient simulation
+precision. It cannot by itself establish that a design is inadequate.
+
+#### What changes when the simulation budget increases?
+
+The [budget experiment](pilot_budget.R) uses the original 288 pilots,
+three allocations and their original order. It compares the fitted effect
+alone with all eight combinations of effect, participant SDs and item SD.
+For each rule, we evaluate the decisions that would be made with fixed
+budgets of 64, 256 and 1,024 attempts per candidate and assumption. The
+prespecified pass rule requires a pointwise 95% Wilson lower bound of
+at least 80% and at least 90% valid fits. This requires 58, 218 and
+845 detections and 58, 231 and 922 valid fits, respectively.
+
+The choice at one budget never locks in a candidate for the next.
+The first 64 draws are shared with the original screens. The first 256
+are shared with the 1,024-attempt comparison. We retain the planned
+denominator at each budget. If even a tail of all valid detections
+would fail, the candidate fails that requirement. If a tail of all
+invalid fits would still pass, the requirement passes. Otherwise the
+next block is necessary. This gives the same decision as finishing
+the full budget. **Partial counts are unsuitable for estimating rates.**
+This comparison does not justify repeatedly looking for a pass.
+
+The conjunction can reject a candidate on any observed failed requirement.
+After checking the fitted requirement for the first rule, the script
+tests the combined stress condition first when possible. It still
+requires every condition to pass for the same allocation. The
+[independent recount](pilot_budget_results.R) checks both extreme tails
+with `prop.test(correct = FALSE)` and requires a recorded failure for
+every earlier rejected allocation. Missing cells never imply failure.
+
+We retain the three [independent reference assessments](pilot_reference.csv).
+Only 80 × 120 cleared the detection target. Its coverage remained
+unresolved. The later joint-precision study and the situation study play
+no role in this classification. Each pilot counts once, including pilots
+excluded before screening. A change to a lower-burden allocation may
+lose a previously adequate design. We therefore report both the fraction
+of all pilots selecting an adequate design and the fraction of selections
+below the target.
+
+The [selection results](pilot_budget_summary.csv) use Wilson intervals
+for selection and conditional misses. The [paired changes](pilot_budget_paired.csv)
+compare indicators within each of the 96 pilots per group, with Monte
+Carlo SE equal to the sample SD of the paired differences divided by
+the square root of 96. The [transitions](pilot_budget_transitions.csv)
+include no selection, below target, indeterminate and passing. The
+reference classifications are held fixed. A zero observed difference
+with no switches cannot establish equivalence. The three groups do
+not represent a population mixture with known weights.
+
+**Results.** Each entry gives the number of pilots that chose an
+allocation meeting the independent power target, followed by the
+number that chose any allocation. The other pilots out of 96 had no
+selection. A pass here concerns power alone.
+
+| Pilot | Fitted, 64 | Fitted, 256 | Fitted, 1,024 | Eight, 64 | Eight, 256 | Eight, 1,024 |
+|---|---:|---:|---:|---:|---:|---:|
+| 24 × 24 | 15/47 | 13/50 | 13/53 | 3/3 | 5/5 | 7/7 |
+| 72 × 8 | 6/37 | 6/37 | 5/37 | 9/16 | 10/18 | 9/18 |
+| 72 × 24 | 20/53 | 19/56 | 20/57 | 6/6 | 8/8 | 9/9 |
+
+Across the three equally weighted groups, moving from 64 to 1,024
+attempts increased fitted-only selection by 3.47 percentage points
+(paired MCSE 1.07). Selection meeting the power target changed by
+−1.04 points (MCSE 1.67). The latter difference is small relative to
+simulation uncertainty. Ten formerly unresolved pilots selected 80 × 120,
+while 13 moved from that design to 80 × 48 (seven) or 200 × 48 (six).
+The 63 pilots whose fitted upper bounds were all below .80 still had
+no selection. Mean scheduled responses conditional on selection fell
+from 6,152 to 5,564. These means describe different selected sets.
+
+For the eight-condition rule, selection increased by 3.125 points
+(MCSE 1.03) and selection meeting the power target increased by
+2.43 points (MCSE 1.14). Nine pilots gained an adequate allocation
+and two switched to an inadequate one. Both losses occurred with eight
+pilot items. Selection at 1,024 attempts still missed the reference
+target in 9/18 choices in this group. The corresponding 0/7 and 0/9
+misses in the 24-item groups have Wilson upper bounds of 35.43% and
+29.91%. See the [worked example](../inst/validation-guide.md#does-a-larger-simulation-budget-improve-the-choice)
+for a change of allocation in pilot 32.
+
+The comparison reused 754 archived 64-attempt screens. It required
+133,888 new fits to assess 256 attempts and a further 517,952 for
+1,024. All 651,840 additional fits were valid. The audit found 712,992
+distinct random-number starts across 288 pilots, 690 candidate streams
+and six reference streams, counting common draws once. Archived counts
+and lower bounds matched all 27 prefix checks. Six direct runs of
+1,024 attempts (one pass and one rejection per allocation) agreed
+with the recorded decisions, including five with uncomputed tails.
+
+The saved budget study stores the checksums of the original inputs in
+`original_inputs` and those of the shared copies in `inputs`. The shared
+copies omit local paths from the session information. The simulated
+responses, decisions and counts are unchanged.
+
+To recount the [saved decisions and counts](pilot_budget.rds), use
+glmmplanr 0.1.3 from the package root. The optional
+[replay checks](pilot_budget_replay.R) compare archived prefixes,
+stream allocation and direct full-budget fits at the decision boundary.
+
+```sh
+Rscript --vanilla validation/pilot_budget_results.R
+Rscript --vanilla validation/pilot_budget_replay.R
+```
+
+For a fresh comparison, the following commands preserve the original
+archives. To resume a run, reuse its directory with the same inputs and
+software. Completed pilots are checkpointed individually. The
+[computational costs](pilot_budget_cost.csv) count additional fits once
+across the two rules. Prefix counts include saved simulations, and the
+unneeded tail is measured separately at each budget.
+
+```sh
+out=$(mktemp -d)
+Rscript --vanilla validation/pilot_budget.R "$out"
+Rscript --vanilla validation/pilot_budget_results.R "$out"
+```
+
+#### Precision and independent confirmation
+
+In a separate planned-effect sample of 1,024 per candidate, seeds
+774301–774303, we measured the full width of the 95% interval. We chose
+15 percentage points as an illustrative upper limit. This played no part in
+the pilot choices. The [width estimates and Wilson bounds](pilot_precision.csv)
+distinguish attaining the width alone from also excluding zero in the same
+replication.
+
+| Participants × items | Mean width (points) | Width ≤15 | Width ≤15 and detected |
+|---|---:|---:|---:|
+| 80 × 48 | 19.30 | 2/1,024 | 2/1,024 |
+| 200 × 48 | 18.39 | 12/1,024 | 10/1,024 |
+| 80 × 120 | 13.30 | 1,015/1,024 | 845/1,024 |
+
+We selected 80 × 120 after this comparison and the earlier check with
+unresolved coverage. The [independent checks](pilot_confirmation.R) use
+6,400 new attempts per condition and scenario, fixed before each run.
+This gives a pointwise 95% half-width of about one percentage point near
+80%. Both retain the population probabilities .55 and .45 and the original
+participant covariance. The primary check uses the [original item SD](pilot_confirmation.rds)
+with seed 774401. The sensitivity check uses [25% greater item SD](pilot_stress.rds)
+with seed 774402. We require a lower bound of at least 80% for joint
+attainment and keep the same null, coverage and validity limits. The
+[counts and intervals](pilot_confirmation.csv) are separate from the pilot
+scores and exploratory samples. No top-ups or pooling were used.
+
+| Item SD | Detected | Width ≤15 | Both (95% Wilson interval) | Null detections (upper bound) | Planned coverage (lower bound) |
+|---|---:|---:|---:|---:|---:|
+| 1.026 | 5,332 | 6,366 | 5,308 (82.00–83.84%) | 358 (6.18%) | 6,069 (94.26%) |
+| 1.282 | 4,682 | 2,954 | 2,315 (35.00–37.36%) | 356 (6.15%) | 5,990 (92.97%) |
+
+All 6,400 attempts in each cell yielded valid intervals. Both scenarios
+cleared the null detection and coverage limits. Only the first cleared
+the joint target. The larger item SD reduced precision even at the same
+mean difference. If that scenario is required, the candidate needs revision.
+The pointwise intervals quantify simulation error given the assumed
+parameters. They do not quantify how likely either scenario is in practice.
+
+#### Reproducing the sensitivity checks
+
+From the package root, run the [recount](pilot_sensitivity_results.R) on
+the [saved screens and precision samples](pilot_sensitivity.rds) and both
+saved checks. It reconstructs every choice, verifies skipped screens,
+integrates the cell probabilities against a normal density independently
+of the package quadrature, and checks the Wilson bounds and decisions.
+
+```sh
+Rscript --vanilla validation/pilot_sensitivity_results.R
+```
+
+For a fresh simulation, start with glmmplanr 0.1.3
+and the original allocation and pilot archives in a clean copy without
+the three sensitivity output archives. The first command accepts an
+optional empty directory for per-pilot checkpoints. Reuse that directory
+only to resume the identical run.
+
+```sh
+Rscript --vanilla validation/pilot_sensitivity.R
+Rscript --vanilla validation/pilot_confirmation.R
+Rscript --vanilla validation/pilot_confirmation.R --stress
+Rscript --vanilla validation/pilot_sensitivity_results.R
+```
+
+### How many situations do 120 items represent?
+
+For generalization to new situations, we used a hypothetical population
+of exchangeable situations within each condition. The planned marginal
+contrast is self minus other, .45 − .55. The zero-difference generator
+uses the probability-scale null of the [previous check](pilot_confirmation.rds),
+about .5020 in both conditions. We held the participant intercept and
+slope SDs (1.6544 and .9039) and their correlation (−.5938) fixed.
+The original 24 questionnaire items share four situations. The data do
+not establish the variance split or the supply of comparable situations
+for a new study.
+
+In the [matched experiment](pilot_situations.R), all 80 participants
+answer 120 items once, with exactly 60 per condition. We assign whole
+situations to conditions, with 4, 20, 40 or 60 situations in total and
+30, 6, 3 or 2 items per situation. Four situations form an extreme
+stress test. Only 20 × 6 retains the original number of items per
+situation. No extra person-by-situation interaction is generated.
+
+The material intercept variance stays at 1.025566² on the logit scale.
+The situation contributes either zero or 25% of this variance, and items
+within situations contribute the rest. For a condition mean of the
+material intercepts, grouping *m* items per situation with shared fraction
+*w* multiplies its variance by 1 + (*m* − 1)*w*. For six items at 25%,
+this factor is 2.25. This identity concerns the latent material component
+alone. We simulate to assess the actual probability contrast.
+
+Each fit uses regularized Laplace estimation, correlated participant
+intercepts and slopes, item intercepts and joint delta 95% intervals.
+The paired analysis adds a situation intercept. The standard comparison
+function requires matching grouping structures, so the script checks
+the design matrices and assignments, orders rows by condition, item
+and participant, and applies both fits to a single response vector.
+Direct integration checks the marginal probabilities under each layout.
+
+We fixed 2,048 replications per condition (seed 775301, separate
+L'Ecuyer streams for null and planned effects). Within a replication,
+common person, item, situation and uniform draws connect layouts and
+variance splits. When the shared fraction is zero, responses are
+identical across layouts. The fit omitting the situation is reused once
+per replication. The four copies do not provide independent evidence.
+This gives 20,480 distinct response vectors and 53,248 fits.
+
+The [recount](pilot_situation_results.R) verifies response hashes and
+reconstructs all events from the [replication records](pilot_situations.rds).
+The [estimates and pointwise 95% Wilson intervals](pilot_situation_summary.csv)
+use all attempts for detection, width and joint attainment, and valid
+intervals for coverage. We retain the earlier gates for validity in both
+conditions (at least 90%), null detection (upper bound at most 7.5%),
+planned coverage (lower bound at least 92.5%) and joint attainment (lower
+bound at least 80%, full width at most 15 percentage points).
+The [paired differences](pilot_situation_paired.csv) subtract the reference
+from the first condition. They compare including versus omitting the
+situation, each alternative layout versus 20 × 6, and 25% versus zero.
+Monte Carlo SEs use the SD of within-replication differences divided by
+the square root of the number of pairs. Only coverage requires two valid
+intervals. No intervals are simultaneous across comparisons.
+
+**Results with a quarter of the material variance shared.** All fits
+produced usable intervals. Each row below has 2,048 studies per condition.
+The [interpretation for planning](../inst/validation-guide.md#what-if-items-share-a-situation)
+gives the pointwise bounds on joint attainment for the grouped analysis.
+
+| Situations × items | Situation intercept | False positives | Coverage | Power | Mean width (points) | Joint success |
+|---|---|---:|---:|---:|---:|---:|
+| 4 × 30 | Omit | 47.17% | 51.71% | 69.82% | 12.75 | 69.53% |
+| 4 × 30 | Include | 16.41% | 81.49% | 37.21% | 26.71 | 4.69% |
+| 20 × 6 | Omit | 18.16% | 82.91% | 75.59% | 13.23 | 75.34% |
+| 20 × 6 | Include | 7.32% | 93.55% | 56.69% | 18.25 | 4.88% |
+| 40 × 3 | Omit | 10.60% | 89.55% | 79.74% | 13.30 | 79.54% |
+| 40 × 3 | Include | 6.05% | 94.14% | 70.07% | 15.67 | 22.75% |
+| 60 × 2 | Omit | 8.30% | 92.38% | 81.98% | 13.31 | 81.49% |
+| 60 × 2 | Include | 5.66% | 95.31% | 77.05% | 14.62 | 53.03% |
+
+At 20 × 6, 222 null datasets were detected only by the model
+omitting the situation and none only by the model including it. The
+paired change from inclusion was −10.84 percentage points (MCSE .69).
+Coverage increased by 10.64 points (MCSE .68). Both resulting bounds
+remained unresolved against their limits. At 40 × 3 and 60 × 2 the
+grouped analysis cleared both limits. Moving from 20 × 6 to 60 × 2
+increased its joint attainment by 48.14 points (MCSE 1.17). Even there,
+only 1,356 studies achieved the specified width and 1,086 met both goals.
+
+**Zero shared variance.** The common independent analysis cleared every
+limit (115 false positives, 1,926 covered intervals, 1,723 joint
+successes). Including a situation intercept gave joint rates of 4.88%,
+53.76%, 67.97% and 76.03% in order of increasing situation count.
+This control isolates a cost of estimating an additional component in
+this regularized analysis. It cannot establish that situations in a new
+population really have zero variation.
+
+Run the first line from the package root for an independent recount
+using base R. For fresh simulations, use glmmplanr 0.1.3
+and an empty output directory. The original archive is preserved.
+
+```sh
+Rscript --vanilla validation/pilot_situation_results.R
+out=$(mktemp -d)
+Rscript --vanilla validation/pilot_situations.R "$out"
+Rscript --vanilla validation/pilot_situation_results.R "$out"
+```
+
+To compare individual results against the saved fits, run the following
+in a fresh R session. The audit also refits each model through its
+data-frame interface and compares estimates and standard errors.
+
+```r
+source("validation/pilot_situations.R")
+saved <- readRDS("validation/pilot_situations.rds")$fits
+for (arm in conditions) {
+  models <- prepare_models(arm)
+  for (i in c(7L, 1829L)) {
+    ref <- saved[saved$condition == arm & saved$replication == i, ]
+    rownames(ref) <- NULL
+    replay <- one_study(i, arm, models, audit = TRUE)
+    stopifnot(isTRUE(all.equal(ref, replay, tolerance = 1e-8)))
+  }
+}
+```
+
+### Comparing the visual evidence
+
+Open the [Japanese figure comparison](figures/index.html) locally with the
+adjacent PNGs and JavaScript data. The [reproduction script](figures/comparison.R)
+reads the saved validations, simulated pilots and paired word-learning fits.
+From the package root, run `Rscript --vanilla validation/figures/comparison.R`
+with glmmplanr 0.1.3, ggplot2, scales, ragg and jsonlite.
+Set `PILOT_FONT` to a Japanese font if needed.
+This reproduces the figures and the interactive counts without refitting.
+
+* For one validation, `plot(v, metric = "power")`, `"false_positive"` and
+  `"coverage"` return individual ggplots. Coverage includes every available
+  condition, whereas this four-case comparison applies the specified coverage
+  floor to the planned condition only. The comparison uses pointwise 95%
+  Wilson bounds, independently checked against `prop.test(correct = FALSE)`.
+* The optional ridges in the [power](figures/power.png),
+  [false-positive](figures/false_positive.png) and [coverage](figures/coverage.png)
+  panels show the plug-in distribution of K/n with K binomial with size n and
+  probability equal to the observed rate. These four cases each have 1,024
+  valid fits out of 1,024 attempts per condition. Peak heights are normalized
+  separately, and the displayed support omits less than 0.01% of mass per
+  curve. This illustration assumes independent replications and a fixed
+  denominator. It gives no posterior probabilities or paired differences.
+  The curves collapse for zero or all events, so the script excludes such
+  examples. The decision always uses the stored bounds and the study limits.
+* The [pilot ridges](figures/pilot_effect.png) instead smooth 255 actual
+  fitted contrasts, with common Gaussian bandwidth 2.66 percentage points
+  from the pooled estimates and a tick for each observation. See
+  [Wilke on ridgeline displays](https://clauswilke.com/dataviz/boxplots-violins.html).
+  The [joint plot](figures/pilot_joint.png) includes the item SD and choice.
+  Transition tables retain all 288 pilots and match the two policies within
+  pilot, including nonselection.
+* The [empirical interval-width curves](figures/interval_width.png) and
+  slider use the same 1,024 response sets per model at the half effect.
+  The proportion below each width and coverage among all valid intervals
+  are separate outcomes. See [Morris et al. on performance measures and
+  Monte Carlo uncertainty](https://pmc.ncbi.nlm.nih.gov/articles/PMC6492164/).
+
+## Trial order, carryover and fixed-size error trade-offs
+
+The [order comparison](../inst/validation-guide.md#order-and-carryover)
+uses new simulated responses. It separates a direct coefficient from a
+probability difference averaged over an actual testing schedule. These
+are fixed-size analyses with one final decision, including when the
+schedule matches the sequential tutorial. The [order and performance
+table](order_summary.csv) reports the truth, transition counts, bias,
+coverage and two-sided detection under each population. The planned
+accuracy probabilities, lapse trend, prior-item shift and absence of
+slopes are assumptions. Only the guessing floor and intercept SDs come
+from the public three-choice example.
+
+To recount the saved fits without rerunning a model, use
+`Rscript --vanilla validation/order_results.R` from the package root
+with glmmplanr 0.1.3 installed. Supply an existing
+output directory to keep the original CSVs. The [independent recount](order_results.R)
+checks normal tail probabilities, score intervals and the two objectives,
+and integrates the generated probabilities by adaptive quadrature.
+It verifies all 90,112 valid fits across 20 rows. The interval coverage
+and error rates in the table refer to each row's own target.
+
+To generate new results, run these scripts in order.
+
+1. [Generate fixed designs](order_planning.R) with
+   `Rscript --vanilla validation/order_planning.R`. The [within and
+   between plans](order_planning.rds) and [mixed plans](order_mixed.rds)
+   use 4,096 simulations per arm per profile. The order seed is 2026.
+   Seeds 776111 and 776112 correspond to within-person orders with and
+   without a run limit. Seed 776113 assigns method between people.
+   Seed 776114 removes all trial processes. Seed 776115 introduces two
+   between-person contexts with identical effects. Each method contrast
+   uses centered coding. The shift and no-shift versions of an order
+   reuse streams by design. Null and planned responses have separate
+   streams. Comparisons across orders are descriptive.
+2. [Check the frozen thresholds and the probability-scale null](order_confirmation.R)
+   with `Rscript --vanilla validation/order_confirmation.R`. The
+   [fresh draws](order_confirmation.rds) use 8,192 studies per arm
+   (seed 776211) to check the two levels chosen in the no-process
+   scenario. Seed 776212 uses 4,096 studies per arm for a separate
+   probability-scale validation with carryover. Its null holds the
+   schedule-averaged contrast at zero. The omitted-effect analysis uses
+   a joint-delta SE for that contrast.
+3. Recount with the script above. The [screening table](alpha_screening.csv)
+   retains the best gap and lowest loss on the 146-level grid, plus
+   any distinct constrained choices. The [independent comparison](alpha_confirmation.csv)
+   retains the frozen levels and .05 as a reference. For the paired
+   difference between the two loss estimates, take differences of
+   indicators on the same draws within each arm. Add the two independent
+   arm variances after weighting. No change of default alpha follows
+   from this example.
+
+## Balanced transitions and the direct method effect
+
+The [analysis comparison](../inst/validation-guide.md#transition-adjustment)
+keeps the direct coefficient and intercept variation of the 48 × 24
+example and removes fatigue and lapses. Each arm uses 4,096 studies.
+Three regularized Laplace models share responses within a study. All
+include crossed random intercepts and the guessing floor. The additional
+fixed effect, if present, is either a preceding retrieval item or the
+retrieval-to-restudy pair. Each augmented model has its own design
+matrix and solver workspace. These are experimental direct-logit fits.
+
+1. Run [the simulation](transition_study.R) with
+   `Rscript --vanilla validation/transition_study.R` using
+   glmmplanr 0.1.3. [Saved estimates](transition_study.rds) include
+   the fitted coefficients, direct-effect SEs, seeds and schedule IDs.
+   Independent seeds 883401–883406 simulate the six direct nulls and
+   883407–883412 the corresponding planned effects. Order 2026 compares
+   a run limit of two, position balancing alone and transition balancing
+   with a +.4 shift. The last three settings use balanced transitions
+   and shifts of zero, −.4 and +.4, the last using order 2027.
+2. Recount with [the verification script](transition_results.R) using
+   `Rscript --vanilla validation/transition_results.R`. It checks all
+   147,456 fits and regenerates eight studies per arm independently of
+   the response cache. The 288 refits use the same solver without cached
+   workspaces. This checks implementation consistency. It cannot validate
+   the solver against a different engine.
+3. The [results by analysis and threshold](transition_summary.csv) use
+   two-sided normal tail probabilities, fixed 95% estimation intervals,
+   and pointwise score intervals. The two levels .018 and .012 were
+   frozen in the earlier example. The .05 comparison uses the same fits.
+   Paired differences subtract omission from the pair model on each
+   draw. Cross-order differences use separate streams. Either script
+   accepts an existing output directory. The recount reads the archived
+   estimates under `validation/`.
+
+## Allocation when the affected transition is uncertain
+
+The [planning interpretation](../inst/validation-guide.md#carryover-direction)
+and [Japanese decision table](figures/index.html#carryover) compare three
+allocations with the same 1,152 scheduled trials. The target is the direct
+retrieval minus restudy coefficient. A denotes restudy and B denotes retrieval.
+The 60% and 70% attentive first-trial accuracies, +0.4 logit carryover,
+complete reset and skip probability are assumptions. The guessing floor
+and crossed intercept SDs come from `parameter_reference("3afc")`.
+No random slopes, fatigue or lapses were simulated.
+
+The [study code](carryover_study.R) orders cases within each row as
+36 people × 32 words, 48 × 24 and 64 × 18. Each study draws a new balanced
+test order without a run cap. A fresh response draw uses either zero direct
+effect or the calibrated 0.818534 logit effect, with the same intercept.
+The three regularized Laplace analyses share these responses and estimate
+the direct effect with no history terms, a B → A term or separate B → A
+and A → B terms. The one-way term stays fixed even when A → B is affected.
+Same-condition repetitions and first trials have zero on both terms.
+
+| Cases | Data-generating history | Follow-up with fresh studies |
+|---|---|---|
+| 1–3 | None | All three allocations |
+| 4–6 | Only B → A | All three allocations |
+| 7–9 | Only A → B | All three allocations |
+| 10–12 | B → A, cleared at the midpoint, also reset in the analysis | Additional check after observing narrow passes |
+| 13–15 | B → A, skip each scheduled trial independently with probability .10 | Screen only |
+
+For skips, remove unseen trials before computing the preceding word,
+renumber presented positions within person and retain the original word
+identities. This removes both information and some exposures. It does
+not isolate their separate effects. The ordinary missing-response option
+counts a shown item as exposure and cannot substitute for this step.
+
+**Decision rule.** Use a two-sided .05 Wald test. Divide rejections by all
+attempts and planned coverage by valid planned intervals. Require at least
+90% observed validity per arm. Compare the pointwise 95% Wilson upper bound
+for false positives to 7.5%, and lower bounds for power and planned coverage
+to 80% and 92.5%. A clear failure takes priority over an unresolved bound.
+The [recount](carryover_results.R) retains the signed bias, paired detection
+differences from the one-way analysis and their Monte Carlo SEs. It checks
+seed ranges, counts, coefficient and SE validity and replays the first and
+last study in every arm, including direct reconstruction of the responses.
+
+| Stage | Per arm | Valid native fits | Estimates | Rates and decisions |
+|---|---:|---:|---|---|
+| Exploration | 2,048 | 184,320 | [15 cases](carryover_screen.rds) | [45 analyses](carryover_screen.csv) |
+| Reference cases 5 and 8 plus every case with an unresolved overall decision | 4,096 | 221,184 | [9 cases](carryover_confirm.rds) | [27 analyses](carryover_confirm.csv) |
+| Additional midpoint check | 4,096 | 73,728 | [3 cases](carryover_reset.rds) | [9 analyses](carryover_reset.csv) |
+
+Use the fresh results separately from the screen. In the two-direction
+analysis, the nine unresolved power intervals still crossed 80%. The three
+midpoint screen passes had lower bounds of 80.11%, 80.81% and 80.76%.
+On repetition they were 79.05%, 80.05% and 80.55%. These pointwise results
+do not establish a difference between allocations. At 48 × 24 under B → A,
+adding the second direction cost 9.03 percentage points of power (paired
+Monte Carlo SE 0.53 points). Under A → B, adding it reduced false positives
+by 5.69 points (SE 0.48). None of the nine allocation and analysis choices
+passed every history.
+
+**Separate implementation.** The [likelihood check](carryover_engine.R)
+uses the first 1,024 confirmation studies per arm in cases 5 and 8 for
+the one-way analysis only. For error responses, the probability of one
+is `(1 - 1/3) * plogis(-eta)`. Fix the zero-inflation probability to 1/3
+and reverse the fitted method coefficient to recover the success scale.
+Check convergence and Hessian definiteness. The [paired estimates](carryover_engine.rds)
+include diagnostics and versions for glmmTMB 1.1.15.2 and TMB 1.9.27.
+All 4,096 likelihood fits were valid. The [paired comparison](carryover_engine.csv)
+found false-positive rates of 4.79% and 11.23% versus 4.69% and 11.04%
+for the regularized analysis. Both use Laplace approximation and the same
+responses. The comparison checks a different implementation with different
+regularization and supplies no additional independent datasets.
+
+Run from the package root with glmmplanr 0.1.3 installed.
+The following commands check the archives without repeating the full study.
+
+```sh
+out=$(mktemp -d)
+for phase in screen confirm reset
+do
+  Rscript --vanilla validation/carryover_results.R "$phase" validation "$out"
+  cmp "validation/carryover_$phase.csv" "$out/carryover_$phase.csv"
+done
+Rscript --vanilla validation/carryover_engine.R score validation "$out"
+cmp validation/carryover_engine.csv "$out/carryover_engine.csv"
+```
+
+For a new run use a separate directory. The response seed is the stage
+offset (4,100,000, 5,100,000 or 6,100,000) plus 10,000 times the case
+number, 5,000 for the planned arm and the one-based replicate index.
+Add 10,000,000 for the order seed. The optional `pilot` stage uses four
+draws per arm with a separate offset of 3,100,000. It checks both response
+generators on every draw and contributes no evidence to the reported rates.
+
+```sh
+out=$(mktemp -d)
+for phase in pilot screen confirm reset
+do
+  Rscript --vanilla validation/carryover_study.R "$phase" "$out"
+  Rscript --vanilla validation/carryover_results.R "$phase" "$out"
+done
+Rscript --vanilla validation/carryover_engine.R fit "$out"
+```
+
+The [three exploration figures](figures/carryover.R) read the archived
+screen table. Run `Rscript --vanilla validation/figures/carryover.R` with
+ggplot2, ragg and viridisLite. Set `PILOT_FONT` to a local Japanese font if
+Hiragino Sans is unavailable.
+
+## Equivalence of population accuracy at one chosen assessment
+
+[Decision tables for the vocabulary example (Japanese)](figures/equivalence.html)
+and [confirmation counts](equivalence_confirm.csv) describe a methods experiment
+on 2026-12-13. Select the assessment, target populations and meaningful limits
+before applying this design. Reference accuracy is an input, never a mapping from
+elapsed time. No new endpoint, default margin, or sample-size recommendation is
+part of the package. The existing ROPE exclusion rule has a different purpose.
+
+* Each person sees every word once. Two complementary lists balance method,
+  position and transitions. The contrast is mean retrieval minus restudy accuracy
+  in percentage points, integrated over independent random person and word
+  intercepts. Use the three-choice reference SDs (1.289235 and 0.425974),
+  guessing floor 1/3 and restudy accuracy .65. No slopes, history or missing
+  data enter the primary experiment. Set the marginal truth by calibration,
+  then fit the regularized Laplace model and use its joint delta standard error.
+* The illustrative limits are −5 and +5 points. Both one-sided tests must
+  reject. The unrounded interval must lie strictly inside the limits. Compare
+  .05 and .04 per side on identical screening draws. Fix .04 (a 92% interval)
+  for selection and confirmation to leave room below the .05 error ceiling.
+  This choice is separate from the precision of simulated rates.
+* Start with three allocations of 1,152 responses, then six at 2,304 or 4,608.
+  No allocation met the point criteria. Extend to six more at 6,912 or 9,216.
+  Each allocation has 2,048 replicates at −5, −2, 0, 2 and 5 points. Rank
+  eligible designs by total responses and then words per participant. Require
+  both boundary errors ≤5%, all three interior powers ≥80% and all valid
+  fractions ≥99%. Only the first eligible allocation goes to confirmation.
+* The holdout uses new seeds for 32 schedules per truth with 1,024 independent
+  draws of people, words and responses per schedule. In the primary design
+  order only permutes rows. It does not change the model. Check six errors at
+  ±5, ±5.25 and ±7.5, three powers at 0 and ±2, and eleven valid fractions.
+  At ±4.75, only validity is binding. Use exact binomial intervals with .05/40
+  per endpoint across the 20 decisions (family coverage at least 95%).
+  Compare upper error bounds and lower power and validity bounds to the same
+  thresholds as in screening. Count invalid fits against power and as possible
+  false equivalences for the error ceiling. Conditional rates and coverage
+  refer only to valid fits. The alternative .05 analysis on those same draws
+  is diagnostic and cannot change the selection.
+
+### Reproduce the calculations
+
+Run from the repository root. The recorded
+environment used R 4.6.1 on macOS arm64, glmmplanr 0.1.3, glmmTMB 1.1.15.2,
+TMB 1.9.27 and Matrix 1.7-7. Use a new output directory for generation.
+The saved RDS files in this directory also permit independent recounting.
+For example, run `Rscript --vanilla validation/equivalence_audit.R validation`
+to compare the pilot with the public evaluator, invert the marginal model by
+numerical integration, check all primary decisions and verify the exact bounds. When the paired
+follow-up is present this also checks both supplementary studies and their seeds.
+For the summary scripts the last argument can be a different output directory.
+
+```sh
+set -e
+out=$(mktemp -d)
+export EQUIV_CORES=8
+Rscript --vanilla validation/equivalence_study.R pilot "$out"
+for stage in screen expand confirm
+do
+  Rscript --vanilla validation/equivalence_study.R "$stage" "$out"
+  Rscript --vanilla validation/equivalence_results.R "$stage" "$out"
+done
+Rscript --vanilla validation/equivalence_comparison.R ml "$out"
+Rscript --vanilla validation/equivalence_comparison.R boot "$out"
+Rscript --vanilla validation/equivalence_sensitivity.R "$out"
+Rscript --vanilla validation/equivalence_diagnostics.R "$out"
+```
+
+* The seed for each block is its one-based row number plus 7,210,000
+  (pilot), 7,220,000 (screen), 7,230,000 (extension), 7,240,000 (confirmation)
+  or 7,250,000 (sensitivity). Add 10,000,000 for presentation order. Each
+  primary archive includes block inputs, schedule identifiers, draws,
+  validity messages and a settings record. The 80 pilot fits are separate.
+  All primary CSV rates use fractions. Effects, widths and bias use points.
+* Compare the same first 512 studies of block one per original truth with a
+  separate unpenalized glmmTMB analysis of errors, fixing zero inflation at
+  1/3. Regenerate responses independently with the same normal and binomial
+  draws. Integrate the two probabilities separately from the package, and
+  propagate the full four-parameter covariance by numerical differentiation.
+  Both implementations rely on a Laplace approximation. On the first 32 per
+  truth, compare parametric bootstrap standard errors using 99 and 399 refits,
+  checking the common prefix. Compare the resulting normal intervals, not
+  percentile bootstrap intervals. The paired CSVs report changes relative to
+  the original method, or 399 minus 99 for the bootstrap comparison.
+* The twelve supplementary variants have four schedules of 128 replicates
+  per truth. Vary accuracy (.45 or .85), nonzero person and/or word slope
+  SDs (35% of corresponding intercept SD, zero correlations), 10% independent
+  response or participant loss, and +0.4 logit first-order carryover in either
+  direction. A is restudy, B is retrieval. Test AB with a midpoint reset, a
+  10% unshown mask per schedule (seed offset 20,000,000), or 10% missing
+  answers after presentation. Rebuild the history after removal and calibrate
+  the population contrast over the actual schedule. Omit history at fitting.
+  For slope scenarios compare fitting both uncorrelated slopes with fitting
+  intercepts alone on the same data. The paired change is omission minus
+  inclusion. Intervals in these diagnostic tables are pointwise summaries.
+  The unshown condition is conditional on the four masks per truth.
+* After reviewing the 512-draw diagnostics, specify a separate paired
+  follow-up for both random slopes. Keep the same design and .04 test.
+  Check ±2 and ±5 using 40 new schedules of 512 simulated studies
+  per truth, seed offset 7,260,000. Two model specifications
+  times four truths times two rates (decision and validity) give 16 intervals.
+  Allocate .05/32 per endpoint for this separate family. At the observed
+  proportions .05 and .80 the upper deviations are 0.47 and 0.82 points.
+  The paired changes also include descriptive Monte Carlo standard errors.
+  No data from the diagnostics enter the follow-up. Do not use this check
+  of four points to certify the whole range of effects.
+
+To rebuild the decision tables after the follow-up, run the following
+commands with knitr and Pandoc. Use `score validation "$out"` in place of
+`run "$out"` to recount the archived follow-up without fitting new models.
+
+```sh
+Rscript --vanilla validation/equivalence_heterogeneity.R run "$out"
+Rscript --vanilla validation/equivalence_audit.R "$out"
+Rscript --vanilla -e 'knitr::knit("validation/figures/equivalence.Rmd", output=commandArgs(TRUE)[1], quiet=TRUE)' "$out/summary.md"
+pandoc --from=markdown --to=html5 --standalone --metadata document-css=false "$out/summary.md" -o "$out/summary.html"
+```
+
+The report reads the archived CSVs in `validation/`. Its data links are relative
+to `validation/figures/`. Compare regenerated CSVs with the archive before
+replacing any versioned results.
+
+### Interpretation
+
+In the intercept-only study, 192 people × 36 words received the 11-point independent check.
+All 360,448 fits were valid. The largest simultaneous upper bound on false
+equivalence was 3.20% and the smallest lower bound on power at 0 and ±2
+was 83.18%. At ±4.75, just inside the illustrative limits, the decision
+rate was only 4.75–4.84%. Bias at −5 and +5 was −0.166 and +0.135 points.
+The unpenalized fits also rely on the Laplace approximation used in the regularized
+analysis. In the paired subset the ML decisions differed from the main
+analysis in 16/2,560 cases. Bootstrap intervals moved by up to 0.416 points
+when increasing the refit count, without a decision change in 160 cases.
+
+
+The [paired slope follow-up](equivalence_heterogeneity.csv) found 74.50% and
+75.47% power at −2 and +2 when both slopes were estimated. Even the upper
+bounds were below 80%. Omitting both slopes met the numerical rate criteria
+at these four points, but reduced empirical 95% coverage from 95.27–95.70%
+to 92.03–92.63%. See [paired changes](equivalence_omission.csv) for uncertainty.
+Use the result to motivate re-planning with empirically justified slopes and
+retention. No conclusions about selective dropout, jointly testing multiple
+assessments, or the validity of data-driven allocation selection follow here.
+
+### Reallocation when learning effects vary by person and word
+
+Keep the .65 baseline, the ±5 percentage point limits, the .04 one-sided
+level, and the same one-assessment sampling model as above. Both the generator
+and the fitted model include independent random intercepts and slopes for
+people and words. The slope SDs are 35% of the corresponding intercept SDs
+(0.4512 and 0.1491 on the logit scale with method coded −0.5 and +0.5).
+These are sensitivity assumptions. No order effects or missing responses
+are generated. In each schedule every person sees all words once. The two
+methods are balanced within each person, each word and each position.
+A change in words changes the number of distinct words as well as the
+number of responses per person.
+
+* [Screening](reallocation_search.csv) covers 15 new allocations at 6,912,
+  8,064, 9,216 and 10,368 total responses. The previous 192 × 36 estimates
+  are context only. Generate 2,048 studies per plan and truth at −5, −2, 0,
+  +2 and +5. Use pointwise exact 95% limits for selection this time to reduce
+  the risk of selecting a borderline plan on a favorable random fluctuation.
+  Require upper bounds of at most 5% for each boundary error including invalid
+  fits, lower bounds of at least 80% for all three powers, and lower bounds
+  of at least 99% for all five valid fractions. The screen makes no simultaneous
+  claim across plans. [Rank qualifying plans](reallocation_allocations.csv)
+  by total responses, then words per person, and freeze the first one.
+* [Confirmation](reallocation_confirm.csv) uses 32,768 fresh studies per
+  truth, the same eleven points and the same family of twenty exact intervals
+  with .05/40 per tail. No substitution or pooling is permitted. The intervals
+  quantify Monte Carlo precision conditional on these assumptions.
+* [Direct comparisons](reallocation_compare.csv) use separate samples at
+  −2 and +2. Compare increasing people only with increasing words only from
+  192 × 36. Within each pair total responses grow by 1/6, 1/3 or 1/2.
+  Use 16,384 independent studies per allocation and truth. The
+  [power differences](reallocation_differences.csv) are more people minus
+  more words, in fractions, with independent-sample Monte Carlo standard
+  errors. For conservative simultaneous bounds on the six contrasts, assign
+  .05/24 to each tail of the twelve exact binomial intervals and subtract
+  opposite limits. These samples do not select the candidate or establish
+  its boundary error. Similar response counts need not imply similar costs.
+
+Each block contains 512 newly generated studies. Add the one-based row of
+the stage grid to 7,310,000, 7,320,000 and 7,330,000 respectively, then add
+10,000,000 for order. The archives retain the schedule ID, inputs, realized
+population contrast, estimates and standard errors in points, validity flags,
+error counts and environment information. To reproduce with the same build
+from the repository root, use a fresh directory. The following example uses
+12 workers, which can be reduced without changing the streams.
+
+```sh
+set -e
+out=$(mktemp -d)
+export EQUIV_CORES=12
+for stage in search confirm compare
+do
+  Rscript --vanilla validation/reallocation_study.R "$stage" "$out"
+  Rscript --vanilla validation/reallocation_results.R "$stage" "$out"
+done
+Rscript --vanilla validation/reallocation_audit.R "$out"
+```
+
+To audit the archived run, use `Rscript --vanilla validation/reallocation_audit.R validation`.
+It independently generates the first response vector in each cell, checks
+the fit against the stored values and checks all decisions and binomial limits.
+For recounting without refits, pass `validation` as the input directory and a
+fresh output directory as the third argument to the results script.
+
+The 288 × 32 plan was the first qualifying plan, with 9,216 responses.
+It passed all 20 checks. Across the six null points the largest upper error
+bound was 3.08%. The smallest lower power bound at −2, 0 and +2 was 84.07%.
+The eleven empirical coverages of nominal 95% intervals ranged from 94.68%
+to 95.30%. All fits were valid. Across the six fixed-budget contrasts,
+increasing people yielded estimated power 0.18–0.84 percentage points
+higher than increasing words. All six simultaneous difference intervals
+included zero. These data establish neither superiority nor equivalence
+of the strategies. Only the selected allocation received the full
+11-point validation under the random-slope model.
+
+## Planning from a published word-learning GLMM
+
+The [source models and sensitivity analyses](../inst/validation-guide.md#published-word-learning-models)
+use [Monaghan et al.](https://doi.org/10.1017/S136672892510059X). The
+article's data availability statement links to the [OSF project](https://osf.io/ruq43/).
+Use the archived [trial file](https://osf.io/mdth6/) (SHA-256
+`a2c1b27db6189472bf7ada3bef2bc6086091e9fee760de2540cc09f3bb383019`).
+The [authors' analysis](https://osf.io/t7z2j/) has SHA-256
+`248940b44bcf173d6dcb1421e0ecbb5fefd3dd79f5a477eb3cd53e86c725e8d4`.
+No author script is executed and no original responses are distributed.
+
+Run the following from the repository root with the package installed.
+The archived results used macOS, R 4.6.1, lme4 2.1-0 and Matrix 1.7-7.
+The authors used R 4.2.2 and lme4 1.1-31. For systems without forked
+workers use one core for the simulations.
+
+```sh
+Rscript --vanilla validation/monaghan/refit.R /path/to/mallinson_cleaned.data.csv
+Rscript --vanilla validation/monaghan/slopes.R /path/to/mallinson_cleaned.data.csv
+Rscript --vanilla validation/monaghan/simulate.R 512 6
+Rscript --vanilla validation/monaghan/planning.R
+Rscript --vanilla validation/monaghan/planning.R --centered
+Rscript --vanilla validation/monaghan/planning.R --slopes
+```
+
+1. [Check the study tables](monaghan/refit.R) against [the packaged
+   values](../inst/extdata/monaghan.csv). Each reported odds ratio and
+   variance is transcribed from supplementary Table S2 or main Table 4
+   or 5. The interaction likelihood ratios are from the text. The script
+   checks participant, word and block counts before fitting the three
+   models and their interaction comparators. Language codes 1 and 2
+   correspond to the bilingual and monolingual groups in Section 2.1.
+2. [Refit with independent slopes](monaghan/slopes.R) after grouping
+   identical predictor combinations. The [optimizer comparison](monaghan/slopes.csv)
+   includes gradient checks for the grouped fits. Select the converged,
+   nonsingular `bobyqa` pair for the slope SDs. The [individual-response
+   checks](monaghan/individual_trials.csv) refit all four models with
+   `bobyqa` on 19,200 ungrouped trials. Both likelihood ratios agree
+   with the grouped fits to three decimals. All four individual-response
+   fits converged without singularity.
+3. [Simulate the repeated allocation](monaghan/simulate.R) for one
+   prespecified likelihood ratio test. [Each replicate](monaghan/replicates.csv)
+   shares its uniforms and normal draws across five scenarios, with seed
+   130000 plus the replicate number. [Rates and exact intervals](monaghan/simulation.csv)
+   use all attempts. The six invalid likelihood differences were small and
+   negative (absolute values below 0.00054). Counting them as zero would
+   give the same rejection rates.
+4. [Compare new designs](monaghan/planning.R) with the [default treatment
+   coding](monaghan/planning.csv), [centered control](monaghan/planning_centered.csv)
+   and [centered random slopes](monaghan/planning_slopes.csv). At each
+   size the same streams are used across effects. The null differs from
+   zero by at most floating-point roundoff under recoding. The power
+   column at the null estimates the false-positive rate. Each pair of
+   counts is a fixed candidate, with no search or minimum-size claim.
+
+## From non-significant GLMM terms to new studies and fixed-form checks
+
+[Japanese decision tables and conditional score curves](figures/published.html)
+combine two separate applications. The first simulates the reported final
+block GLMM. The second assembles hypothetical forms from an existing item
+calibration. Neither analysis reclassifies an original result or recommends
+an educational threshold.
+
+### Final training block
+
+[Monaghan et al., Table 5](https://doi.org/10.1017/S136672892510059X)
+reports all three non-intercept coefficients as non-significant. Use the
+table's Wald results, distinct from the likelihood-ratio comparisons in
+the text. The package's [reported and refitted values](../inst/extdata/monaghan.csv)
+and [trial-count checks](monaghan/refit.R) document the original design.
+The [input comparison](monaghan/final_inputs.csv) substitutes one published
+odds-ratio confidence limit at a time while keeping other inputs fixed.
+Those are scenarios, not confidence intervals for marginal effects.
+
+The model includes an intercept (log 8.50), two vs one labels (log 0.57),
+local vs global training (log 0.95) and group codes 2 vs 1 (monolingual vs
+bilingual, log 1.21). Preserve the numeric coding, not a new zero baseline.
+Independent intercept variances are 1.00 for learners and 0.27 for words.
+Use the fitted logistic link with no added guessing floor. There are no
+interactions, slopes, serial dependence or changes in learning as the
+block is lengthened. This is a conditional model-based extrapolation.
+
+* Simulate one final block at six allocations. Multiply the original four
+  person counts (22, 18, 16, 24) by N/80. One quarter of words have one
+  label and eight trials per participant. The remaining words have two
+  labels and four trials. There are 5NJ observations. More words therefore
+  increase exposure and burden. In the original final block both training
+  groups used global presentation. Words naming the same object share no
+  extra residual association in this model. Use the original joint person distribution
+  for the label contrast. For the other two contrasts, standardize over the
+  40/60 trial mix and the marginal distribution of the other person factor.
+* Fit one unpenalized crossed GLMM per simulated study using the package
+  Laplace engine. Evaluate three two-sided logit Wald tests at .05.
+  Also report Holm-adjusted detection within the three terms. Separately,
+  integrate over both intercepts and calculate joint delta standard errors.
+  Require the 92% interval strictly inside ±5 percentage points (also ±3
+  for sensitivity). In this additive model a zero coefficient implies a
+  zero standardized contrast. The two tests use different scales and can
+  both succeed. The overlap and the four exclusive outcomes are retained.
+* For each size, use 2,048 replicates each at the published estimates, all
+  coefficients except the intercept zero, and two joint boundary settings
+  (−5, −5, +5) and (+5, +5, −5) in points. Preserve the overall expected
+  accuracy by calibration. Halve the three log odds ratios in another
+  1,024 studies per size, also preserving that average. The two boundary
+  settings are stress tests for each term, not a uniform error guarantee.
+  There are 55,296 new datasets. Seeds are contiguous from 7,510,000
+  in the saved grid order. All attempts count in the denominator. Record
+  singularity separately, count invalid fits as no decision and report
+  worst-case rates counting invalid fits as rejections. Exact binomial
+  intervals are pointwise Monte Carlo intervals conditional on inputs.
+* [Grouped check](monaghan/final_check.R) fits the first eight published
+  draws at each size with lme4, using binomial sufficient counts per person
+  and word. It checks coefficients, standard errors and marginal effects
+  calculated by separate numerical integration. Both engines rely on Laplace
+  approximation. All 144 Wald decisions agreed. Absolute discrepancies
+  in the accuracy contrasts had a median of 0.0031 percentage points and
+  a maximum of 0.134. The check does not validate coverage by itself.
+* [Additional controls](monaghan/final_controls.R) follow the observation
+  that the 16-word label test rejected too often. For five focal comparisons,
+  set just that coefficient to zero or adjust it to give a marginal gap
+  of −5 or +5 points. Keep the other published coefficients including the
+  intercept fixed. With language coded 1 and 2 the two means both move,
+  so solve on the increasing branch near zero. Each of these 15 conditions
+  uses 2,048 fresh samples (30,720 in total). A seed-range check rejected
+  the earlier batch before scoring. Only the replacement draws with seeds
+  7,570,000 through 7,600,719 enter the archive and study counts.
+  [Pointwise results](monaghan/final_control_rates.csv) distinguish false
+  detection at zero from false equivalence at the two boundaries. All
+  86,016 GLMM fits converged. With the other effects held fixed the
+  80 × 64 label test rejected 6.01% at zero. At a +5 point difference
+  the 1,280 × 16 language comparison claimed equivalence in 7.28% of
+  studies. These rates preclude treating the examples as validated
+  sample-size recommendations.
+  For labels only, compare the original test with the larger of the normal
+  cutoff and order statistic ceil(0.95 × 2049) of the original all-null
+  absolute Wald statistics. Apply that empirical cutoff to the initial
+  published-effect draws and the fresh single-null draws. This diagnostic
+  conditions on the estimated cutoff. It does not establish a new default.
+
+At 80 people × 64 words the label test detected the reported effect in
+94.73% of simulations and the halved log odds ratios in 43.55%. At 320 × 16,
+91.75% supported mean equivalence of the training groups at ±5 points.
+Using ±3 points yielded 31.45%. At 1,280 × 16 the language comparison
+was significant and inside the wider margin in 1,798 of 2,048 studies.
+See [all joint decisions](monaghan/final_decisions.csv).
+
+### Fixed forms drawn from one recognition bank
+
+Use [Hamada et al.](https://doi.org/10.1093/applin/amae087) and the
+[archived two-parameter logistic refits](l2_empirical_bank/items.csv)
+from the [public-data preparation](prepare_l2_vocabulary_bank.R). These
+are new pairs of fixed forms, not an A/B comparison in the paper.
+Use the 50 recognition items only. Each of 50,000 candidate draws contains
+two complementary sets of five items per frequency band. Among draws with
+absolute expected mean differences below 0.25 percentage points, retain the
+smallest and largest maximum absolute difference at nine ability points
+from −2 to +2 by 0.5. Selection uses the fixed item parameters, not generated
+responses. Its extremes illustrate possibilities, not their prevalence.
+
+Draw independent standard normal abilities, with conditionally independent
+responses across the two 25-item forms. Each learner takes both forms.
+With balanced AB/BA order, estimate B minus A by equally averaging the
+order-specific mean paired differences and use a Satterthwaite t interval.
+In AB only, use a paired t interval. Test the population mean difference
+for these fixed forms. Resampling people does not justify inference over
+new items. Use 4,096 datasets per combination of 80, 320 or 1,280 people
+and seven cases. Besides the two selected pairs, shift B logits to obtain
+0 and ±5 points, or add +0.4 logits in period two with balanced or fixed
+order. Seeds are 7,630,001 through 7,630,021. In the order scenarios the
+target includes the period experienced. An AB-only design confounds
+form and period. In total there are 86,016 paired-form studies.
+
+Compute conditional information and the full conditional score distribution
+by Bernoulli recursion. Integrate against the same ability distribution to
+obtain disagreement at illustrative thresholds 15, 18 and 20. Independent
+repeats of A and B provide noise benchmarks without memory or practice.
+For cases without a period shift, the [exact McNemar test](https://cran.csail.mit.edu/web/packages/exact2x2/vignettes/exactMcNemar.pdf)
+at 18 and 20 tests equal marginal pass rates, not individual agreement.
+As a separate exploratory check, bound the difference in marginal pass
+rates at each cut using counts of B-only and A-only passes. For the
+upper endpoint subtract the one-sided 98% Clopper–Pearson lower limit
+for A-only from the corresponding upper limit for B-only. Reverse endpoints
+for the lower bound. The union bound gives at least 96% coverage for each
+direction without an independence assumption between the counts. Require
+both endpoints strictly inside a separate illustrative ±5 percentage
+point margin for pass rates. This conservative criterion can have low
+power. It applies only to independent people with the same response law
+across orders (no practice shift). All tests are per comparison.
+[The paired results](parallel_decisions.csv) include a stress case with
+4,096 of 4,096 mean equivalence decisions at N = 320, yet a model-implied
+7.69 point pass-rate difference at 20 out of 25. The thresholds and the
+two margins are illustrative.
+
+Use both classification and conditional precision diagnostics alongside
+the mean contrast. Content, item calibration uncertainty, subgroup fairness
+and equating remain open under [Testing Standards 5.12–5.13](https://www.testingstandards.net/uploads/7/6/6/4/76643089/standards_2014edition.pdf#page=115).
+
+### Reproducing the two applications
+
+Use the same package installation as for the equivalence study. The run used
+glmmplanr 0.1.3, R 4.6.1 on macOS arm64, lme4 2.1-0 and Matrix 1.7-7.
+Matrix emitted a build warning (built with R 4.6.2) on loading lme4.
+All 48 comparator fits converged without singularity. The main simulations
+do not call lme4. Run from the package root with a fresh output directory.
+
+```sh
+set -e
+out=$(mktemp -d)
+Rscript --vanilla validation/monaghan/final_block.R "$out"
+Rscript --vanilla validation/monaghan/final_check.R "$out"
+Rscript --vanilla validation/monaghan/final_controls.R fit "$out"
+Rscript --vanilla validation/parallel_forms.R "$out"
+Rscript --vanilla validation/published_decisions.R models "$out"
+Rscript --vanilla validation/published_decisions.R forms "$out"
+Rscript --vanilla validation/published_audit.R "$out"
+```
+
+For a quick audit of archived data, run
+`Rscript --vanilla validation/published_audit.R`. This checks disjoint seeds,
+replays one GLMM per condition and 64 form studies per cell, verifies
+probabilities via separate integration and reconvolves score distributions.
+To rebuild the report from archived CSVs with knitr and Pandoc, run the
+following commands from the package root. No original responses or item
+texts are redistributed.
+
+```sh
+out=$(mktemp -d)
+Rscript --vanilla -e 'knitr::knit("validation/figures/published.Rmd",output=commandArgs(TRUE)[1],quiet=TRUE)' "$out/summary.md"
+pandoc --from=markdown --to=html5 --standalone --metadata document-css=false "$out/summary.md" -o validation/figures/published.html
+```
+
+### Comparing labels when two words name the same referent
+
+The [referent analysis](figures/published.html#referents) focuses on the
+mapping coefficient in Table 5. The [original experiment](https://doi.org/10.1017/S136672892510059X)
+appeared online in 2025 and in volume 29 in 2026. It used four single-name
+and six double-name objects. Pairing the 12 words in the second condition
+gives six objects. Scale both counts proportionally. A person makes eight
+responses per object. More words also change exposure and workload.
+
+* [Same-study comparisons](monaghan/referent_paired.csv) use 2,048 studies
+  per allocation, effect and correlation. Compare the original allocation
+  with 80 × 64, 160 × 32 and 320 × 16. Only the label coefficient moves
+  between zero and its published log odds ratio. Within each two-word
+  pair use normal random intercepts with variance 0.27 and correlation
+  zero or 0.5. For the latter, generate the second intercept as half the
+  first plus sqrt(0.75) times an independent draw. This correlation is a
+  sensitivity assumption. The fitted GLMM retains the original independent
+  word model. Reuse 14,336 archived fits and regenerate their responses
+  from their seeds. The other 18,432 studies use fresh seeds within
+  8,100,000 to 8,132,767. All 32,768 fits converged.
+* The primary comparator is the original two-sided 5% Wald test. Show
+  a 4% normal cutoff to separate the nominal level from a change of
+  analysis. As a diagnostic also use sqrt(J/(J−2)) times the 98th
+  percentile of a t distribution with J−2 degrees of freedom for J words.
+  This rescales the maximum likelihood residual variance for two groups
+  in an ideal Gaussian word model. It is a heuristic for a logistic GLMM.
+  Pointwise exact binomial intervals describe the simulated rates.
+  Differences and their Monte Carlo standard errors pair the decisions
+  on the same responses. Count an unusable fit as no rejection. The
+  worst-case column also counts unusable fits as rejections.
+* In the supplementary test, select one word per object in advance and
+  four responses per person and selected word. In the synthetic layout
+  these are the first four entries of each eight-trial object block.
+  The grouping is a storage convention. It does not model the presentation
+  order. Sum correct responses over people for each object. Compare
+  the two sets of objects with the [exact rank-sum test](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/wilcox.test.html)
+  at two-sided p ≤ .04 using the conditional midrank distribution and
+  twice the smaller inclusive tail, capped at one. R 4.6.1 was used for
+  exact inference with ties. All available responses still inform the
+  original GLMM estimates.
+* Under the simulation null the selected word intercepts are identically
+  distributed and independent across objects. Conditional on the shared
+  learners, every selected word has the same response law and trial count.
+  Thus permuting objects preserves the joint law. The unselected second
+  word's correlation with the first drops out. An object test of equal
+  score distributions requires this exchangeability for its calibration.
+  It cannot establish practical equivalence. Dependence across objects,
+  speaker differences, different practice histories or selective omissions
+  could invalidate the comparison.
+* [Independent confirmation](monaghan/referent_confirm.csv) directly
+  simulates the retained responses as binomial counts out of four under
+  the same crossed logistic generator. This avoids fitting new GLMMs for
+  a statistic that does not use their estimates. Seeds 8,700,000 through
+  9,093,215 cover 12 conditions of 32,768 studies. At each allocation
+  set the label log odds ratio to zero, the published value, or half
+  that value. All other coefficients remain fixed, in contrast with the
+  earlier joint sensitivity analysis. Assign .05/24 to each endpoint of
+  12 exact binomial intervals. Assess the null upper limit against .05
+  and each power lower limit against .80. Only 80 × 64 passed both
+  criteria at the published value (3.76% false positives and 83.02%
+  power). Its power was 28.70% for the smaller effect. No design passed
+  both effect assumptions. These limits describe Monte Carlo uncertainty
+  conditional on specified inputs.
+
+### Marginal homogeneity across paired score bands
+
+The [paired score analysis](figures/published.html#bands) uses both earlier
+cuts together. Define the bands as 0–17, 18–19 and 20–25. With the item
+parameters and two form pairs fixed, shift the normal ability mean from
+0 to −1 or +1, preserving unit variance and no practice effect.
+[Population results](parallel_populations.csv) integrate the outer product
+of the two conditional band distributions over the shared ability.
+The model-implied pass discordance minus the average of within-form
+repeat discordances equals the mean squared difference between the two
+conditional pass probabilities. This identity uses independent responses
+given ability. It gives a reference for ordinary measurement error.
+
+For each of these six populations generate 32,768 paired 3 × 3 tables
+at each of 80, 320 and 1,280 people by multinomial sampling. Pairing
+is retained by sampling joint cells. The [Stuart–Maxwell statistic](https://www.stata.com/manuals/rsymmetry.pdf)
+tests equality of the row and column margins at the 5% level with a
+chi-squared reference on two degrees of freedom. It does not require
+symmetry of every cell pair. Construct one equal-margin control per
+population by symmetrizing its joint probabilities and adding a balanced
+cycle. Add half the smallest symmetrized off-diagonal probability in
+one direction around the three categories and subtract it in the reverse
+direction. The cycle preserves pairwise off-diagonal totals and produces
+asymmetric cells with equal margins.
+
+[Rejection rates](parallel_homogeneity.csv) cover 36 conditions with
+seeds 9,200,001–9,200,036. Allocate .05/72 to each simultaneous interval
+endpoint. Four of 1,179,648 tables were rank-deficient, all at N = 80.
+Keep them in the denominator and report a separate upper bound counting
+every failure as a rejection. The 18 null rates range from 4.61% to 5.08%.
+The stress pair at the original ability distribution had a rejection rate
+of 69.76% with 320 people. The test cannot certify exchangeability of scores.
+These estimates describe illustrative forms and simulated groups.
+
+### Replaying the follow-up checks
+
+From the package root with the archived inputs, R 4.6.1 and DescTools
+0.99.60, the commands below check saved fits, tally all decisions,
+replay selected seeds and regenerate the small paired tables. The
+[rank check](monaghan/referent_results.R) counts subsets of each attainable
+midrank sum by dynamic programming. The [score-band check](parallel_bands.R)
+uses a second integration grid and compares 12 valid tables in each
+condition with DescTools. Changes stay in a temporary directory.
+
+```sh
+set -e
+out=$(mktemp -d)
+Rscript --vanilla validation/monaghan/referent_results.R validation/monaghan "$out"
+Rscript --vanilla validation/parallel_bands.R "$out"
+for f in referent_paired referent_confirm
+do
+  cmp "validation/monaghan/$f.csv" "$out/$f.csv"
+done
+for f in parallel_populations parallel_homogeneity
+do
+  cmp "validation/$f.csv" "$out/$f.csv"
+done
+```
+
+To rebuild the [study draws](monaghan/referents.R) from the earlier GLMM
+archives, use a fresh directory. The two stages retain restartable blocks.
+The optional third argument for diagnostics is a directory containing the
+earlier main and control draws. The summary verifies the seven reused
+conditions against the archived decision counts.
+
+```sh
+set -e
+out=$(mktemp -d)
+Rscript --vanilla validation/monaghan/referents.R diagnostics "$out"
+Rscript --vanilla validation/monaghan/referents.R confirm "$out"
+cp validation/monaghan/final_decisions.csv validation/monaghan/final_control_rates.csv "$out/"
+Rscript --vanilla validation/monaghan/referent_results.R "$out"
+```
+
+### Varying the true difference at fixed allocations
+
+The [interactive comparison](figures/truth.html) asks how often each
+decision would occur in a new study conditional on a particular population
+difference. The published study remains fixed. We do not infer a posterior
+distribution of effects from its non-significance or collect observations
+until a test rejects. The nearest tested point with estimated detection at
+least 80% is a descriptive grid result, not a continuous threshold.
+
+**GLMM study.** The [generator](monaghan/truth_grid.R) varies one standardized
+contrast at a time in the Table 5 final block. Hold the trial-weighted
+average accuracy (84.1411%), the other two standardized contrasts and both
+random-intercept variances fixed. Re-solve all four fixed coefficients,
+including the intercept, by matching the four moments after integrating
+over independent learner and word effects. This differs from fixing the
+nuisance coefficients in the earlier controls. The corresponding conditional
+odds ratios may fall outside the individual intervals reported in Table 5.
+The display flags such cases. Neither the individual intervals nor this
+calibration define a joint confidence region for the parameters.
+
+* At the original 80 learners × 16 words, test each of the three terms
+  at 0, ±2.5, ±5, ±7.5 and ±10 points.
+* At 80 × 64 for labels and 320 × 16 for training, use 0, ±1, ±2.5,
+  ±3.5, ±4, ±5, ±6 and ±7.5. For language at 1,280 × 16 use 0, ±1,
+  ±2.5, ±4 and ±5.
+* Use independent seeds 10,310,000 to 10,377,583, with 1,024 GLMM fits
+  per cell. All 67,584 converged without singularity. The additional
+  published anchors reuse six contrasts from four existing allocations.
+  Each anchor uses 2,048 earlier fits. Three anchors reuse the same
+  original-size studies and are not independent. No additional correlation
+  between words for the same object is assumed here.
+
+[GLMM estimates and decisions](monaghan/truth_models.csv) use the full
+unpenalized model, a two-sided 5% Wald test for the log odds ratio and
+a joint delta interval on marginal accuracy. A zero log coefficient
+implies a zero standardized gap in this additive model. At 320 × 16
+the training contrast with a +1 point truth supported equivalence in
+86.04% of studies using ±5 points. At +4 the two rates were 83.20%
+for difference and 17.48% for equivalence. The language contrast at
+1,280 × 16 and +2.5 met both criteria in 931 of 1,024 studies. These
+are hypothetical population contrasts, not causal language effects.
+
+**Paired forms.** Keep the same two selected pairs and the same standard
+normal ability distribution. Leave A fixed and add a constant to every
+B item logit to match each of the 15 targets used in the expanded label
+and training grids. The [score calculations](truth_decisions.R) integrate
+the product of conditional score distributions over a common ability,
+then sum joint cells by B minus A. Under zero practice effects, independent
+multinomial samples of these paired differences in the two order strata
+give the same distribution of means and variances as simulating each
+item response. Use an equal mixture of AB and BA and the earlier
+Satterthwaite t analysis. The expected pass-rate gap at 20 is a separate
+model quantity. The sample-size settings are 80, 320 and 1,280, with
+32,768 studies in each of 90 cells (2,949,120 studies). Seeds are
+10,400,000 plus the grid row, skipping the six unshifted rows.
+[Form results](truth_forms.csv) also include 4,096 earlier draws per
+unmodified pair and allocation.
+
+**Reading the rates.** For both analyses, use the 92% interval strictly
+inside ±5 points and repeat at ±3 on the same studies. The latter is
+a sensitivity analysis without direct checks at ±3. The four mutually
+exclusive counts separate equivalence alone, both decisions, difference
+alone and neither. A failed fit counts toward the denominator and none
+of the four outcomes. Each displayed interval for an event rate is a
+pointwise 95% exact binomial Monte Carlo interval, with no adjustment
+for scanning the grid. At zero, detection is a false positive. At or
+outside either margin, declaring equivalence is an error. The observed
+rates, including excess null rejections with few items, preclude treating
+the grid as a sample-size recommendation.
+
+**Reproduction.** Use the same R installation as above with the original
+archives present. Run from the package root. For a quick check,
+`Rscript --vanilla validation/truth_audit.R` reads the archived inputs,
+verifies all calibrated moments by separate integration and replays one
+GLMM per condition. It also checks paired moments against integrated
+Bernoulli moments and compares selected cells with item-level simulations
+at 80 learners (4,096 checks per pair and target at −5, 0, +2.5 and +5,
+seeds 10,500,000 plus the corresponding output row). To regenerate the
+new studies only, with resumable GLMM batches of 64, run the following.
+
+```sh
+set -e
+out=$(mktemp -d)
+Rscript --vanilla validation/monaghan/truth_grid.R "$out"
+Rscript --vanilla validation/truth_decisions.R models "$out"
+Rscript --vanilla validation/truth_decisions.R forms "$out"
+Rscript --vanilla validation/truth_audit.R "$out"
+```
+
+The offline report embeds the archived summaries. To rebuild it with
+knitr, jsonlite and Pandoc, use the following commands.
+
+```sh
+out=$(mktemp -d)
+Rscript --vanilla -e 'knitr::knit("validation/figures/truth.Rmd",output=commandArgs(TRUE)[1],quiet=TRUE)' "$out/summary.md"
+pandoc --from=markdown --to=html5 --standalone --metadata document-css=false "$out/summary.md" -o validation/figures/truth.html
+```
+
+### Searching for allocations across a range of true differences
+
+The [experimental search](../R/effect_range.R) takes a prespecified range of
+marginal differences and a list of feasible allocations. The [tutorial](../vignettes/planning-workflows.Rmd#effect-range)
+explains the inputs. The [reproduction script](effect_range.R) uses 128
+screening and 2,048 fresh verification studies per allocation and truth.
+The decision thresholds are 80% success, at most 5% false decisions, and
+at least 99% valid fits. The example uses two-sided .025 for detection
+and one-sided .025 for equivalence to leave room below the error cap.
+Those levels differ from the illustrative screening levels. The estimand is a signed
+population-average probability contrast at a single chosen assessment.
+
+Screening uses pointwise 95% exact binomial intervals. Every survivor
+receives new draws, including at zero for detection and at ±1, ±1.05
+and ±1.5 times the margin for equivalence. A joint target counts both
+decisions in the same study and checks the individual errors separately.
+For each search, divide .05 by four times the number of verification
+rows (two rates with two tails per row). All verification bounds must
+meet their thresholds. The adjustment covers selection across survivors
+within a search. It does not cover choosing among separate searches.
+Invalid fits are failures for success and potential errors for controls.
+
+**Three-choice illustration.** The [saved comparisons](effect_range.rds)
+use 65% accuracy under restudy, chance 1/3, participant and item intercept
+SDs of 1.289 and 0.426 logits, and no random slopes or carryover. Vary
+retrieval accuracy under treatment coding. Each list uses every word once
+per participant. The three searches use seeds 10410000, 10420000 and
+10430000 in the order below. All 153,088 fits were valid.
+
+| Goal | Target differences in pp | Margin | Selected pair | Lowest estimated success | Simultaneous lower bound | Largest error upper bound |
+|---|---|---|---|---:|---:|---:|
+| Difference | 4, 4.5, 5 | — | 144 × 32 | 83.59% | 80.94% | 4.32% |
+| Equivalence | −1, 0, 1 | ±5 | 144 × 32 | 85.30% | 82.56% | 3.00% |
+| Joint | 4, 4.5, 5 | ±9 | 192 × 36 | 95.61% | 93.89% | 2.89% |
+
+The 48 × 24 pair screened out for all three goals. At 4,608 trials
+both 96 × 48 and 144 × 32 passed the first two searches. Fewer items
+break the tie. For the joint goal both pairs were indeterminate. For
+example, at +4 pp and 144 × 32, 1,711 studies detected a difference,
+1,972 established equivalence and 1,635 did both (79.83%, simultaneous
+interval 76.74% to 82.70%). The margin of ±9 illustrates a separate
+question. These margins and effect ranges have no claim to educational
+validity. The selected pair minimizes scheduled trials among confirmed
+pairs on this grid. Neither screening nor finite grids establish a
+global minimum or continuous-range guarantee.
+
+**Published inputs.** The [balanced projection](monaghan/effect_range.rds)
+uses the rounded estimates for the bilingual profile in Table 5 from
+[Monaghan et al.](https://doi.org/10.1017/S136672892510059X). Compare local
+with global training at one label. The weights in cell order are
+−1, +1, 0, 0. The assumed differences of −5, −4.5 and −4 pp replace
+that marginal contrast, keeping the other probability-scale coefficients
+fixed. This need not preserve a zero logit interaction. The study design
+has balanced label types and one response per person and word. This
+differs from the original data and the earlier final-block simulation.
+Use seed 10440000 for this projection. All 18,944 fits were valid.
+The 80 × 16, 320 × 16 and 320 × 32 allocations screened out. At
+640 × 16 the −4 pp condition gave 1,623 detections out of 2,048
+(79.25%, simultaneous interval 76.49% to 81.83%). At 960 × 16 the
+corresponding count was 1,913 (93.41%, lower bound 91.63%). This
+last allocation passed all checks, with an upper bound of 3.45% for
+false positives. The gap between 640 and 960 was not searched.
+
+**Reproduction.** With glmmplanr 0.1.3 installed, run
+`Rscript --vanilla validation/effect_range_check.R` from the package root.
+The [independent checks](effect_range_check.R) recompute verification
+bounds via `binom.test()` and compare the selected rows. They also compare
+the new interval decisions with one-sided and two-sided p values in 704
+archived blocks (360,448 random-slope fits), and the equivalence totals
+with the earlier confirmation table. Counts matched for all blocks.
+The bounds and selections were reproduced across all four searches
+(172,032 new simulations). This checks scoring and selection,
+without independently validating the fitting engine. To regenerate the
+saved searches, use the following commands. Set `RANGE_WORKERS` to use
+multiple workers.
+
+```sh
+Rscript --vanilla validation/effect_range.R
+Rscript --vanilla validation/effect_range.R published
+Rscript --vanilla validation/effect_range_check.R
+```
+
+### False selection and repeatability near the sample-size boundary
+
+The [interactive comparison in Japanese](figures/stability.html) separates
+three questions. How often does an inadequate allocation win? How often
+do two independent searches agree on a pair? Do they at least agree on
+the total number of responses? The [search results](range_stability.csv)
+give the numerator, denominator, pointwise 95% exact Monte Carlo interval
+and a finite-sum check. The [allocation probabilities](range_choices.csv)
+retain no selection as outcome zero. See the [saved paired tables](range_selection.rds)
+for comparisons on the same verification draws.
+
+#### Design and sources of uncertainty
+
+Use the preceding three-choice example with five pairs, in search order,
+120 × 32, 144 × 32, 96 × 48, 156 × 32 and 192 × 36. The pairs with
+4,608 trials have different recruitment and item preparation costs.
+Keep the two-sided difference and one-sided equivalence test levels at
+.025 for the primary analysis. Apply .05 and .04 to the same fits as a
+sensitivity analysis. All examples have three target truths, even when
+using the default test levels or default simulation budgets.
+
+1. **Direct GLMM evidence.** The [reference simulation](range_reference.R)
+   uses seed 10610000 and 920 independent streams of 512 studies. For each
+   allocation, simulate 4,096 studies per distinct truth, increasing to
+   8,192 at −1, +1 and +5 pp and 16,384 at +4 pp. Reuse the same fits at
+   common truths across questions. All [471,040 estimates](range_reference.rds)
+   were valid. The reference status uses a single simultaneous 95% family
+   for decision and validity at all 230 rows, including the sensitivity
+   analysis. A limit crossed by the interval leaves eligibility uncertain.
+   [Six additional public API searches](range_replay.R) use independent
+   seeds 10620001 through 10620006, two per goal at 128 and 2,048 studies
+   per point. All [459,520 fits in those searches](range_replay.rds) were
+   valid. The two detection runs selected 144 × 32 and 156 × 32. Both
+   equivalence runs chose 144 × 32, and both joint runs chose 156 × 32.
+   These runs check the full simulation path. Estimate repeatability from
+   the larger experiment below.
+2. **Repeated decisions.** The [simulation of the selection procedure](range_selection.R)
+   uses 200,000 independent searches for each of 12 probability settings
+   and four budgets, or 9.6 million searches. A search draws invalid counts
+   first, then successes among valid fits. At controls, success for this
+   calculation means a valid fit without a false decision. This sampling
+   preserves the dependence between the two gates. The joint event uses
+   observed same-fit joint decisions. Allocate fresh draws to all survivors
+   and recompute the correction from their number in every search. Compare
+   the current rule with applying point estimates alone to the same
+   verification draws. The latter retains the original screening step.
+3. **Precision.** Within each setting, pair the first and second 100,000
+   independent searches. Report matches among all pairs and conditional on
+   both producing an allocation. Separate joint abstentions. For GLMM inputs
+   use empirical cell probabilities as fixed in this experiment. The
+   [reference sensitivity calculation](range_precision.R) resamples each
+   observed cell count 2,048 times and recomputes selection probabilities by
+   enumeration. The [central 95% ranges](range_precision.csv) describe
+   sensitivity to finite reference counts, conditional on observed support.
+   They cannot recover unobserved invalid fits, correct a misspecified model,
+   or propagate uncertainty about the educational assumptions.
+
+#### Known probabilities
+
+Use 94% target success, 2.5% error and 100% valid fits except as specified
+below. The vectors replace success at the first target for each allocation
+in search order. These define deliberately constructed probability settings
+for testing decisions. They do not assert that a GLMM has these probabilities.
+
+| Setting | Goal | First-target success rates in percent | Extra change for the first allocation |
+|---|---|---|---|
+| power | Difference | 79.9, 80.1, 83, 86, 93 | — |
+| error | Equivalence | 91, 82.5, 83.5, 86, 93 | Error 5.01% at −5 pp |
+| validity | Joint | 91, 82.5, 83.5, 86, 93 | Validity 98.99% at +4 pp |
+| edge | Difference | 80, 80.1, 81, 82, 84 | — |
+| none | Difference | 79.9 for every pair | — |
+| close | Joint | 79.9, 82, 82.5, 83, 90 | — |
+
+At 128 screening and 2,048 verification simulations, the following counts
+are per 200,000 searches. Error here means selecting a pair that violates
+at least one population criterion. It differs from the false-positive
+rate of an individual trial analysis.
+
+| Violation | False choices | Rate (95% interval) | Point estimates alone |
+|---|---:|---:|---:|
+| 79.9% success for first pair | 72 | 0.0360% (0.0282–0.0453%) | 44.5485% |
+| 5.01% error for first pair | 35 | 0.0175% (0.0122–0.0243%) | 49.5610% |
+| 98.99% validity for first pair | 34 | 0.0170% (0.0118–0.0238%) | 49.4490% |
+| 79.9% success throughout | 358 | 0.1790% (0.1610–0.1985%) | 94.7340% |
+
+In the last row all 358 selections were wrong. In 99,642 of 100,000
+pairs neither search selected anything. No pair selected twice, so the
+observed conditional agreement is undefined. Across all budgets, more
+simulations did not uniformly improve repeatability. For example, with
+success rates 80% to 84%, conditional agreement went from 68.71% at
+128 / 2,048 to 60.90% at 512 / 8,192 and 82.79% at 2,048 / 32,768.
+
+**A check on the error scale.** Conditional on the screening results,
+let k be the number of survivors and m the number of truths per pair.
+For k positive the verification tail area is .05 / (4km). For every
+inadequate surviving pair fix one violated requirement. Passing requires
+an erroneous one-sided bound on that requirement. With independent
+verification and binomial sampling, summing over at most k such pairs
+bounds the probability of any false selection in one search by .05 / (4m).
+The bounds are 0.3125%, 0.1389% and 0.1250% for the three goals. They
+apply to the specified finite grid and the unconditional choice. Conditioning
+on having selected something, choosing among separate searches or retrying
+until success changes the question.
+
+#### GLMM-based selection probabilities
+
+The table shows agreement on the exact allocation among pairs of searches
+that both made a selection. Entries are conditional on the primary GLMM
+reference estimates. Simulation budgets are counts per allocation and truth.
+
+| Screening / verification | Difference | Equivalence | Joint |
+|---|---:|---:|---:|
+| 128 / 2,048 | 47.28% | 99.01% | 84.62% |
+| 200 / 2,000 | 46.20% | 98.80% | 82.61% |
+| 512 / 8,192 | 99.97% | 100.00% | 99.91% |
+| 2,048 / 32,768 | 100.00% | 100.00% | 99.83% |
+
+For detection at 128 / 2,048, 47,284 of 100,000 pairs chose the same
+allocation, while 89,199 agreed on trial count. The remaining 41,915
+matches on cost switched between 144 × 32 and 96 × 48. Both passed the
+reference checks. The observed zero false selections in 200,000 searches
+for detection and equivalence separately has a pointwise 95% upper bound
+of 0.00185% in each case, conditional on the estimated probabilities.
+
+For joint success the +4 pp estimates for these same two pairs were
+79.77% and 80.06%. Both reference intervals crossed 80%. Four searches
+out of 200,000 selected one of these uncertain pairs. The plug-in rule
+counts one as a false selection. Its actual status remains unresolved.
+At 512 / 8,192 the reference resampling ranges for exact conditional
+agreement were 98.45–100%, 100–100% after rounding, and 96.90–100%.
+At 2,048 / 32,768 the range was 57.75–100% for joint success. Resolving
+small rate differences more sharply can expose sensitivity to the input rates.
+
+With the default test levels and 200 / 2,000, detection selected nothing
+in 99.214% of searches and joint success in 99.743%. Null detection
+estimates spanned 4.71–5.13% and all five reference intervals crossed
+the 5% cap. There is little room to demonstrate compliance with this
+cap. Choose the test levels and error limits on substantive grounds
+before running the search. No universal simulation budget follows here.
+
+#### Reproducing and checking the boundary experiment
+
+Use glmmplanr 0.1.3 and R 4.6.1 from the package root.
+The [audit](range_audit.R) replays two fits at each reference cell, checks
+decisions by p values, uses independent exact binomial intervals and
+tests each integer cutoff and its neighbour against the public procedure.
+It verifies the paired tables, seed separation and all six public searches.
+For the 48 settings it compares simulated outcomes against the finite
+sum over 32 screening survivor sets, allowing for simulation error.
+Run `Rscript --vanilla validation/range_audit.R` to check saved evidence.
+
+To regenerate, use a fresh working directory. Reuse that directory to
+resume incomplete blocks with the same inputs and code. The first two
+jobs accept `RANGE_WORKERS` on Unix. The last steps update saved summaries.
+
+```sh
+set -e
+out=$(mktemp -d)
+mkdir "$out/blocks" "$out/replay" "$out/search"
+Rscript --vanilla validation/range_reference.R "$out/blocks"
+Rscript --vanilla validation/range_replay.R "$out/replay"
+Rscript --vanilla validation/range_selection.R known "$out/search"
+Rscript --vanilla validation/range_selection.R glmm "$out/search"
+Rscript --vanilla validation/range_selection.R collect "$out/search"
+Rscript --vanilla validation/range_precision.R
+Rscript --vanilla validation/range_audit.R
+Rscript --vanilla -e 'knitr::knit("validation/figures/stability.Rmd",output=commandArgs(TRUE)[1],quiet=TRUE)' "$out/stability.md"
+pandoc --from=markdown --to=html5 --standalone --metadata document-css=false "$out/stability.md" -o validation/figures/stability.html
+```
+
+### Choosing test levels and error limits
+
+The [interactive comparison](figures/defaults.html) and the
+[worked calculation](../vignettes/planning-workflows.Rmd#range-error-limit)
+distinguish the study decision rule, the largest acceptable probability
+of a false decision, and the simulation precision needed to assess it.
+[Lakens et al.](https://research.tue.nl/files/119109470/Lakens_et_al._2018_Justify_your_alpha.pdf)
+motivate choosing levels before data collection. The
+[equivalence interval](https://pmc.ncbi.nlm.nih.gov/articles/PMC3019319/)
+uses twice the one-sided tail area. [Monte Carlo uncertainty](https://pmc.ncbi.nlm.nih.gov/articles/PMC6492164/)
+concerns the accuracy of the simulation estimates.
+
+**Resolution of one check.** With five surviving allocations, five target
+effects and zero as the control, the upper tail area for detection is
+.05 / (4 × 5 × 6). At 2,000 verification studies, at most 68 possible
+errors satisfy a 5% cap. The [exact calculations](default_limits.csv)
+give pass probabilities of 86.65%, 9.24% and 0.0334% at actual error
+rates of 3%, 4% and 5%. The last probability is bounded by the tail area
+even as the budget increases. A cap of 7.5% instead allows 111 errors.
+An actual 5.5% rate then passes this check with probability 56.41%.
+This is a substantive change to the risk requirement. Each column ending
+in a number gives a probability at that many true errors per 1,000
+attempts. Failed fits are possible errors at controls.
+
+**Five-point analysis.** Preserve the five allocations, thresholds and
+3AFC model in the preceding section. Use 5 equally spaced target points
+per range, yielding 6, 11 and 12 truths with controls for detection,
+equivalence and joint success. Keep all 471,040 previous reference fits.
+The [additional fits](default_reference.rds) include 4,096 per allocation
+at −0.5, +0.5, +4.25 and +4.75 pp and bring the totals to 32,768 at zero
+and 12,288 at each of ±5 and ±9. All 368,640 new fits were valid. Reuse
+estimates and SEs across test rules. Check interval decisions against p
+values. The earlier three-point analysis remains a separate experiment.
+
+Compare 2.5%, 3%, 4% and 5% for each active test and all 16 combinations
+for joint decisions, at a 5% cap. Add 6% and 7.5% caps at the existing
+levels for each goal. The [60 comparisons](default_metrics.csv) include
+two budgets. Sum over all 32 possible survivor sets and use the survivor
+count in each confirmation threshold. The separate [allocation table](default_pairs.csv)
+uses simultaneous reference bounds across the full comparison family,
+including repeated rows. Selection probabilities are conditional on
+empirical rates. A zero plug-in error rate cannot certify every selection.
+The [sensitivity analysis](default_sensitivity.csv) uses 2,048 binomial
+resamples of each empirical cell probability per policy, paired across
+budgets. It excludes unobserved failures and model uncertainty.
+
+| Study rule at a 5% cap | No selection, 200 / 2,000 | No selection, 512 / 8,192 | Same allocation when both select, 512 / 8,192 |
+|---|---:|---:|---:|
+| Detection .05 | 98.61% | 87.81% | 36.54% |
+| Detection .03 | 0.0015% | <0.001% | >99.99% |
+| Equivalence .04 | 0.72% | <0.001% | 99.99% |
+| Joint .05 / .04 | 99.56% | 95.90% | 35.96% |
+| Joint .03 / .04 | 0.41% | <0.001% | 99.76% |
+
+For joint .03 / .04, conditional agreement was only 30.32% at the smaller
+budget. The larger budget involved an expected 425,445 fits, compared
+with 113,360. The reference resampling range for larger-budget agreement
+was 91.18–99.99%. These settings illustrate a trade-off. Agreement alone
+cannot justify a study's alpha. At 144 × 32, decreasing two-sided alpha
+from .05 to .03 decreased the lowest detection probability from 89.21%
+to 84.86%. At 120 × 32 the corresponding change was 83.50% to 77.75%.
+
+**Transfer checks.** The [other settings](default_transfer.csv) use
+existing confirmation fits with and without random slopes and earlier
+final-block simulations. In the 80 × 16 label comparison a nominal
+two-sided .03 produced 53/1,024 rejections at zero (5.18%, pointwise
+95% interval 3.90–6.72%). The comparison uses the marginal difference
+and its SE, whereas the earlier final-block detection analysis used the
+log odds ratio. At the two equivalence limits in the 288 × 32 random-slope
+model the empirical rates at one-sided .04 were 2.58% and 2.79%.
+These checks assess particular error rates and cannot validate a new
+universal default.
+
+**Reproduction.** Use the package version recorded in the preceding
+archives. The [additional simulation](default_reference.R) supports
+resumption in the same directory and `RANGE_WORKERS` on Unix. Skip the
+reference simulation to reuse the new bank. The [audit](default_check.R)
+checks adjacent error counts, replays two fits per new cell, and compares
+the finite sums with 32,768 independent simulated choices per setting
+(1,966,080 in total), including no selection. A comparison-only point
+cutoff was initially fixed at .05 when checking the wider caps. It now
+uses the same cap as the interval rule. The finite-sum results were
+byte-identical before and after this correction.
+
+```sh
+set -e
+out=$(mktemp -d)
+Rscript --vanilla validation/default_reference.R "$out"
+Rscript --vanilla validation/default_limits.R
+Rscript --vanilla validation/default_comparison.R
+Rscript --vanilla validation/default_precision.R
+Rscript --vanilla validation/default_check.R
+Rscript --vanilla -e 'knitr::knit("validation/figures/defaults.Rmd",output=commandArgs(TRUE)[1],quiet=TRUE)' "$out/defaults.md"
+pandoc --from=markdown --to=html5 --standalone --metadata document-css=false "$out/defaults.md" -o validation/figures/defaults.html
+```
+
+### Checking verification budgets before simulation
+
+The [worked preview](../vignettes/planning-workflows.Rmd#range-error-limit)
+shows the planned number of fits and the chance of passing a single
+error bound when one or all allocations remain. For five pairs, six
+truths, 95% simultaneous confidence and a .05 cap, the first budget
+reaching 80% at a true error rate of .03 is 1,747 per point. At .04 it
+is 7,675. At .05 the 80% goal is unattainable. The requirement for
+perfect outcomes across all three criteria is 775 per point, driven by
+the .99 valid-fit threshold. Even a budget above this minimum can leave
+the bounds unresolved. For example, .03 gives an 80.52% chance of
+clearing the error bound at 1,747 attempts, falling below 80% at 1,752.
+
+The [verification budget checks](range_preview_check.R) compare the
+results from glmmplanr 0.1.3 with the archived table for 54 combinations of goal,
+retained count, cap and budget. They check 594 probabilities and
+compare the first crossings with an exhaustive search from 1 to 10,000.
+They also verify that all ten archived searches still yield their stored
+candidate tables and readable reports. For the [allocation walkthrough](../vignettes/planning-workflows.Rmd#allocation-choice),
+the check reconstructs each limiting result from the event counts, using
+`binom.test()` to recover the intervals. Across the ten searches, all
+155 checks matched, including both types of error in joint plans.
+To repeat the checks without replacing archived estimates, run this
+command from the package root with glmmplanr 0.1.3 installed.
+
+```sh
+Rscript --vanilla validation/range_preview_check.R
+```
+
+The [workflow tests](../tests/testthat/test-effect-range-preview.R)
+also compare staged verification with a combined run under the same
+seed. Only the verification draws enter the confirmation decision.
+The preview cannot determine whether the assumed error rates apply
+to any particular study.
+
+### Comparing the Linux ARM64 regression across builds
+
+The [0.1.1 checks](https://github.com/r-universe/ryuya-dot-com/actions/runs/47978281066)
+reported five valid fits out of six on Linux ARM64 in the high guessing
+floor test. The regression test keeps the original six draws
+in one call and compares each with a separate call using its own workspace.
+It also runs ordinary binary and three-choice controls.
+
+The [Linux ARM64 workflow](../.github/workflows/linux-arm64.yaml)
+uses the two container digests from the original failures. It installs
+version 0.1.1 and the selected comparison version in separate libraries.
+Only a push to `ci/linux-arm64` triggers the comparison automatically.
+The workflow also supports manual dispatch once it is on the default
+branch. Logs and simulated responses are retained for seven days.
+The container is pinned. Dependency versions can change across runs.
+
+To reproduce the [per-draw diagnostics](guessing_floors.R), set the two
+library paths and run these commands from the repository root.
+Use separate output paths for each platform and R version.
+
+```sh
+R_LIBS="$release_library" Rscript --vanilla validation/guessing_floors.R --baseline > release.csv 2> release.log
+R_LIBS="$candidate_library" Rscript --vanilla validation/guessing_floors.R release.csv > candidate.csv 2> candidate.log
+```
+
+The logs identify the loaded package, source fingerprint, R platform,
+compiler configuration and numerical libraries. The CSV records the
+six simulation streams at each floor, response hashes, one-based positions
+of every incorrect trial, batch and single-draw results, and a native
+replay. Estimates and standard errors from failed fits are diagnostic only.
+A missing covariance score means that diagnostic was unavailable.
+`--baseline` records failures for 0.1.1 so that the candidate can still
+run. The candidate must reproduce the streams and responses and pass all
+30 fits, including the original six-draw batch at each floor. With no
+arguments, the script checks convergence on a single installed build.
+
+On macOS ARM64 with R 4.6.1, version 0.1.1 failed on draw four at .995
+with GCC 15.2.0. The three errors occurred on trials 222, 234 and 862.
+The full Newton step appeared to reduce the objective by 6.36e-13 when
+subtracting rounded totals. Summing log probability ratios and the change
+in the penalty gave a gain of 1.84e-13. After this step the largest
+component of the Newton correction fell from 3.08e-7 to 2.03e-14.
+The [fixed-response test](../tests/testthat/test-laplace-status.R)
+recomputes the likelihood and step using a dense observed Hessian. The
+2e-7 convergence tolerance is unchanged. The other 29 draws retained
+their estimates and standard errors. With Apple Clang, the two builds
+produced identical CSVs across all 30 draws.
+
+The [Linux ARM64 comparison](https://github.com/Ryuya-dot-com/glmmplanr/actions/runs/49073877244)
+reproduced the same failure with GCC 15.2.0 under R 4.6.2 and R-devel
+(r91033). In each environment the candidate passed all 30 draws and
+the separate curvature tests. The 29 fits already valid in 0.1.1 retained
+their recorded estimates, standard errors, interval widths, detection
+decisions and log likelihoods. Both jobs used the same simulated data.
+They provide two platform checks of one regression case.
+
+On macOS ARM64 with Apple Clang, a separate comparison used the 1,024
+stored three-choice datasets from the [covariance study](covariance_review_medium/cases.csv).
+Each dataset was fitted at screening and final accuracy, before and after
+the change. All 2,048 paired fits were valid. Logit and probability-scale
+estimates and standard errors, coverage, detection and interval-width
+decisions were identical. These checks do not establish operating
+characteristics for other designs.
+
+## Public accuracy reference models and cumulative analyses
+
+The [reference populations and results](../inst/validation-guide.md#public-accuracy-models)
+describe the five fits. Download the three source files identified by
+the URLs and MD5 checksums in [the refit script](fit_parameter_references.R)
+as `vst.xlsx`, `afc.csv` and `elp.zip` in a separate local directory.
+From the repository root use
+`Rscript --vanilla validation/fit_parameter_references.R INPUT_DIR`
+with lme4 and readxl. This replaces the aggregate reference table.
+The [ELP reader](https://github.com/JackEdTaylor/read-elp) documents
+the six trial fields. All fitting and selection use local R code.
+
+For the [cumulative detection designs](../inst/validation-guide.md#cumulative-analyses)
+compile the package locally and run
+`Rscript --vanilla validation/sequential_planning.R`.
+The script checks first crossings, coverage and expected trial counts
+against individual simulated histories before writing aggregate results.
+
+| Model | Performance | Stops by look |
+|---|---|---|
+| Binary | [Overall](sequential_binary.csv) | [By look](sequential_binary_looks.csv) |
+| 3AFC with independent shuffling, default deferral | [Overall](sequential_3afc.csv) | [By look](sequential_3afc_looks.csv) |
+| 3AFC with position balance | [Overall](sequential_3afc_balanced.csv) | [By look](sequential_3afc_balanced_looks.csv) |
+| Original 3AFC rule with unrestricted stopping | [Archived overall](sequential_3afc_warn.csv) | [Archived by look](sequential_3afc_warn_looks.csv) |
+
+The script compares the archived unrestricted rule with first crossings
+reconstructed from the corresponding deferred histories. It also writes
+the [growing-bank stress test](sequential_growing.csv), using matched
+draws for each comparison. The warnings about changed interim targets
+are expected in the independently shuffled 3AFC and growing-bank examples.
+
+## Three-choice word learning and stopping rules
+
+The [study walkthrough](../vignettes/sequential-word-learning.Rmd) and
+[statistical interpretation](../inst/validation-guide.md#comparing-stopping-rules)
+use the 3AFC reference estimates in a new simulation. The materials and
+responses are illustrative. The [rule comparison](sequential_rules/summary.csv)
+contains four profiles, two generating conditions and five decisions on each
+set of matched responses. Each profile has one saved set of all three
+cumulative estimates per draw (2,048 draws per arm). These are model
+estimates and diagnostic flags. No participant responses from the source
+study are included.
+
+Run `Rscript --vanilla validation/sequential_rules.R summarize` to re-score
+the saved paths without fitting any models. The [simulation](sequential_rules.R)
+uses a width of 0.000001 only to record all three looks. It asserts that
+none stopped, then reconstructs the actual 16-point rule, joint, detection,
+futility and fixed decisions. It compares the first eight paths per arm with
+the public interface. The growing-bank fixed comparator uses the final
+observations in the same order as the staged bank. A newly randomized single
+look would have a different presentation order, so that particular direct
+comparison is omitted. Exact intervals are pointwise. The paired standard
+error is for the difference in final zero exclusion relative to the fixed
+analysis. It does not compare rule-specific success rates.
+
+To regenerate one set, use
+`Rscript --vanilla validation/sequential_rules.R generate reference`
+(substitute `loss`, `slopes` or `growing` for another profile).
+With no arguments the script regenerates all four and the summary.
+Use a compiled checkout. The maximum enrollment and study sizes are
+prespecified independently of the short search in the vignette.
+
+### Platform round trip
+
+The [R driver](word_learning/platforms.R) prepares the first simulated
+planned study and reconciles actual recorded trial IDs, answers and
+decisions. In an empty test directory, with the installed package available,
+run it with `prepare`, run the [browser check](word_learning/browser.cjs)
+using Node and the [PsychoPy check](word_learning/psychopy_trials.py) using
+Python, then run the R driver with `check`. Use absolute paths to the scripts
+from that directory. Test files include simulated keys for automation.
+Keep them out of deployed study materials.
+
+The browser driver expects local npm dependencies `jspsych@8.5.0`,
+`@jspsych/plugin-html-keyboard-response@2.2.0`, `playwright-core@1.61.1`,
+a Chromium executable in `CHROME`, [Ibex](https://github.com/addrummond/ibex/tree/4b2a05607efe69cae8ac162f661533bc572609f3)
+in `ibex` and [PennController 2.0](https://github.com/PennController/penncontroller/tree/58087d68501706f1ba334a8a86b71cfb01e8e997/releases/2.0)
+in `pc/releases/2.0`. It loads the real browser engines, serves files from
+local routes, blocks external requests and captures the Ibex submission
+before server storage. A deliberately invalid first key cannot advance a
+trial. The [PsychoPy data interface](https://psychopy.org/api/data.html)
+was checked with 2026.2.5 using the native conditions importer, sequential
+trial handler and simulated key recording. This does not test a physical
+display, keyboard timing or hosted counter allocation.
+
+The three runs agreed on 241 of 384 answers correct in the first wave
+and 470 of 768 cumulatively in the second. The first adjusted interval
+was 1.68 to 32.38 percentage points, too wide for joint success. The
+second was 3.05 to 18.92, meeting both criteria. The two histories
+matched the R simulation exactly for each platform.
+
+## Observed participant and item influence
+
+The [case-deletion study](observed_influence/README.md) evaluates how often one
+omission changes the sign of an observed marginal contrast, how often its
+full-data interval covers the generating value, and whether a known change
+to one unit's responses is apparent. The simulations compare both native
+engines on identical trials. The report links the replication-level results
+and an independent full-data check using `lme4::glmer()`.
 
 ## Randomized direct comparison on fixed B words
 
@@ -151,9 +2204,8 @@ unchanged.
 
 ## Planning decisions, custom data and numerical failure contracts (2026-11-26)
 
-The follow-up to `e5149b8` fixes six bounded implementation/reporting issues;
-it does not change the response-model roadmap, priors, interval methods or
-nominal-inference recommendations.
+The follow-up to `e5149b8` addresses the six issues below. The priors,
+interval methods and recommendations for assessing inference remain unchanged.
 
 | Issue | Corrected behavior and check |
 | --- | --- |
@@ -263,20 +2315,13 @@ The curvature/status groups passed 94 assertions; the other test groups passed
 626, and the two CRAN-skipped cases passed 54 in a separate run. Their 34
 previously completed assertions are not counted twice: 740 distinct assertions
 pass, with zero failures/warnings and only the opt-in Stan check unexecuted.
-This is combined test evidence, not one uninterrupted invocation. An initial
-test-selection command failed before running tests because of string escaping;
-the selector was corrected without changing tests or restarting completed groups.
-The updated validation vignette renders successfully and contains the current
-guard and statistical distinctions. Package installation, the tests and the
-render are recorded in [`local-validation.json`](curvature_contract_replay/local-validation.json).
-A new source archive or full `R CMD check` is not claimed.
+The [installation and test record](curvature_contract_replay/local-validation.json)
+combines separate runs and documents the rendering of the validation
+vignette. This comparison covered the curvature correction and did not
+include a new source archive or a full `R CMD check`.
 
 Printed optimization results now include the same analysis description as
-specifications and plan reports. The maintainer has deferred Win-builder and
-GitHub CI until the feature set is finalized; no push or external submission
-is made for this correction. This repository-only validation directory is not
-bundled in CRAN archives. The current sections are not yet on published `main`;
-their publication and the guide's external links must be verified at release.
+specifications and plan reports.
 
 <a id="interval-mechanism-audit"></a>
 
@@ -416,8 +2461,9 @@ To reproduce with an installed glmmplanr and boot, use a fresh output directory
 so the retained evidence is not overwritten:
 
 ```sh
-Rscript --vanilla validation/interval_mechanism_audit.R /tmp/glmmplanr-interval-audit
-python3 validation/verify_interval_mechanism_audit.py /tmp/glmmplanr-interval-audit
+out=$(mktemp -d)
+Rscript --vanilla validation/interval_mechanism_audit.R "$out"
+python3 validation/verify_interval_mechanism_audit.py "$out"
 ```
 
 A fresh-directory execution of these entry points reproduced all nine numeric
@@ -603,9 +2649,8 @@ Run `GLMMPLANR_REVIEW_MODE=smoke sh validation/run-isolated.sh covariance_review
 first. After checking the technical output, reuse that isolated installation
 and copied source with `GLMMPLANR_REVIEW_MODE=medium Rscript --vanilla
 validation/covariance_review_medium.R`. The main-run settings and source
-must remain fixed after launch. This is a numerical validation study, not
-a comparison of newly selected optimal sample sizes or a change to the
-manuscript's scope.
+must remain fixed after launch. This study evaluates numerical accuracy at fixed
+designs. It does not compare newly selected sample sizes.
 
 ### Completed results and interpretation
 
@@ -757,8 +2802,8 @@ guide; the new finding below supplies a concrete numerical diagnostic.
 [`review_followup.R`](review_followup.R) and its
 [`execution log`](review_followup.log) retain four single-dataset probes.
 Run from the repository root with
-`Rscript --vanilla validation/review_followup.R`; this loads the development
-source with `pkgload`, not an independently installed reference estimator.
+`Rscript --vanilla validation/review_followup.R`. This loads the package
+source with `pkgload`, so it provides no independent reference estimator.
 Each design has 32 participants, 24 items, two conditions with marginal
 probabilities .55/.65, participant SDs .8/.35, item SDs .6/.4, and response
 seed 921126. The four cells cross guessing floors 0 and 1/3 with correlations
@@ -822,25 +2867,23 @@ limit. It satisfies the grouping condition; no native timing/flag benchmark
 was performed. Its counts in the first condition are 0/1/2 for 9/30/9 people,
 illustrating the separate balance issue. A one-sided zero slope SD in the
 DGP does not remove that fitted slope under `match_dgp` in a within-both
-design. Explicit balanced schedules and separate participant/item analysis
-structures are useful enhancement candidates, not grounds to promote every
-research-only procedure into the 0.1.0 API.
+design. Some comparisons used custom schedules and distinct analysis
+structures for participants and items outside the 0.1.0 interface.
 
 The external-engine joint-delta fallback uses heuristic log-SD variances
 and lacks the native beta sensitivity; the .75 information floor caps
 log-SD variance; and the 85-iteration coarse path remains for noncanonical
 fits. These are verified code properties, not measured effect sizes on
-selection or coverage. Expose the approximation/floor status and examine
-affected saved cases before changing numerical rules. The 460,000-fit
+selection or coverage. The 460,000-fit
 calculation is correct for four fully evaluated 1,000-replication final
 points plus three 200-replication sensitivity levels, each with 99 inner
 fits. It excludes screening, top-ups and additional scenarios, and is not a
 global maximum; curtailment can reduce it. Logit remains a legitimate
 estimand, so its default is not itself a statistical defect. The surrogate
-uses a monotonized mean with unconstrained kriging uncertainty; describe it
-as a search approximation, not an exact constrained-GP posterior.
+combines a monotonized mean with unconstrained kriging uncertainty.
+It approximates the search surface.
 
-**Publication claims must reflect the matched comparisons.** In the saved
+**What did the matched comparisons show?** In the saved
 item-pool comparison, native-grid and mlpwr GLMM searches each produced 19
 confirmed proposals from 20 runs (respectively one indeterminate result and
 one search error). For Rasch, native grid had 46 confirmed/4 indeterminate;
@@ -855,16 +2898,12 @@ kernel/scope labels remain in force. See the
 [large L2 comparison](l2_replication_large/search_summary.csv).
 The [official mlpwr IRT tutorial](https://cran.r-project.org/web/packages/mlpwr/vignettes/IRT_Vignette.html)
 also explicitly demonstrates Rasch-versus-2PL and DIF power analysis.
-The manuscript's useful central question remains how estimand, allocation
-and success criterion change a researcher's design choice. Calibration,
-failure denominators and MC uncertainty support that question; they are not
-automatically new mathematical methods. Wilson bounds with alpha spending
-are not an exact finite-sample simultaneous guarantee merely by construction.
-Keep current user guidance separate from historical development evidence,
-and distinguish public workflows from research-script examples.
+Compare designs using the same target, allocation constraints, success
+criterion and failure denominator. Wilson bounds with alpha spending
+remain approximate, even when the spending rule is fixed in advance.
 
-Other wording qualifications: workspace reuse reduces allocations but is
-not allocation-free; RNG stream/substream lengths are 2^127/2^76, whereas
+Reusing the workspace reduces memory allocations. Each random number
+stream contains 2^127 draws and each substream contains 2^76 draws, while
 the generator period is approximately 2^191. Conditional logit-range inputs
 are not the distribution of observed total scores or participant averages
 integrated over other random effects. Fixed-threshold cumulative-link
@@ -872,7 +2911,7 @@ concavity does not prove global concavity of the full marginal objective
 with estimated thresholds/covariances, nor does it make a free-discrimination
 GRM identical to a common-slope ordinal GLMM. Cubic category scaling describes
 a possible dense algebra cost, not every multinomial implementation's total
-runtime. The ordinal/multinomial roadmap priorities are unchanged.
+runtime.
 
 <a id="item-pool-planning"></a>
 
@@ -961,8 +3000,7 @@ After correcting only the NEWS heading, archive contents differed only in
 NEWS and the DESCRIPTION packaging timestamp; those successful numerical
 checks were reused. The final targeted package check had zero errors/warnings
 and one environment NOTE for Apple's `xcrun_db` temporary cache. Remote time
-and incoming checks were disabled. See ROADMAP.md for artifact hashes and
-both check logs. Win-builder and other OS checks were not run in this step.
+and incoming checks were disabled. This step covered macOS only.
 
 <a id="item-pool-package-comparison"></a>
 
@@ -2030,6 +4068,7 @@ their HTML, and three printed environment addresses in the otherwise
 identical workflow HTML. This is combined stage evidence, not one full
 check command. Win-builder results for this source and the preceding
 pre-link-fix archive have now been retrieved; see the results below.
+[Archived 0.1.0 submission notes](release_candidate/cran-comments-0.1.0.md) ·
 [Archive identity](release_candidate/archive-identity.json) ·
 [final difference check](release_candidate/package-check.log) ·
 [preceding example/vignette check](release_candidate/pre-link-fix-check.log).

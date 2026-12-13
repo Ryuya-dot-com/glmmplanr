@@ -2,7 +2,7 @@
 % Please edit documentation in R/calibrate.R
 \name{sensitivity_dgps}
 \alias{sensitivity_dgps}
-\title{Create Sensitivity Variants of a Calibrated DGP (Optimistic / Standard / Conservative)}
+\title{Vary Random Slopes While Keeping Marginal Probabilities Fixed}
 \usage{
 sensitivity_dgps(
   dgp,
