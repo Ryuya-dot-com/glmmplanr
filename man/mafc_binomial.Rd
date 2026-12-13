@@ -8,8 +8,7 @@ mafc_binomial(chance = 0)
 }
 \arguments{
 \item{chance}{Guessing probability \eqn{g \in [0, 1)}. When \code{chance == 0},
-returns standard \code{stats::binomial("logit")} so \code{lme4} uses its compiled C++
-fast path.}
+returns the standard logistic family, \code{stats::binomial("logit")}.}
 }
 \value{
 An object of class \code{"family"}.

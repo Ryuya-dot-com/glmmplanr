@@ -1,5 +1,5 @@
 {
-  "archive": "/private/tmp/glmmplanr-plot-check/glmmplanr_0.1.0.tar.gz",
+  "archive": "$TEMP/glmmplanr-plot-check/glmmplanr_0.1.0.tar.gz",
   "bytes": 1240738,
   "sha256": "5a80fc0b2858a5479ef166f90428e218dacb5cade833218324e58989cce63c5f",
   "source_matches": 37,

@@ -4,7 +4,13 @@
 \alias{plot.glmmplanr_validation}
 \title{Plot Fixed-design Validation Results}
 \usage{
-\method{plot}{glmmplanr_validation}(x, type = c("rates", "patterns"), ..., show_annotations = FALSE)
+\method{plot}{glmmplanr_validation}(
+  x,
+  type = c("rates", "patterns"),
+  ...,
+  show_annotations = FALSE,
+  metric = NULL
+)
 }
 \arguments{
 \item{x}{A result from \code{\link[=validate_design_point]{validate_design_point()}}.}
@@ -23,6 +29,12 @@ in a single dataset.}
 \item{show_annotations}{Logical; show automatic titles, subtitles and
 captions (default \code{FALSE}). Axis labels, legends, facets, and data labels
 remain visible.}
+
+\item{metric}{For \code{type = "rates"}, leave \code{NULL} for the overview or select
+\code{"power"} (known nonzero planned effect), \code{"false_positive"} (verified
+zero effects), or \code{"coverage"} (all available conditions). Individual
+plots zoom to include all stored bounds and nominal or planning targets.
+The dashed lines do not represent study-specific acceptance limits.}
 }
 \value{
 An editable \code{ggplot} object. Dashed lines in the rate plot show
@@ -39,5 +51,8 @@ dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
 spec <- specify_target(dgp, "condition", criterion = "power", engine = "bayes_laplace")
 val <- validate_design_point(spec, 16, 8, nsim = 5L)
 plot(val)
+plot(val, metric = "power")
+plot(val, metric = "false_positive")
+plot(val, metric = "coverage")
 plot(val, type = "patterns")
 }

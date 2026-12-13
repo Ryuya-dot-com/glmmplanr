@@ -2,22 +2,34 @@
 % Please edit documentation in R/marginal_scale.R
 \name{scenario_dgps}
 \alias{scenario_dgps}
-\title{Build Multi-Scenario DGPs Varying Percentage-Point Effect Sizes and/or Random Slopes}
+\title{Vary Marginal Differences, Conditional Effects or Random Slopes}
 \usage{
-scenario_dgps(base_dgp, effect, effect_diffs_pp, slope_multipliers = 1)
+scenario_dgps(
+  base_dgp,
+  effect = NULL,
+  effect_diffs_pp = NULL,
+  slope_multipliers = 1,
+  effect_multiplier = NULL
+)
 }
 \arguments{
 \item{base_dgp}{A calibrated \code{"glmmplanr_dgp"} object serving as the baseline
 reference template.}
 
-\item{effect}{Focal effect name whose marginal percentage-point difference is
-varied across scenarios.}
+\item{effect}{Target column or term. Defaults to the study's focal effect
+when set, or the only non-intercept coefficient.}
 
-\item{effect_diffs_pp}{Named numeric vector of marginal effect sizes in
-\strong{percentage points} (e.g., \code{c(diff_5pp = 5, diff_8pp = 8, diff_10pp = 10)}).}
+\item{effect_diffs_pp}{Numeric marginal differences in percentage points,
+holding the other probability-scale coefficients fixed.}
 
-\item{slope_multipliers}{Optional numeric vector (length 1 or matching
-\code{effect_diffs_pp}) scaling random-slope SDs in each scenario (default \code{1.0}).}
+\item{slope_multipliers}{Optional nonnegative multipliers for random-slope
+SDs, of length one or the number of scenarios. Scaling a zero SD leaves zero.}
+
+\item{effect_multiplier}{Alternatively, multiply one conditional logit
+coefficient by each nonnegative value, keeping the other fixed effects
+unchanged. A half effect on this scale takes the square root of an odds
+ratio. A zero interaction on this scale can yield a nonzero probability
+interaction. The multipliers are sensitivity assumptions.}
 }
 \value{
 A named list of \code{"glmmplanr_dgp"} objects.

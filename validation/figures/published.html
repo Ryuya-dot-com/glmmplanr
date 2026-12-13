@@ -1,0 +1,1836 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="ja" xml:lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>非有意だった語彙学習の効果と並行テストの検証</title>
+  <style>
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+</head>
+<body>
+<style>
+*{box-sizing:border-box}
+html{color:#193748;background:#f5f8f7}
+body{max-width:970px;margin:auto;padding:22px clamp(14px,4vw,46px) 56px;font:16px/1.8 system-ui,"Hiragino Sans",sans-serif;background:white}
+h1,h2,h3{line-height:1.45;letter-spacing:.01em}h1{font-size:clamp(1.55rem,4.5vw,2.1rem);margin:.45em 0}h2{margin:1.8em 0 .6em;padding-top:.6em;border-top:1px solid #cddedc;font-size:1.42rem}
+p{margin:.7em 0}a,summary{color:#00665d;font-weight:650;text-underline-offset:4px}summary{cursor:pointer}
+a:focus-visible,summary:focus-visible{outline:3px solid #414487;outline-offset:3px}
+.intro{border-top:5px solid #21918c;padding-top:12px;font-weight:700;color:#00665d}
+.result{border-left:5px solid #21918c;background:#e9f6f2;padding:8px 18px;margin:1.2em 0}
+.caution{border-left:5px solid #414487;background:#f3f3f9;padding:8px 18px;margin:1em 0}
+.scroll{overflow:auto;margin:1em 0}.scroll svg{display:block;min-width:630px}table{display:table;border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:.94em;margin:0;white-space:nowrap}
+th,td{padding:.55em .75em;border-bottom:1px solid #d4e1df;text-align:right}th:first-child,td:first-child{text-align:left}
+thead{color:#1d3c50;background:#e5efee}tbody tr:hover{background:#f0f5f4}
+details{margin:1em 0}nav{display:flex;flex-wrap:wrap;gap:.3em 1.3em;margin:1em 0}
+@media print{body{padding:0;font-size:10pt}nav{display:none}.scroll{overflow:visible}tr,.result,.caution{break-inside:avoid}h2{break-after:avoid}}
+</style>
+<div class="intro">
+glmmplanr　語彙学習とテスト設計　｜　2026年12月13日
+</div>
+<h1
+id="参加者や語を増やすと非有意だった結果はどう変わるか">参加者や語を増やすと、非有意だった結果はどう変わるか</h1>
+<div class="result">
+<p><strong>同じ25,600回答でも、ラベル数の効果の検出には語数、提示条件の平均差が小さいことの確認には人数が効きました。</strong>　公刊値を仮定した80人×64語では、絵ごとの検定で検出力83.02%、偽陽性率3.76%でした。320人×16語では、提示条件の同等性を示す割合が91.75%でした。いずれも効果量や許容幅の仮定で結論が変わります。</p>
+</div>
+<p>原研究の非有意な結果から、効果が本当にゼロかどうかは決まりません。ここでは公刊値や別の効果量を仮定し、新しい参加者と語を抽出して研究を繰り返しました。原研究を再判定したり、観測済みのデータに有意になるまで回答を追加したりする手順には使えません。</p>
+<nav aria-label="結果の目次">
+<a href="truth.html">真の差を変えて判定を比較</a><a href="#original">原研究の3効果</a><a href="#sizes">人数と語数</a><a href="#checks">誤判定の確認</a><a href="#referents">絵ごとの検定</a><a href="#forms">並行フォーム</a><a href="#order">受検順と合否</a><a href="#bands">得点帯の同質性</a>
+</nav>
+<h2 id="original">原研究で非有意だった3効果</h2>
+<p><a
+href="https://doi.org/10.1017/S136672892510059X">Monaghanらの語彙学習研究、表5（2025年オンライン先行公開、2026年掲載）</a>の最終ブロックで、切片以外の3効果すべてを選びました。80人、16語、6,400回答の二値ロジスティック混合モデルです。本文のモデル比較と区別し、表5に記載されたWald検定の値を使います。</p>
+<p>原研究では、10個の対象のうち4個に1語ずつ、6個に2語ずつの名前をつけています。「提示条件」は最初の3ブロックで、同じ対象の提示を近くにまとめた群と、無作為に分散した群の比較です。評価対象の最終ブロックは両群とも分散提示です。結果は学習直後のこの課題に限られます。</p>
+<div class="scroll" tabindex="0">
+<table>
+<thead>
+<tr>
+<th style="text-align:left;">
+比較の向き
+</th>
+<th style="text-align:right;">
+原著のオッズ比（95%区間）
+</th>
+<th style="text-align:right;">
+原著の p
+</th>
+<th style="text-align:right;">
+掲載値から換算
+</th>
+<th style="text-align:right;">
+再推定値から換算
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left;">
+2ラベル − 1ラベル
+</td>
+<td style="text-align:right;">
+0.57（0.31〜1.04）
+</td>
+<td style="text-align:right;">
+0.068
+</td>
+<td style="text-align:right;">
+-6.15
+</td>
+<td style="text-align:right;">
+-6.19
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+局所提示 − 大域提示
+</td>
+<td style="text-align:right;">
+0.95（0.59〜1.53）
+</td>
+<td style="text-align:right;">
+0.842
+</td>
+<td style="text-align:right;">
+-0.58
+</td>
+<td style="text-align:right;">
+-0.55
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+単一言語群 − 二言語群
+</td>
+<td style="text-align:right;">
+1.21（0.76〜1.95）
+</td>
+<td style="text-align:right;">
+0.422
+</td>
+<td style="text-align:right;">
++2.16
+</td>
+<td style="text-align:right;">
++2.20
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>右2列の単位は正答率の百分率ポイントです。学習者・語のランダム切片を積分し、他の条件の構成比をそろえて差を求めました。公刊オッズ比をそのまま正答率差には換算できません。表5の切片のオッズ8.50、参加者・語の分散1.00と0.27、言語群の符号1・2を併せて使いました。</p>
+<p><strong>推定の不確かさ</strong>　ラベル数のオッズ比を原著の95%区間の両端に置き、他の数値を固定すると、想定差は−14.93から＋0.36ポイントまで動きました。これは入力を動かした例で、周辺正答率差の信頼区間ではありません。</p>
+<h2 id="sizes">同じ回答数でも、どこを増やすかで差が出る</h2>
+<p>ラベル数は語によって異なり、提示条件と背景言語は人によって異なります。1ラベル語は全語の4分の1で各8回、2ラベル語は残りの4分の3で各4回。合計は人数×語数×5です。80人×64語に増やすと一人の最終ブロックの回答は320回になります。原著のモデルに合わせ、同じ対象に付いた2語の間に追加の相関は仮定していません。語を増やしても学習状態や疲労の影響が変わらないと仮定しました。</p>
+<p>各配分で2,048回繰り返しました。<strong>有意差</strong>は条件付き係数の両側5%
+Wald検定、<strong>平均の同等性</strong>は、正答率差の両側92%区間が仮の±5ポイントに厳密に収まることとしました。後者は二つの片側検定を各4%で行う基準です。<a
+href="https://doi.org/10.1177/1948550617697177">両方成立する理由</a>は、ゼロとの差と、無視できる差の上限が別の問いだからです。</p>
+<div class="scroll" tabindex="0">
+<table>
+<thead>
+<tr>
+<th style="text-align:left;">
+配分
+</th>
+<th style="text-align:right;">
+総回答数
+</th>
+<th style="text-align:right;">
+ラベル数<br>有意差
+</th>
+<th style="text-align:right;">
+提示条件<br>同等性
+</th>
+<th style="text-align:right;">
+言語背景<br>有意差
+</th>
+<th style="text-align:right;">
+言語背景<br>同等性
+</th>
+<th style="text-align:right;">
+言語背景<br>両方成立
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left;">
+80人 × 16語
+</td>
+<td style="text-align:right;">
+6,400
+</td>
+<td style="text-align:right;">
+50.44%
+</td>
+<td style="text-align:right;">
+11.91%
+</td>
+<td style="text-align:right;">
+13.18%
+</td>
+<td style="text-align:right;">
+8.84%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+80人 × 64語
+</td>
+<td style="text-align:right;">
+25,600
+</td>
+<td style="text-align:right;">
+94.73%
+</td>
+<td style="text-align:right;">
+17.92%
+</td>
+<td style="text-align:right;">
+13.62%
+</td>
+<td style="text-align:right;">
+10.89%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+160人 × 32語
+</td>
+<td style="text-align:right;">
+25,600
+</td>
+<td style="text-align:right;">
+75.63%
+</td>
+<td style="text-align:right;">
+60.89%
+</td>
+<td style="text-align:right;">
+22.56%
+</td>
+<td style="text-align:right;">
+36.77%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+320人 × 16語
+</td>
+<td style="text-align:right;">
+25,600
+</td>
+<td style="text-align:right;">
+52.20%
+</td>
+<td style="text-align:right;">
+91.75%
+</td>
+<td style="text-align:right;">
+34.72%
+</td>
+<td style="text-align:right;">
+62.79%
+</td>
+<td style="text-align:right;">
+3.66%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+320人 × 64語
+</td>
+<td style="text-align:right;">
+102,400
+</td>
+<td style="text-align:right;">
+95.95%
+</td>
+<td style="text-align:right;">
+94.53%
+</td>
+<td style="text-align:right;">
+36.04%
+</td>
+<td style="text-align:right;">
+67.63%
+</td>
+<td style="text-align:right;">
+5.18%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+1,280人 × 16語
+</td>
+<td style="text-align:right;">
+102,400
+</td>
+<td style="text-align:right;">
+52.34%
+</td>
+<td style="text-align:right;">
+100.00%
+</td>
+<td style="text-align:right;">
+89.40%
+</td>
+<td style="text-align:right;">
+98.39%
+</td>
+<td style="text-align:right;">
+87.79%
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>語を増やす例</strong>　80人×64語でのラベル数の有意差は94.73%（シミュレーション誤差の95%区間93.67〜95.65%）でした。一方、3効果の対数オッズ比を半分にし、全体の平均正答率を保つと43.55%でした。掲載値を唯一の真値とした人数設計は不安定です。</p>
+<p><strong>人を増やす例</strong>　320人×16語で提示条件の同等性を示す割合は91.75%（90.47〜92.90%）でした。許容幅を±3ポイントに狭めると31.45%です。許容幅は実施可能な人数から逆算せず、教育上の判断が変わる差から先に決めます。</p>
+<p><strong>有意差も同等性も示す例</strong>　1,280人×16語では言語背景の差が有意であり、かつ±5ポイント内に収まった研究が1,798件、87.79%ありました。想定した群間差は＋2.16ポイントです。言語背景の因果効果や群のあらゆる面での同質性を意味しません。</p>
+<details>
+<summary>
+全18通りの判定の内訳を見る
+</summary>
+<div class="scroll" tabindex="0">
+<table>
+<thead>
+<tr>
+<th style="text-align:left;">
+配分
+</th>
+<th style="text-align:right;">
+比較
+</th>
+<th style="text-align:right;">
+有意のみ
+</th>
+<th style="text-align:right;">
+同等のみ
+</th>
+<th style="text-align:right;">
+両方成立
+</th>
+<th style="text-align:right;">
+両方保留
+</th>
+<th style="text-align:right;">
+Holm補正後の有意差
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left;">
+80人 × 16語
+</td>
+<td style="text-align:right;">
+2ラベル − 1ラベル
+</td>
+<td style="text-align:right;">
+50.44%
+</td>
+<td style="text-align:right;">
+1.03%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+<td style="text-align:right;">
+48.54%
+</td>
+<td style="text-align:right;">
+36.72%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+80人 × 16語
+</td>
+<td style="text-align:right;">
+局所提示 − 大域提示
+</td>
+<td style="text-align:right;">
+5.86%
+</td>
+<td style="text-align:right;">
+11.91%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+<td style="text-align:right;">
+82.23%
+</td>
+<td style="text-align:right;">
+2.69%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+80人 × 16語
+</td>
+<td style="text-align:right;">
+単一言語群 − 二言語群
+</td>
+<td style="text-align:right;">
+13.18%
+</td>
+<td style="text-align:right;">
+8.84%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+<td style="text-align:right;">
+77.98%
+</td>
+<td style="text-align:right;">
+6.84%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+80人 × 64語
+</td>
+<td style="text-align:right;">
+2ラベル − 1ラベル
+</td>
+<td style="text-align:right;">
+94.68%
+</td>
+<td style="text-align:right;">
+0.78%
+</td>
+<td style="text-align:right;">
+0.05%
+</td>
+<td style="text-align:right;">
+4.49%
+</td>
+<td style="text-align:right;">
+89.55%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+80人 × 64語
+</td>
+<td style="text-align:right;">
+局所提示 − 大域提示
+</td>
+<td style="text-align:right;">
+6.88%
+</td>
+<td style="text-align:right;">
+17.92%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+<td style="text-align:right;">
+75.20%
+</td>
+<td style="text-align:right;">
+4.00%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+80人 × 64語
+</td>
+<td style="text-align:right;">
+単一言語群 − 二言語群
+</td>
+<td style="text-align:right;">
+13.62%
+</td>
+<td style="text-align:right;">
+10.89%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+<td style="text-align:right;">
+75.49%
+</td>
+<td style="text-align:right;">
+9.03%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+160人 × 32語
+</td>
+<td style="text-align:right;">
+2ラベル − 1ラベル
+</td>
+<td style="text-align:right;">
+75.63%
+</td>
+<td style="text-align:right;">
+0.88%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+<td style="text-align:right;">
+23.49%
+</td>
+<td style="text-align:right;">
+60.94%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+160人 × 32語
+</td>
+<td style="text-align:right;">
+局所提示 − 大域提示
+</td>
+<td style="text-align:right;">
+6.64%
+</td>
+<td style="text-align:right;">
+60.89%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+<td style="text-align:right;">
+32.47%
+</td>
+<td style="text-align:right;">
+3.71%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+160人 × 32語
+</td>
+<td style="text-align:right;">
+単一言語群 − 二言語群
+</td>
+<td style="text-align:right;">
+22.56%
+</td>
+<td style="text-align:right;">
+36.77%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+<td style="text-align:right;">
+40.67%
+</td>
+<td style="text-align:right;">
+14.16%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+320人 × 16語
+</td>
+<td style="text-align:right;">
+2ラベル − 1ラベル
+</td>
+<td style="text-align:right;">
+52.20%
+</td>
+<td style="text-align:right;">
+0.88%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+<td style="text-align:right;">
+46.92%
+</td>
+<td style="text-align:right;">
+39.40%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+320人 × 16語
+</td>
+<td style="text-align:right;">
+局所提示 − 大域提示
+</td>
+<td style="text-align:right;">
+5.81%
+</td>
+<td style="text-align:right;">
+90.72%
+</td>
+<td style="text-align:right;">
+1.03%
+</td>
+<td style="text-align:right;">
+2.44%
+</td>
+<td style="text-align:right;">
+4.49%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+320人 × 16語
+</td>
+<td style="text-align:right;">
+単一言語群 − 二言語群
+</td>
+<td style="text-align:right;">
+31.05%
+</td>
+<td style="text-align:right;">
+59.13%
+</td>
+<td style="text-align:right;">
+3.66%
+</td>
+<td style="text-align:right;">
+6.15%
+</td>
+<td style="text-align:right;">
+23.14%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+320人 × 64語
+</td>
+<td style="text-align:right;">
+2ラベル − 1ラベル
+</td>
+<td style="text-align:right;">
+95.95%
+</td>
+<td style="text-align:right;">
+0.88%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+<td style="text-align:right;">
+3.17%
+</td>
+<td style="text-align:right;">
+91.60%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+320人 × 64語
+</td>
+<td style="text-align:right;">
+局所提示 − 大域提示
+</td>
+<td style="text-align:right;">
+5.03%
+</td>
+<td style="text-align:right;">
+92.33%
+</td>
+<td style="text-align:right;">
+2.20%
+</td>
+<td style="text-align:right;">
+0.44%
+</td>
+<td style="text-align:right;">
+4.93%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+320人 × 64語
+</td>
+<td style="text-align:right;">
+単一言語群 − 二言語群
+</td>
+<td style="text-align:right;">
+30.86%
+</td>
+<td style="text-align:right;">
+62.45%
+</td>
+<td style="text-align:right;">
+5.18%
+</td>
+<td style="text-align:right;">
+1.51%
+</td>
+<td style="text-align:right;">
+27.34%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+1,280人 × 16語
+</td>
+<td style="text-align:right;">
+2ラベル − 1ラベル
+</td>
+<td style="text-align:right;">
+52.34%
+</td>
+<td style="text-align:right;">
+1.03%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+<td style="text-align:right;">
+46.63%
+</td>
+<td style="text-align:right;">
+43.55%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+1,280人 × 16語
+</td>
+<td style="text-align:right;">
+局所提示 − 大域提示
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+<td style="text-align:right;">
+87.30%
+</td>
+<td style="text-align:right;">
+12.70%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+<td style="text-align:right;">
+9.47%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+1,280人 × 16語
+</td>
+<td style="text-align:right;">
+単一言語群 − 二言語群
+</td>
+<td style="text-align:right;">
+1.61%
+</td>
+<td style="text-align:right;">
+10.60%
+</td>
+<td style="text-align:right;">
+87.79%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+<td style="text-align:right;">
+80.62%
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>4分類は効果ごとに検定した結果です。最後の列は、同じ研究で3効果の有意差をまとめて検定する場合の別集計です。表の「両方保留」には非有意でも同等と言えない研究が含まれます。</p>
+</details>
+<h2 id="checks">誤って差がある、または同等だと判断する頻度</h2>
+<p>真の3効果をゼロにした検証では、ラベル数の偽陽性率は16語の条件で8.30〜9.13%でした。名目5%を超えており、上表の有意率は誤判定も含みます。原研究と同じ16語では1ラベル語が4語しかなく、参加者を増やしても独立した語は増えません。</p>
+<h3
+id="他の2効果を公刊値に保ったらどうなるか">他の2効果を公刊値に保ったらどうなるか</h3>
+<p>この結果を受け、比較する1効果だけを変え、切片を含め他の係数は掲載値に固定しました。次の各欄はそれぞれ別の2,048件から求めた誤判定率と95%区間です。差がゼロの列では誤って有意とした割合、両端の列では許容限度ちょうどの差を誤って同等とした割合を示します。基準はそれぞれ5%と4%です。</p>
+<div class="scroll" tabindex="0">
+<table>
+<thead>
+<tr>
+<th style="text-align:left;">
+配分
+</th>
+<th style="text-align:right;">
+比較
+</th>
+<th style="text-align:right;">
+差がゼロ<br>偽陽性率（%）
+</th>
+<th style="text-align:right;">
+−5ポイント<br>誤った同等判定（%）
+</th>
+<th style="text-align:right;">
+＋5ポイント<br>誤った同等判定（%）
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left;">
+80人 × 16語
+</td>
+<td style="text-align:right;">
+ラベル数
+</td>
+<td style="text-align:right;">
+9.33（8.10〜10.67）
+</td>
+<td style="text-align:right;">
+1.81（1.28〜2.48）
+</td>
+<td style="text-align:right;">
+8.20（7.05〜9.48）
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+80人 × 64語
+</td>
+<td style="text-align:right;">
+ラベル数
+</td>
+<td style="text-align:right;">
+6.01（5.02〜7.12）
+</td>
+<td style="text-align:right;">
+3.42（2.67〜4.30）
+</td>
+<td style="text-align:right;">
+4.83（3.95〜5.85）
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+320人 × 16語
+</td>
+<td style="text-align:right;">
+ラベル数
+</td>
+<td style="text-align:right;">
+8.11（6.96〜9.37）
+</td>
+<td style="text-align:right;">
+2.10（1.52〜2.82）
+</td>
+<td style="text-align:right;">
+8.11（6.96〜9.37）
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+320人 × 16語
+</td>
+<td style="text-align:right;">
+提示条件
+</td>
+<td style="text-align:right;">
+4.69（3.81〜5.69）
+</td>
+<td style="text-align:right;">
+4.39（3.55〜5.37）
+</td>
+<td style="text-align:right;">
+4.20（3.37〜5.16）
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+1,280人 × 16語
+</td>
+<td style="text-align:right;">
+言語背景
+</td>
+<td style="text-align:right;">
+5.42（4.48〜6.49）
+</td>
+<td style="text-align:right;">
+4.49（3.64〜5.48）
+</td>
+<td style="text-align:right;">
+7.28（6.19〜8.49）
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="caution">
+<p><strong>80人×64語でもラベル数の偽陽性率は6.01%でした。</strong>
+全効果をゼロにした場合は4.64%でした。1,280人×16語の言語背景の比較でも、＋5ポイントの境界で7.28%が誤って同等となりました。高い有意率や同等判定率は、この方法で誤りを十分に抑えられることを保証しません。各区間は入力を固定した個別のモンテカルロ区間で、推定された効果の不確かさや多重比較を含みません。</p>
+</div>
+<details>
+<summary>
+判定基準の感度分析と別実装での照合
+</summary>
+<p>16語での過大な有意判定を受け、全効果ゼロのシミュレーションで求めた検定統計量の絶対値の95%点と1.96の大きい方を、ラベル数の比較に試しました。新しい帰無データの偽陽性率は80人×16語で5.52%、320人×16語で4.64%になり、掲載値での検出率はそれぞれ38.38%、42.14%でした。80人×64語では基準は変わりません。事後の検討であり、既定の検定は変更していません。</p>
+<p>主解析55,296件、追加検証30,720件の推定は全件収束しました。最初の追加検証はシードの一部が重なったため集計から除き、独立したシード範囲で再生成しました。6配分から各8件を別の実装でも再推定し、48件×3効果の有意判定は一致しました。正答率差の絶対差の最大値は0.134ポイントです。両実装ともラプラス近似を使うため、比較だけで誤判定率の妥当性を確認することはできません。</p>
+</details>
+<p><a href="../monaghan/final_inputs.csv">原著・再推定値と換算</a>　<a
+href="../monaghan/final_decisions.csv">全条件の集計と区間</a>　<a
+href="../monaghan/final_control_rates.csv">他の効果を維持した検証</a>　<a
+href="../monaghan/final_agreement.csv">別実装との照合</a></p>
+<h2 id="referents">16語は何枚の絵に対応するか</h2>
+<p>ラベル数の比較では、同じ絵に付けた2語の難しさが似るかもしれません。原著の16語は10個の絵に対応します。1ラベルの絵が4個、2ラベルの絵が6個です。1枚の絵につき1人8回答なので、80人×64語なら40枚の絵に対して1人320回答になります。</p>
+<p><strong>絵ごとに比較条件をそろえる方法を検証しました。</strong>
+各絵で事前に決めた1語から1人4回答ずつを取り、絵ごとに全員の正答数を合計します。1ラベルの絵と2ラベルの絵で正答数の順位を比較する<a
+href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/wilcox.test.html">両側の正確な順位和検定</a>を使いました。課題の長さは変わらず、検定に使う回答は半分です。GLMMの係数と平均正答率差の推定には引き続き全回答を使います。</p>
+<h3
+id="別の乱数で確認した検出力と偽陽性率">別の乱数で確認した検出力と偽陽性率</h3>
+<div class="scroll" tabindex="0">
+<table>
+<thead>
+<tr>
+<th style="text-align:left;">
+配分
+</th>
+<th style="text-align:right;">
+絵の数<br>1ラベル / 2ラベル
+</th>
+<th style="text-align:right;">
+偽陽性率（%）<br>差なし
+</th>
+<th style="text-align:right;">
+検出力（%）<br>掲載値
+</th>
+<th style="text-align:right;">
+検出力（%）<br>効果を半減
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left;">
+80人 × 16語
+</td>
+<td style="text-align:right;">
+4 / 6
+</td>
+<td style="text-align:right;">
+3.48（3.19〜3.78）
+</td>
+<td style="text-align:right;">
+22.14（21.48〜22.80）
+</td>
+<td style="text-align:right;">
+7.81（7.39〜8.24）
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+80人 × 64語
+</td>
+<td style="text-align:right;">
+16 / 24
+</td>
+<td style="text-align:right;">
+3.76（3.47〜4.07）
+</td>
+<td style="text-align:right;">
+83.02（82.42〜83.61）
+</td>
+<td style="text-align:right;">
+28.70（27.99〜29.42）
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+160人 × 32語
+</td>
+<td style="text-align:right;">
+8 / 12
+</td>
+<td style="text-align:right;">
+3.74（3.44〜4.05）
+</td>
+<td style="text-align:right;">
+50.84（50.04〜51.63）
+</td>
+<td style="text-align:right;">
+15.05（14.49〜15.62）
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+320人 × 16語
+</td>
+<td style="text-align:right;">
+4 / 6
+</td>
+<td style="text-align:right;">
+3.68（3.39〜3.99）
+</td>
+<td style="text-align:right;">
+24.62（23.94〜25.31）
+</td>
+<td style="text-align:right;">
+8.80（8.36〜9.26）
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="result">
+<p><strong>80人×64語だけが、掲載値の下で偽陽性率の上限5%と検出力の下限80%を満たしました。</strong>
+検出力は83.02%、偽陽性率は3.76%です。ラベル数の対数オッズ比だけを半分にすると、想定する正答率差は−6.15から−2.84ポイントへ、検出力は28.70%へ下がりました。効果が半分の条件でも両基準を満たす配分はありません。</p>
+</div>
+<p>各欄は32,768件、計393,216件です。括弧内は12個の割合を同時に扱った95%モンテカルロ区間です。両側の検定水準を事前に4%に固定し、偽陽性率が5%以下かを確認しました。ここでは他の係数を固定し、ラベル数の効果だけを動かしています。前の表では3効果すべてを半減しているため、半減時の数値は直接比較できません。</p>
+<details>
+<summary>
+同じ研究で検定を変えたときの誤判定と、使える条件を見る
+</summary>
+<p>語ごとの切片分散を0.27に保ち、同じ絵を指す2語の切片相関を0または0.5と仮定しました。0.5は原著の推定値ではありません。各行2,048件の同じ回答で、ラベル数の真の効果がゼロのときの有意判定率を比較しました。</p>
+<div class="scroll" tabindex="0">
+<table>
+<thead>
+<tr>
+<th style="text-align:left;">
+配分
+</th>
+<th style="text-align:right;">
+同じ絵の語の相関
+</th>
+<th style="text-align:right;">
+Wald 5%
+</th>
+<th style="text-align:right;">
+Wald 4%
+</th>
+<th style="text-align:right;">
+語数で補正
+</th>
+<th style="text-align:right;">
+絵ごとの検定
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left;">
+80人 × 16語
+</td>
+<td style="text-align:right;">
+0.0
+</td>
+<td style="text-align:right;">
+9.33%
+</td>
+<td style="text-align:right;">
+8.15%
+</td>
+<td style="text-align:right;">
+4.74%
+</td>
+<td style="text-align:right;">
+3.66%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+80人 × 64語
+</td>
+<td style="text-align:right;">
+0.0
+</td>
+<td style="text-align:right;">
+6.01%
+</td>
+<td style="text-align:right;">
+4.44%
+</td>
+<td style="text-align:right;">
+3.61%
+</td>
+<td style="text-align:right;">
+3.81%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+160人 × 32語
+</td>
+<td style="text-align:right;">
+0.0
+</td>
+<td style="text-align:right;">
+6.54%
+</td>
+<td style="text-align:right;">
+5.22%
+</td>
+<td style="text-align:right;">
+3.86%
+</td>
+<td style="text-align:right;">
+3.66%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+320人 × 16語
+</td>
+<td style="text-align:right;">
+0.0
+</td>
+<td style="text-align:right;">
+8.11%
+</td>
+<td style="text-align:right;">
+6.93%
+</td>
+<td style="text-align:right;">
+3.08%
+</td>
+<td style="text-align:right;">
+3.08%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+80人 × 16語
+</td>
+<td style="text-align:right;">
+0.5
+</td>
+<td style="text-align:right;">
+12.40%
+</td>
+<td style="text-align:right;">
+10.79%
+</td>
+<td style="text-align:right;">
+6.49%
+</td>
+<td style="text-align:right;">
+4.15%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+80人 × 64語
+</td>
+<td style="text-align:right;">
+0.5
+</td>
+<td style="text-align:right;">
+6.79%
+</td>
+<td style="text-align:right;">
+5.62%
+</td>
+<td style="text-align:right;">
+4.69%
+</td>
+<td style="text-align:right;">
+3.76%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+160人 × 32語
+</td>
+<td style="text-align:right;">
+0.5
+</td>
+<td style="text-align:right;">
+8.35%
+</td>
+<td style="text-align:right;">
+7.03%
+</td>
+<td style="text-align:right;">
+5.18%
+</td>
+<td style="text-align:right;">
+3.17%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+320人 × 16語
+</td>
+<td style="text-align:right;">
+0.5
+</td>
+<td style="text-align:right;">
+11.08%
+</td>
+<td style="text-align:right;">
+9.38%
+</td>
+<td style="text-align:right;">
+5.42%
+</td>
+<td style="text-align:right;">
+2.78%
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>80人×16語で相関0.5の場合、Wald検定を5%から4%に変更しても、偽陽性率は12.40%から10.79%にとどまりました。語数を使って基準を厳しくした試案でも6.49%でした。絵ごとの検定では4.15%で、通常のWald検定からの変化は−8.25ポイント（対応のあるモンテカルロ標準誤差0.65ポイント）です。その反面、同じ配分・相関で掲載値を仮定したときの検出率は50.93%から22.95%に下がりました。</p>
+<p>絵ごとの検定は、差がないとき、同じ参加者集団のもとで採用した語の正答数の分布が絵の間で交換可能であることを前提とします。語を1つに絞ると、使わない第2の語との相関は採用語の周辺分布に影響しません。このため独立確認では採用語の回答だけを生成しました。実際のデータでは話者、提示位置や反復による学習、絵の選び方に系統差があれば、この条件は崩れ得ます。検定はラベル数による分布差を調べる補助的な方法で、非有意から同等性は判断できません。</p>
+</details>
+<p><a
+href="../monaghan/referent_paired.csv">同じ回答による検定の比較</a>　<a
+href="../monaghan/referent_confirm.csv">新しい標本による確認</a></p>
+<h2 id="forms">並行フォームで平均点が近ければ交換できるか</h2>
+<p>平均正答率や合格率の差が実用上小さいか、得点帯の構成に差があるか、同じ人の合否が一致するかを分けて調べました。得点分布全体の一致や、古典的テスト理論での厳密な平行性までは検定していません。</p>
+<p><a
+href="https://doi.org/10.1093/applin/amae087">Hamadaらの語彙研究</a>の公開データから再推定した、意味再認の2パラメータ・ロジスティックモデルを用いました。1,220人が各30問に回答したデータに基づく50項目の推定値です。<strong>ここでのフォームは新たに構成した仮想例です。</strong>
+原著の冊子や、再認と再生の形式間の同等性は検証していません。</p>
+<p>50項目を重複のない25問ずつに分け、各冊に5つの語彙頻度帯から5問ずつ入れました。5万回の分割候補のうち、平均差の絶対値が0.25ポイント未満だった1,640回を対象に、能力−2から＋2まで0.5刻みの9点での最大絶対差が最小と最大の2組を選びました。後者は平均だけで判断することの限界を調べる反例です。</p>
+<h3 id="能力別に見た正答率差b-a">能力別に見た正答率差（B − A）</h3>
+<div class="scroll" tabindex="0" aria-label="能力別の予測正答率差の図">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 365" width="100%" role="img" aria-labelledby="ct cd">
+<title id="ct">
+能力別の予測正答率差
+</title>
+<desc id="cd">差をそろえた組は各点でほぼゼロ。反例は低い能力でマイナス11.66ポイント、高い能力でプラス4ポイント。</desc>
+<rect x="80" y="50" width="660" height="140" fill="#eef5f2"/>
+<g font-size="15" fill="#254553"><path d="M80 50 H740" stroke="#aabbbc" stroke-dasharray="5 5"/><text x="66" y="55" text-anchor="end">＋5</text><path d="M80 120 H740" stroke="#50656f" stroke-dasharray="0"/><text x="66" y="125" text-anchor="end">0</text><path d="M80 190 H740" stroke="#aabbbc" stroke-dasharray="5 5"/><text x="66" y="195" text-anchor="end">−5</text><path d="M80 260 H740" stroke="#aabbbc" stroke-dasharray="5 5"/><text x="66" y="265" text-anchor="end">−10</text><text x="80" y="317" text-anchor="middle">−2</text><text x="245" y="317" text-anchor="middle">−1</text><text x="410" y="317" text-anchor="middle">0</text><text x="575" y="317" text-anchor="middle">＋1</text><text x="740" y="317" text-anchor="middle">＋2</text><polyline fill="none" points="80,121.02 162.5,121.19 245,122.79 327.5,121.35 410,118.83 492.5,117.94 575,119.17 657.5,121.13 740,122.11" stroke="#168476" stroke-width="3"/><circle cx="80" cy="121.022" r="4" fill="#168476"/><circle cx="162.5" cy="121.193" r="4" fill="#168476"/><circle cx="245" cy="122.79" r="4" fill="#168476"/><circle cx="327.5" cy="121.352" r="4" fill="#168476"/><circle cx="410" cy="118.827" r="4" fill="#168476"/><circle cx="492.5" cy="117.939" r="4" fill="#168476"/><circle cx="575" cy="119.171" r="4" fill="#168476"/><circle cx="657.5" cy="121.134" r="4" fill="#168476"/><circle cx="740" cy="122.11" r="4" fill="#168476"/><polyline fill="none" points="80,283.2 162.5,226.92 245,173.61 327.5,129.03 410,96.56 492.5,76.08 575,65.45 657.5,62.34 740,64.73" stroke="#453781" stroke-width="3"/><circle cx="80" cy="283.202" r="4" fill="#453781"/><circle cx="162.5" cy="226.924" r="4" fill="#453781"/><circle cx="245" cy="173.606" r="4" fill="#453781"/><circle cx="327.5" cy="129.027" r="4" fill="#453781"/><circle cx="410" cy="96.5597" r="4" fill="#453781"/><circle cx="492.5" cy="76.0763" r="4" fill="#453781"/><circle cx="575" cy="65.4452" r="4" fill="#453781"/><circle cx="657.5" cy="62.341" r="4" fill="#453781"/><circle cx="740" cy="64.7308" r="4" fill="#453781"/><text x="80" y="25">差（ポイント）</text><text x="738" y="25" text-anchor="end" fill="#453781">反例</text>
+<text x="736" y="145" fill="#146c62" text-anchor="end">能力別の差を抑えた組</text>
+<text x="94" y="277" fill="#453781">−11.66</text>
+<text x="405" y="351" text-anchor="middle">能力（平均0、標準偏差1）</text></g>
+</svg>
+</div>
+<p>薄緑は平均で仮定した±5ポイントを比較の目安として示しています。点は能力値を固定したモデル上の期待値です。線は隣接する点を結んでいます。能力別の差を抑えた組では9点の最大絶対差が0.20ポイントでしたが、反例では<strong>全体平均が＋0.20ポイントでも、能力−2で−11.66ポイント</strong>でした。低い能力帯で相対的にBが難しくなる例です。差を抑えた組でも、能力−2の測定標準誤差はAで0.49、Bで0.42です。</p>
+<h2 id="order">合格率が同じことと、個人の合否が一致すること</h2>
+<p>語彙学習の交差GLMMと区別し、固定した2冊の得点を直接比べます。計86,016件の研究を生成しました。主な比較では同じ人が両方を受検し、受検順を半数ずつ入れ替えました。各人の正答率差を用い、順序別の平均を等しく重みづけし、対応のある差の標準誤差と自由度を調整した
+t
+区間を使いました。平均の同等性は仮の±5ポイントで判定しています。項目は固定し、各研究で受検者を標準正規の能力分布から新たに抽出しました。真の平均差がちょうど±5ポイントになるようにBの難易度を動かした6条件では、誤って同等と判定した割合は3.66〜4.30%でした。</p>
+<div class="scroll" tabindex="0">
+<table>
+<thead>
+<tr>
+<th style="text-align:left;">
+フォームの組
+</th>
+<th style="text-align:right;">
+人数
+</th>
+<th style="text-align:right;">
+平均の同等性<br>±5ポイント
+</th>
+<th style="text-align:right;">
+平均の同等性<br>±3ポイント
+</th>
+<th style="text-align:right;">
+合格率の有意差<br>18問以上
+</th>
+<th style="text-align:right;">
+合格率の有意差<br>20問以上
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left;">
+差を抑えた組
+</td>
+<td style="text-align:right;">
+80
+</td>
+<td style="text-align:right;">
+99.02%
+</td>
+<td style="text-align:right;">
+62.92%
+</td>
+<td style="text-align:right;">
+3.15%
+</td>
+<td style="text-align:right;">
+2.93%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+反例
+</td>
+<td style="text-align:right;">
+80
+</td>
+<td style="text-align:right;">
+97.92%
+</td>
+<td style="text-align:right;">
+48.61%
+</td>
+<td style="text-align:right;">
+3.91%
+</td>
+<td style="text-align:right;">
+20.46%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+差を抑えた組
+</td>
+<td style="text-align:right;">
+320
+</td>
+<td style="text-align:right;">
+100.00%
+</td>
+<td style="text-align:right;">
+99.95%
+</td>
+<td style="text-align:right;">
+3.37%
+</td>
+<td style="text-align:right;">
+3.76%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+反例
+</td>
+<td style="text-align:right;">
+320
+</td>
+<td style="text-align:right;">
+100.00%
+</td>
+<td style="text-align:right;">
+99.85%
+</td>
+<td style="text-align:right;">
+7.13%
+</td>
+<td style="text-align:right;">
+74.41%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+差を抑えた組
+</td>
+<td style="text-align:right;">
+1,280
+</td>
+<td style="text-align:right;">
+100.00%
+</td>
+<td style="text-align:right;">
+100.00%
+</td>
+<td style="text-align:right;">
+4.54%
+</td>
+<td style="text-align:right;">
+4.86%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+反例
+</td>
+<td style="text-align:right;">
+1,280
+</td>
+<td style="text-align:right;">
+100.00%
+</td>
+<td style="text-align:right;">
+100.00%
+</td>
+<td style="text-align:right;">
+14.53%
+</td>
+<td style="text-align:right;">
+99.93%
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>各行は4,096回の研究のうち、各判定に至った割合です。合格率の差は<a
+href="https://cran.csail.mit.edu/web/packages/exact2x2/vignettes/exactMcNemar.pdf">対応のある二値データの正確McNemar検定</a>で調べました。Aだけ合格する人とBだけ合格する人の比率を比べます。非有意でも、個々人の合否が一致する保証にはなりません。</p>
+<p><strong>320人の反例</strong>　平均正答率の同等性は4,096回すべてで支持されました。一方で20問以上を合格とすると、合格率の差を74.41%の研究で検出しました。18問以上なら7.13%です。合格点は例示用で、都合のよい方を結果から選べません。</p>
+<h3
+id="合格率の差が小さいと積極的に示せるか">合格率の差が小さいと積極的に示せるか</h3>
+<p><strong>差を抑えた組で20問以上を合格とすると、320人では合格率に有意差が出たのは3.76%です。しかし、合格率差が±5ポイント以内と示せた研究は4,096回中0回でした。</strong>
+1,280人でも58.11%にとどまりました。合格率の差に関するこの追加集計では、平均正答率とは別に、例として5ポイントを許容限度に置きました。実用上の基準は、合格者数の変化をどれだけ許せるかに基づいて決めます。</p>
+<details>
+<summary>
+合格率の同等性を保守的に検証した方法と結果
+</summary>
+<p>BとAの合格率差は「Bだけ合格する確率」から「Aだけ合格する確率」を引いた値です。上限には前者の片側98%上限から後者の片側98%下限を引き、下限には逆向きの端を使いました。各確率に二項分布の正確な限界を使うと、各方向で誤りが起こる確率は最大で2%＋2%です。この区間が許容域内に収まることを求めました。保守的な方法で、今回の標本数で同等性を示せなかったことから合格率が違うとは結論できません。</p>
+<div class="scroll" tabindex="0">
+<table>
+<thead>
+<tr>
+<th style="text-align:left;">
+フォームの組
+</th>
+<th style="text-align:right;">
+人数
+</th>
+<th style="text-align:right;">
+18問以上で同等
+</th>
+<th style="text-align:right;">
+20問以上で同等
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left;">
+差を抑えた組
+</td>
+<td style="text-align:right;">
+80
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+反例
+</td>
+<td style="text-align:right;">
+80
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+差を抑えた組
+</td>
+<td style="text-align:right;">
+320
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+反例
+</td>
+<td style="text-align:right;">
+320
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+差を抑えた組
+</td>
+<td style="text-align:right;">
+1,280
+</td>
+<td style="text-align:right;">
+66.11%
+</td>
+<td style="text-align:right;">
+58.11%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+反例
+</td>
+<td style="text-align:right;">
+1,280
+</td>
+<td style="text-align:right;">
+44.14%
+</td>
+<td style="text-align:right;">
+0.00%
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</details>
+<h3 id="人ずつの合否に何が起きるか">1人ずつの合否に何が起きるか</h3>
+<div class="scroll" tabindex="0">
+<table>
+<thead>
+<tr>
+<th style="text-align:left;">
+フォームの組
+</th>
+<th style="text-align:right;">
+合格点
+</th>
+<th style="text-align:right;">
+A合格率
+</th>
+<th style="text-align:right;">
+B合格率
+</th>
+<th style="text-align:right;">
+AとBで不一致
+</th>
+<th style="text-align:right;">
+Aの反復で不一致
+</th>
+<th style="text-align:right;">
+Bの反復で不一致
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left;">
+差を抑えた組
+</td>
+<td style="text-align:right;">
+18問以上
+</td>
+<td style="text-align:right;">
+61.96%
+</td>
+<td style="text-align:right;">
+61.73%
+</td>
+<td style="text-align:right;">
+23.06%
+</td>
+<td style="text-align:right;">
+23.30%
+</td>
+<td style="text-align:right;">
+22.81%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+差を抑えた組
+</td>
+<td style="text-align:right;">
+20問以上
+</td>
+<td style="text-align:right;">
+38.11%
+</td>
+<td style="text-align:right;">
+38.29%
+</td>
+<td style="text-align:right;">
+24.66%
+</td>
+<td style="text-align:right;">
+24.73%
+</td>
+<td style="text-align:right;">
+24.59%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+反例
+</td>
+<td style="text-align:right;">
+18問以上
+</td>
+<td style="text-align:right;">
+61.07%
+</td>
+<td style="text-align:right;">
+62.44%
+</td>
+<td style="text-align:right;">
+23.74%
+</td>
+<td style="text-align:right;">
+26.47%
+</td>
+<td style="text-align:right;">
+20.44%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+反例
+</td>
+<td style="text-align:right;">
+20問以上
+</td>
+<td style="text-align:right;">
+34.09%
+</td>
+<td style="text-align:right;">
+41.78%
+</td>
+<td style="text-align:right;">
+25.63%
+</td>
+<td style="text-align:right;">
+26.14%
+</td>
+<td style="text-align:right;">
+22.84%
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>この表は、能力分布と正答確率から積分した1人当たりの確率を示します。同じ冊子を独立に受け直す場合にも測定誤差があります。不一致すべてを冊子の違いに帰すことはできません。再受検の記憶や学習効果はこの計算に含めていません。</p>
+<p><strong>受検順の影響</strong>　差を抑えた組で2回目に＋0.4ロジットの練習効果を仮定すると、全員A→Bでは期待差が＋4.85ポイント、ABとBAを半々にすると−0.05ポイントでした。この仮定に限った比較です。方向別の持ち越しや選択的な再受検は未検証です。</p>
+<h2 id="bands">受検者層が変わると、得点帯の構成はどう変わるか</h2>
+<p>前の合格点をそのまま使い、正答数を「17問以下」「18〜19問」「20問以上」に分けました。同じ人が受けたAとBについて、3つの区分の割合がすべて等しいかを<a
+href="https://www.stata.com/manuals/rsymmetry.pdf">Stuart–Maxwellの周辺同質性検定</a>で調べました。少なくとも1つの区分に違いがあると、検出できる可能性があります。</p>
+<p><strong>反例での得点帯の違い</strong>　基準の受検者層では、平均正答率の差はわずか＋0.20ポイントですが、18〜19問の層がBで少なく、20問以上の層が多くなります。下の表はモデルから求めた母集団の割合です。</p>
+<div class="scroll" tabindex="0">
+<table>
+<thead>
+<tr>
+<th style="text-align:left;">
+得点帯
+</th>
+<th style="text-align:right;">
+A
+</th>
+<th style="text-align:right;">
+B
+</th>
+<th style="text-align:right;">
+B − A（ポイント）
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left;">
+17問以下
+</td>
+<td style="text-align:right;">
+38.93%
+</td>
+<td style="text-align:right;">
+37.56%
+</td>
+<td style="text-align:right;">
+-1.37
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+18〜19問
+</td>
+<td style="text-align:right;">
+26.98%
+</td>
+<td style="text-align:right;">
+20.66%
+</td>
+<td style="text-align:right;">
+-6.32
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+20問以上
+</td>
+<td style="text-align:right;">
+34.09%
+</td>
+<td style="text-align:right;">
+41.78%
+</td>
+<td style="text-align:right;">
++7.69
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>一人ずつ見ると、反例で得点帯が変わるのは41.01%、20問以上の合否が変わるのは25.63%です。後者には、同じ冊子の独立な再受検でも生じる不一致が含まれます。AとBそれぞれを受け直した場合の平均は24.49%で、異なる冊子に替えた場合との差は1.13ポイントです。差は丸める前の値から計算しました。</p>
+<h3
+id="同じ2冊を別の受検者層で使うとき">同じ2冊を別の受検者層で使うとき</h3>
+<p>能力の標準偏差を1に保ち、平均を−1、0、＋1に変えました。実在する学校や習熟度の区分とは対応付けていません。右端の列は320人の研究を繰り返して得点帯の分布差を検出する割合です。</p>
+<div class="scroll" tabindex="0">
+<table>
+<thead>
+<tr>
+<th style="text-align:left;">
+フォームの組
+</th>
+<th style="text-align:right;">
+平均能力
+</th>
+<th style="text-align:right;">
+平均正答率差<br>（ポイント）
+</th>
+<th style="text-align:right;">
+20問以上の合格率差<br>（ポイント）
+</th>
+<th style="text-align:right;">
+3区分の差の検出率
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left;">
+差を抑えた組
+</td>
+<td style="text-align:right;">
+−1
+</td>
+<td style="text-align:right;">
+-0.09
+</td>
+<td style="text-align:right;">
++0.02
+</td>
+<td style="text-align:right;">
+5.43%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+差を抑えた組
+</td>
+<td style="text-align:right;">
+0
+</td>
+<td style="text-align:right;">
+-0.01
+</td>
+<td style="text-align:right;">
++0.18
+</td>
+<td style="text-align:right;">
+5.07%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+差を抑えた組
+</td>
+<td style="text-align:right;">
+＋1
+</td>
+<td style="text-align:right;">
+0.00
+</td>
+<td style="text-align:right;">
++0.20
+</td>
+<td style="text-align:right;">
+5.00%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+反例
+</td>
+<td style="text-align:right;">
+−1
+</td>
+<td style="text-align:right;">
+-4.72
+</td>
+<td style="text-align:right;">
++2.71
+</td>
+<td style="text-align:right;">
+31.47%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+反例
+</td>
+<td style="text-align:right;">
+0
+</td>
+<td style="text-align:right;">
++0.20
+</td>
+<td style="text-align:right;">
++7.69
+</td>
+<td style="text-align:right;">
+69.76%
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+反例
+</td>
+<td style="text-align:right;">
+＋1
+</td>
+<td style="text-align:right;">
++2.83
+</td>
+<td style="text-align:right;">
++9.58
+</td>
+<td style="text-align:right;">
+89.64%
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>平均能力−1の反例では、Bは平均正答率が4.72ポイント低い一方、20問以上を取れる割合は2.71ポイント高くなりました。平均と合格率で差の向きが逆になるため、利用する集団と得点の用途を先に定める必要があります。</p>
+<details>
+<summary>
+同質性の検定と誤判定率の確認方法を見る
+</summary>
+<p>能力ごとの得点確率から、両方の冊子でどの得点帯に入るかを表す3行3列の確率を求めました。各人の対応を保ち、1研究につき80、320、1,280人の表を生成しました。順序効果は仮定していません。基準の受検者層の反例で、分布差の検出率は順に20.36%、69.76%、99.92%でした。</p>
+<p>各条件32,768回です。2組×3集団×3人数に加え、対応関係に非対称な部分を残しながら得点帯の割合を等しくした18条件を使いました。名目5%で偽陽性率は4.61〜5.08%でした。全条件で上限5%を確認したとは言えません。計1,179,648件の分割表のうち80人の条件の4件で、区分をまたぐ人数が不足して検定できず、分母に残しました。集計にはこれらをすべて棄却とした場合も含めています。</p>
+<p>非有意でも得点帯が実用上同等かは未確定です。3区分の構成が一致しても、個人の得点、全26通りの点数の分布、各能力帯での測定精度が一致するとは限りません。</p>
+</details>
+<p><a
+href="../parallel_populations.csv">受検者層ごとの得点と合否</a>　<a
+href="../parallel_homogeneity.csv">得点帯の同質性と対照条件</a></p>
+<p><strong>今回判断できる範囲</strong>　固定した冊子間の平均差と、得点帯の構成や合否の違いを評価しました。実際の交換可能性には内容の共通性、能力帯・下位集団別の得点と測定精度、合格点付近の一致、等化の妥当性の確認が必要です。<a
+href="https://www.testingstandards.net/uploads/7/6/6/4/76643089/standards_2014edition.pdf#page=115">教育・心理テストの基準5.12、5.13</a>を参照してください。実際のフォームによる独立受検者の検証、項目パラメタ推定の不確かさは残ります。</p>
+<p><a href="../parallel_items.csv">冊子の項目配分</a>　<a
+href="../parallel_profiles.csv">能力別の正答率と測定精度</a>　<a
+href="../parallel_expected.csv">合否と受検順の期待値</a>　<a
+href="../parallel_decisions.csv">フォームの全判定率</a>　<a
+href="../README.md#from-non-significant-glmm-terms-to-new-studies-and-fixed-form-checks">再現手順</a></p>
+</body>
+</html>

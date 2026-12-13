@@ -19,7 +19,8 @@ fit_single_dataset <- function(
   spec,
   engine_use = spec$engine,
   re_structure = spec$analysis_re,
-  fast_stage = FALSE
+  fast_stage = FALSE,
+  stan_control = NULL
 ) {
   des <- spec$dgp$design
   chance_fit <- if (spec$analysis_link == "match_dgp") spec$dgp$chance else 0.0
@@ -81,7 +82,7 @@ fit_single_dataset <- function(
       fit_via_stan_hmc(
         df = df, X = X, Z_s = Z_s, Z_i = Z_i, Z_t = Z_t,
         chance = chance_fit, corr_mode = corr_mode,
-        spec = spec, eff_idx = eff_idx
+        spec = spec, eff_idx = eff_idx, stan_control = stan_control
       )
     } else {
       cli::cli_abort("Unknown engine {.val {engine_use}}.")
@@ -492,6 +493,7 @@ prepare_cpp_schedule_cache <- function(spec, schedule) {
     iid = iid,
     tid = tid,
     mu_trial = dgp$mu_cells[cid],
+    adjustments = trial_adjustments(dgp, tr),
     zs_dgp = des$Z_subj_cells[cid, , drop = FALSE],
     zi_dgp = des$Z_item_cells[cid, , drop = FALSE],
     zt_dgp = if (has_t) des$Z_testlet_cells[cid, , drop = FALSE] else NULL,
@@ -565,7 +567,7 @@ simulate_fast_y_keep <- function(cache) {
       trial_testlet_effect(cache, cache$ns, cache$nt, cache$sid, cache$tid)
   }
 
-  prob <- cache$chance_dgp + (1.0 - cache$chance_dgp) * stats::plogis(eta)
+  prob <- trial_probabilities(eta, cache$chance_dgp, cache$adjustments)
   y <- stats::rbinom(length(prob), size = 1L, prob = prob)
 
   keep <- observed_trials(cache$design, cache$sid, cache$ns)
@@ -895,13 +897,13 @@ execute_single_replication <- function(
        patterns = patterns)
 }
 
-#' Evaluate Monte Carlo Replications at a Single (n_subj, n_item) Design Point
+#' Estimate Performance for One Combination of Participants and Items
 #'
-#' Runs `nsim` independent Monte Carlo simulations with reproducible
-#' L'Ecuyer-CMRG substreams and computes both unconditional (`effective_*`) and
-#' valid-fit conditional (`conditional_*`) inferential/precision metrics,
-#' percentage-point accuracy difference intervals, convergence/error breakdowns,
-#' and Morris et al. (2019) Monte Carlo uncertainty intervals.
+#' Simulate `nsim` studies at fixed participant and item counts. Compare
+#' rates based on all attempts (`effective_*`) with those based on valid
+#' fits (`conditional_*`). Inspect estimation failures and Monte Carlo
+#' intervals before interpreting power or precision. For separate checks
+#' under the planned effect and the null, see [validate_design_point()].
 #'
 #' @param spec A `"glmmplanr_spec"` object.
 #' @param n_subj Number of subjects.
@@ -909,7 +911,8 @@ execute_single_replication <- function(
 #' @param nsim Number of Monte Carlo replications.
 #' @param engine_use Estimation backend to execute (`spec$stage1_engine` or
 #'   `spec$engine`).
-#' @param fast_stage Logical; whether to use Stage-1 fast tolerances.
+#' @param fast_stage Use the screening settings for faster approximate fits
+#'   where supported. Leave `FALSE` for final verification.
 #' @param stream_seeds List of `nsim` L'Ecuyer-CMRG substream seeds (or integer
 #'   master seed).
 #' @param data_fn Optional custom data-generating function `function(schedule, spec)`
@@ -917,13 +920,16 @@ execute_single_replication <- function(
 #'   [simulate_dgp_data()] with binary `y`, `subj_id`, `item_id`, and `cell_id`)
 #'   for evaluating structural misspecification such as ability-dependent
 #'   dropout, item-specific guessing, or non-normal random effects. Default
-#'   `NULL` uses the built-in parametric DGP in `spec$dgp`.
+#'   `NULL` uses the model in `spec$dgp`.
 #'   IDs must be positive integers within the scheduled subject, item and cell
 #'   ranges. For testlet designs, omitted `testlet_id` values are recovered from
 #'   the scheduled item-to-passage mapping; supplied `testlet_id` or `testlet`
 #'   columns must agree with that mapping.
 #' @param verbose Logical; display a live `cli` progress bar with ETA across
 #'   replications (default `FALSE`).
+#' @param keep_estimates If TRUE, retain each target estimate, standard
+#'   error and validity flag in the `estimates` attribute. Fixed-design
+#'   validation stores these by condition in its settings for [compare_alpha()].
 #' @param true_target Optional finite numeric scalar (or `NA`) on `spec$scale`
 #'   giving the true target effect when `data_fn` modifies the data-generating
 #'   process. When `data_fn` is supplied and `true_target` is `NULL`,
@@ -961,7 +967,8 @@ evaluate_design_point <- function(
   stream_seeds = 1L,
   data_fn = NULL,
   verbose = FALSE,
-  true_target = NULL
+  true_target = NULL,
+  keep_estimates = FALSE
 ) {
   if (uses_box_muller()) {
     return(isolated_seeded_call("evaluate_design_point", environment(), match.call()))
@@ -973,6 +980,7 @@ evaluate_design_point <- function(
     cli::cli_abort("{.arg data_fn} must be NULL or a function of {.code (schedule, spec)}.")
   }
   if (!rlang::is_bool(fast_stage)) cli::cli_abort("{.arg fast_stage} must be TRUE or FALSE.")
+  if (!rlang::is_bool(keep_estimates)) cli::cli_abort("keep_estimates must be TRUE or FALSE.")
   if (!rlang::is_bool(verbose)) cli::cli_abort("{.arg verbose} must be TRUE or FALSE.")
   n_subj <- validate_positive_int(n_subj, "n_subj", 1L)
   n_item <- validate_positive_int(n_item, "n_item", 1L)
@@ -1118,6 +1126,13 @@ evaluate_design_point <- function(
   }
 
   out[pattern_columns] <- as.list(patterns)
+  if (keep_estimates) {
+    mult <- if (spec$scale == "pp") 100 else 1
+    attr(out, "estimates") <- data.frame(
+      estimate = if (spec$scale == "logit") est_vec else mult * pest_vec,
+      std_error = if (spec$scale == "logit") se_vec else mult * pse_vec,
+      valid = valid_target_fit(est_vec, se_vec, conv_vec, status_vec, pest_vec, pse_vec, spec$scale))
+  }
   out
 }
 
@@ -1149,6 +1164,10 @@ summarize_mc_metrics <- function(
   valid_gate_override = NULL
 ) {
   des <- spec$dgp$design
+  if (!is.null(spec$dgp$trial_process) && is.null(true_override)) {
+    s <- generate_design_schedule(des, n_subj, n_item)
+    if (s$identifiable) spec <- schedule_target(spec, s) else true_override <- list(target = NA_real_)
+  }
   z_crit <- stats::qnorm(1 - spec$alpha / 2)
   if (is.null(true_override)) {
     true_b <- spec$true_beta
@@ -1571,8 +1590,16 @@ probability_contrast_null_status <- function(dgp, weights, scale, prob_estimand 
   w_scale <- max(abs(weights))
   w_unit <- weights / w_scale
   g <- dgp$chance
-  lower_u <- sum(w_unit[w_unit < 0]) + g * sum(w_unit[w_unit > 0])
-  upper_u <- sum(w_unit[w_unit > 0]) + g * sum(w_unit[w_unit < 0])
+  a <- dgp$position_distribution
+  floor_p <- g
+  ceiling_p <- 1
+  if (!is.null(a)) {
+    rate <- drop(a$weights %*% a$lapse)
+    floor_p <- (1 - rate) * g + rate * a$q
+    ceiling_p <- (1 - rate) + rate * a$q
+  }
+  lower_u <- sum(pmin(w_unit, 0) * ceiling_p) + sum(pmax(w_unit, 0) * floor_p)
+  upper_u <- sum(pmax(w_unit, 0) * ceiling_p) + sum(pmin(w_unit, 0) * floor_p)
   mult <- if (identical(scale, "pp")) 100.0 else 1.0
   lower <- lower_u * w_scale * mult
   upper <- upper_u * w_scale * mult
@@ -1639,14 +1666,14 @@ probability_contrast_null_status <- function(dgp, weights, scale, prob_estimand 
   p_null <- dgp_cell_probabilities(trial_null, "marginal")
   resid_tol <- min(1e-8, 0.01 * min(-lower_u, upper_u))
   unit_null_resid <- abs(true_prob_effect(trial_null, w_unit, prob_estimand))
-  if (!is.finite(unit_null_resid) || unit_null_resid > resid_tol || any(p_null <= g | p_null >= 1.0)) {
+  if (!is.finite(unit_null_resid) || unit_null_resid > resid_tol || any(p_null <= floor_p | p_null >= ceiling_p)) {
     return(list(
       ok = FALSE,
       kind = "numerical_boundary",
       lower = lower,
       upper = upper,
       reason = sprintf(
-        paste0("Zero lies within the mathematical contrast range (", fmt_b, " to ", fmt_b, " %s), but calibrating a null requires extreme cell probabilities indistinguishable from %.4g or 1 in IEEE-754 double precision."),
+        paste0("In double precision, the required null probabilities round to their limits. Zero lies within the theoretical contrast range (", fmt_b, " to ", fmt_b, " %s) for chance = %.4g."),
         lower, upper, scale, g
       )
     ))
@@ -1735,6 +1762,13 @@ null_target_spec <- function(spec) {
 #'   supplied when `data_fn` is `NULL`. When `data_fn` is supplied and
 #'   `true_target` is `NULL`, `true_target` and `coverage` are set to `NA_real_`
 #'   because the custom generator's true targets are unverified.
+#' @param limits Optional named numeric vector of prespecified validation
+#'   limits. Supply `min_valid_rate` (observed valid fraction in every
+#'   condition), `min_coverage` (planned coverage lower bound among valid
+#'   intervals), and, when a null exists, `max_null_detection` (upper bound
+#'   on null detection under the specified failure policy). All are
+#'   proportions. Omit the last entry for an absolute probability. These
+#'   additional checks do not change the planned criterion or simulation.
 #' @return A data frame of class `glmmplanr_validation` with two rows
 #'   (`"null"` and `"planned"`) for contrasts with an attainable zero null
 #'   or logit targets, or one `"planned"` row when no zero null exists on the
@@ -1747,14 +1781,20 @@ null_target_spec <- function(spec) {
 #'   Wilson Monte Carlo intervals, plus the valid-fit count. Null detection
 #'   equals Type I error when `true_target == 0`.
 #'   Response-pattern counts follow [evaluate_design_point()].
-#'   Use [plot.glmmplanr_validation()] to display these results. Prespecify
-#'   validation tolerances and replication counts.
+#'   Use [plot.glmmplanr_validation()] to display these results. The
+#'   `validation_settings` attribute includes the seed, target specification
+#'   and limits. Save the complete result with [saveRDS()] for
+#'   [summary.glmmplanr_validation()] and [report_plan()]. Save any custom
+#'   generator separately. Use a fresh seed after selecting a candidate.
 #' @examples
 #' des <- design_crossed(list(condition = c("a", "b")))
 #' dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
 #' spec <- specify_target(dgp, "condition", criterion = "power", engine = "bayes_laplace")
-#' r <- validate_design_point(spec, 16, 8, nsim = 5L)
+#' # Illustrative limits and too few replications for a recommendation.
+#' r <- validate_design_point(spec, 16, 8, nsim = 5L,
+#'   limits = c(min_valid_rate = .9, min_coverage = .925, max_null_detection = .075))
 #' r[c("condition", "nsim", "n_valid", "decision_status", "detection", "coverage")]
+#' summary(r)
 #' @export
 validate_design_point <- function(
   spec,
@@ -1764,7 +1804,9 @@ validate_design_point <- function(
   seed = 2026L,
   data_fn = NULL,
   verbose = FALSE,
-  true_target = NULL
+  true_target = NULL,
+  limits = NULL,
+  keep_estimates = FALSE
 ) {
   if (uses_box_muller()) {
     return(isolated_seeded_call("validate_design_point", environment(), match.call()))
@@ -1784,7 +1826,18 @@ validate_design_point <- function(
   nsim <- validate_positive_int(nsim, "nsim", 1L)
   seed <- validate_integer_seed(seed, "seed")
   bases_pair <- allocate_stage_point_streams(seed, stage_slot = 1L, grid_ids = 1:2, stride = 2L)
+  if (!is.null(spec$dgp$trial_process)) {
+    spec <- schedule_target(spec, generate_design_schedule(spec$dgp$design, n_subj, n_item))
+  }
   has_null <- can_define_null_target(spec)
+  if (!is.null(limits)) {
+    required <- c("min_valid_rate", "min_coverage", if (has_null) "max_null_detection")
+    if (!is.numeric(limits) || !is.null(dim(limits)) || anyDuplicated(names(limits)) ||
+        !setequal(names(limits), required) || any(!is.finite(limits)) ||
+        any(limits <= 0 | limits > 1) || (has_null && limits[["max_null_detection"]] == 1)) {
+      cli::cli_abort("{.arg limits} must give one positive proportion for each of {.val {required}}. The null ceiling must be below one.")
+    }
+  }
   if (has_null) {
     specs <- list(null = null_target_spec(spec), planned = spec)
     bases <- bases_pair
@@ -1826,6 +1879,7 @@ validate_design_point <- function(
       stream_seeds = derive_rep_substreams(bases[[i]], nsim),
       data_fn = data_fn,
       verbose = verbose,
+      keep_estimates = keep_estimates,
       true_target = if (is.null(data_fn)) NULL else tt_i
     )
     cover <- if (is.finite(ev$coverage)) {
@@ -1833,7 +1887,7 @@ validate_design_point <- function(
     } else {
       c(lo = NA_real_, hi = NA_real_)
     }
-    data.frame(
+    row <- data.frame(
       condition = cond_nm,
       scale = sp$scale,
       true_target = tt_i,
@@ -1856,9 +1910,13 @@ validate_design_point <- function(
       rope_attainment = ev$rope_excl_prob,
       rope_attainment_lo = if (is.na(ev$rope_excl_prob)) NA_real_ else ev$rope_mc_lo,
       rope_attainment_hi = if (is.na(ev$rope_excl_prob)) NA_real_ else ev$rope_mc_hi,
+      top_error_reason = ev$top_error_reason,
+      singular_rate = ev$singular_rate,
       ev[pattern_columns],
       stringsAsFactors = FALSE
     )
+    if (keep_estimates) attr(row, "estimates") <- attr(ev, "estimates")
+    row
   })
   zero_truth_verified <- stats::setNames(vapply(names(specs), function(cnm) {
     sp_c <- specs[[cnm]]
@@ -1880,14 +1938,26 @@ validate_design_point <- function(
     FALSE
   }
   design <- spec$dgp$design
-  structure(do.call(rbind, rows), class = c("glmmplanr_validation", "data.frame"),
-    validation_settings = list(n_subj = n_subj, n_item = n_item,
+  # These formulas only reference design columns. Do not save their construction frames.
+  for (key in c("fixed_rhs", "subj_rhs", "item_rhs", "testlet_rhs")) {
+    if (!is.null(design[[key]])) environment(spec$dgp$design[[key]]) <- baseenv()
+  }
+  if (keep_estimates) {
+    estimates <- stats::setNames(lapply(rows, attr, "estimates"), names(specs))
+    for (i in seq_along(rows)) attr(rows[[i]], "estimates") <- NULL
+  }
+  out <- do.call(rbind, rows)
+  settings <- list(n_subj = n_subj, n_item = n_item,
+      seed = seed, spec = spec, custom_data = !is.null(data_fn), limits = limits,
       items_per_subject = if (is.null(design$items_per_subject)) n_item else design$items_per_subject,
       has_null = has_null, null_verified = null_verified,
       zero_truth_verified = zero_truth_verified,
       alpha = spec$alpha, mc_conf_level = spec$mc_conf_level,
       failure_policy = spec$failure_policy, criterion = spec$criterion, power_min = spec$power_min,
-      ci_width = spec$ci_width, ci_assurance = spec$ci_assurance, rope = spec$rope))
+      ci_width = spec$ci_width, ci_assurance = spec$ci_assurance, rope = spec$rope)
+  if (keep_estimates) settings$estimates <- estimates
+  structure(out, class = c("glmmplanr_validation", "data.frame"),
+    validation_settings = settings, validation_key = validation_key(out, settings))
 }
 
 resolve_validation_truth <- function(true_target, specs, data_fn, scale) {
@@ -1924,7 +1994,7 @@ resolve_validation_truth <- function(true_target, specs, data_fn, scale) {
   stats::setNames(as.numeric(true_target), cond_nms)
 }
 
-#' Stress-Test Analysis Models Under Maximal DGP Mismatch
+#' Compare Analysis Models for Data with Correlated Random Effects
 #'
 #' Generates paired datasets from the maximal correlated data-generating process
 #' (optionally under a null focal effect to inspect Type I error inflation) and

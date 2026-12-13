@@ -2,7 +2,7 @@
 % Please edit documentation in R/engines.R
 \name{evaluate_design_point}
 \alias{evaluate_design_point}
-\title{Evaluate Monte Carlo Replications at a Single (n_subj, n_item) Design Point}
+\title{Estimate Performance for One Combination of Participants and Items}
 \usage{
 evaluate_design_point(
   spec,
@@ -14,7 +14,8 @@ evaluate_design_point(
   stream_seeds = 1L,
   data_fn = NULL,
   verbose = FALSE,
-  true_target = NULL
+  true_target = NULL,
+  keep_estimates = FALSE
 )
 }
 \arguments{
@@ -29,7 +30,8 @@ evaluate_design_point(
 \item{engine_use}{Estimation backend to execute (\code{spec$stage1_engine} or
 \code{spec$engine}).}
 
-\item{fast_stage}{Logical; whether to use Stage-1 fast tolerances.}
+\item{fast_stage}{Use the screening settings for faster approximate fits
+where supported. Leave \code{FALSE} for final verification.}
 
 \item{stream_seeds}{List of \code{nsim} L'Ecuyer-CMRG substream seeds (or integer
 master seed).}
@@ -39,7 +41,7 @@ returning a trial \code{data.frame} (starting from \code{schedule$trials} or
 \code{\link[=simulate_dgp_data]{simulate_dgp_data()}} with binary \code{y}, \code{subj_id}, \code{item_id}, and \code{cell_id})
 for evaluating structural misspecification such as ability-dependent
 dropout, item-specific guessing, or non-normal random effects. Default
-\code{NULL} uses the built-in parametric DGP in \code{spec$dgp}.
+\code{NULL} uses the model in \code{spec$dgp}.
 IDs must be positive integers within the scheduled subject, item and cell
 ranges. For testlet designs, omitted \code{testlet_id} values are recovered from
 the scheduled item-to-passage mapping; supplied \code{testlet_id} or \code{testlet}
@@ -54,6 +56,10 @@ process. When \code{data_fn} is supplied and \code{true_target} is \code{NULL},
 truth-dependent diagnostics (\code{coverage}, \code{prob_coverage}, \code{bias}, \code{rmse},
 \code{type_m_error}, \code{type_s_error}, and \code{prob_diff_true_pp}) are returned as
 \code{NA_real_} rather than evaluated against \code{spec$true_effect_target}.}
+
+\item{keep_estimates}{If TRUE, retain each target estimate, standard
+error and validity flag in the \code{estimates} attribute. Fixed-design
+validation stores these by condition in its settings for \code{\link[=compare_alpha]{compare_alpha()}}.}
 }
 \value{
 A single-row \code{data.frame} summarizing all evaluation and diagnostic
@@ -71,11 +77,11 @@ gives the largest observed response count for an all-correct or
 all-incorrect unit (0 if absent). See \code{\link[=response_patterns]{response_patterns()}} for unit counts.
 }
 \description{
-Runs \code{nsim} independent Monte Carlo simulations with reproducible
-L'Ecuyer-CMRG substreams and computes both unconditional (\verb{effective_*}) and
-valid-fit conditional (\verb{conditional_*}) inferential/precision metrics,
-percentage-point accuracy difference intervals, convergence/error breakdowns,
-and Morris et al. (2019) Monte Carlo uncertainty intervals.
+Simulate \code{nsim} studies at fixed participant and item counts. Compare
+rates based on all attempts (\verb{effective_*}) with those based on valid
+fits (\verb{conditional_*}). Inspect estimation failures and Monte Carlo
+intervals before interpreting power or precision. For separate checks
+under the planned effect and the null, see \code{\link[=validate_design_point]{validate_design_point()}}.
 }
 \examples{
 des <- design_crossed(list(condition = c("a", "b")))

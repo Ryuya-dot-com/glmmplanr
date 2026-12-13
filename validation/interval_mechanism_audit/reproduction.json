@@ -1,5 +1,5 @@
 {
-  "fresh_directory": "/private/tmp/glmmplanr-interval-audit-reproduce",
+  "fresh_directory": "$TEMP/glmmplanr-interval-audit-reproduce",
   "all_numeric_outputs_identical": [
     "interval_summary.csv",
     "finite_pool.csv",

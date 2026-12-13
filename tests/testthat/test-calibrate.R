@@ -52,6 +52,14 @@ test_that("2D Gauss-Hermite marginal inversion recovers m-AFC cell probabilities
 
   chk <- check_dgp(dgp, plot = TRUE, n_draws = 500L)
   expect_s3_class(chk$plot, "ggplot")
+  set.seed(510)
+  seed_before <- .Random.seed
+  tables <- summary(dgp)
+  expect_identical(.Random.seed, seed_before)
+  expect_identical(tables, check_dgp(dgp, plot = FALSE))
+  expect_identical(plot(chk), chk$plot)
+  expect_identical(plot(dgp, n_draws = 500L)$data, chk$plot$data)
+  expect_error(plot(tables), "No figure was saved")
   conditional <- 1/3 + (2/3) * plogis(drop(des$X_cells %*% dgp$beta))
   expect_equal(chk$cell_diagnostics$conditional_prob, unname(conditional))
   expect_equal(chk$cell_diagnostics$quad_prob, unname(target_p), tolerance = 1e-10)

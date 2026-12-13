@@ -1,8 +1,14 @@
 ---
-title: "Scope, Statistical Validation, and Related R Packages"
-output: rmarkdown::html_vignette
+title: "Scope, statistical validation, and related R packages"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+    toc_depth: 2
+    math_method: mathml
+    includes:
+      after_body: article.inc
 vignette: >
-  %\VignetteIndexEntry{Scope, Statistical Validation, and Related R Packages}
+  %\VignetteIndexEntry{Scope, statistical validation, and related R packages}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -14,36 +20,45 @@ knitr::opts_chunk$set(
 )
 ```
 
-For an introduction to choosing a design and reading its Monte Carlo bounds,
-see [Planning a crossed experiment or a fixed-bank calibration](planning-workflows.html).
+```{=html}
+<nav class="site-nav" aria-label="Documentation">
+<a class="brand" href="https://ryuya-dot-com.github.io/glmmplanr/">glmmplanr</a>
+<div class="links">
+<a href="planning-workflows.html">Planning workflows</a>
+<a href="sequential-word-learning.html">Sequential study</a>
+<a href="validation-and-scope.html" aria-current="page">Validation &amp; scope</a>
+<a href="https://github.com/Ryuya-dot-com/glmmplanr">GitHub</a>
+</div>
+</nav>
+```
 
-## Quick Verification of Quadrature Calibration
+For an introduction to specifying designs, translating published estimates, and interpreting Monte Carlo bounds, see [From published results to a sample-size plan](planning-workflows.html), including its sections on [comparing two allocations](planning-workflows.html#allocation-choice) and [setting a simulation budget](planning-workflows.html#screening-budget).
 
-Before reviewing the validation benchmarks below, you can verify how `calibrate_dgp()` aligns population-averaged (`quad_prob`) and zero-random-effect (`conditional_prob`) cell accuracies in a crossed binary GLMM:
+## Verifying quadrature calibration
+
+Before reviewing the validation benchmarks below, we can check how `calibrate_dgp()` aligns population-averaged (`quad_prob`) and zero-random-effect (`conditional_prob`) cell accuracies in a crossed binary GLMM with a three-choice guessing floor:
 
 ```{r}
 library(glmmplanr)
 
 des <- design_crossed(
-  factors = list(exposure = c("incidental", "intentional")),
+  factors    = list(exposure = c("incidental", "intentional")),
   allocation = "latin_square",
-  contrast = "sum"
+  contrast   = "sum"
 )
 
 dgp <- calibrate_dgp(
   des,
   cell_probs = c(incidental = 0.61, intentional = 0.69),
-  chance = 1 / 3,
-  subj_sd = 0.8,
-  item_sd = 0.6
+  chance     = 1 / 3,
+  subj_sd    = 0.8,
+  item_sd    = 0.6
 )
 
 check_dgp(dgp, plot = FALSE)$cell_diagnostics[, c(
   "cell", "target_prob", "quad_prob", "conditional_prob"
 )]
 ```
-
----
 
 ```{r, echo = FALSE, results = "asis"}
 guide_path <- if (file.exists("../inst/validation-guide.md")) {

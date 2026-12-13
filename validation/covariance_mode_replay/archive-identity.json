@@ -1,5 +1,5 @@
 {
-  "archive": "/private/tmp/glmmplanr-mode-repair-check/glmmplanr_0.1.0.tar.gz",
+  "archive": "$TEMP/glmmplanr-mode-repair-check/glmmplanr_0.1.0.tar.gz",
   "bytes": 1257141,
   "sha256": "ca751f6a0405f8f053eee6f57976dbd7b37647fd1412efb254f566da7d528355",
   "matching_archive_sources": [

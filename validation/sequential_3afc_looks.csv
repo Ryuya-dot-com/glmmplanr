@@ -1,0 +1,7 @@
+"condition","look","reached","failed","stopped","stop_probability","success","futility"
+"null",1,2048,0,0,0,0,0
+"null",2,2048,0,0,0,0,0
+"null",3,2048,0,2048,1,83,0
+"planned",1,2048,0,0,0,0,0
+"planned",2,2048,0,0,0,0,0
+"planned",3,2048,0,2048,1,1811,0

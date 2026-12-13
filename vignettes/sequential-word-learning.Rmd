@@ -1,0 +1,224 @@
+---
+title: "A three-choice word-learning study from planning to the stopping decision"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+    toc_depth: 2
+    math_method: mathml
+    includes:
+      after_body: article.inc
+vignette: >
+  %\VignetteIndexEntry{A three-choice word-learning study from planning to the stopping decision}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+```{=html}
+<nav class="site-nav" aria-label="Documentation">
+<a class="brand" href="https://ryuya-dot-com.github.io/glmmplanr/">glmmplanr</a>
+<div class="links">
+<a href="planning-workflows.html">Planning workflows</a>
+<a href="sequential-word-learning.html" aria-current="page">Sequential study</a>
+<a href="validation-and-scope.html">Validation &amp; scope</a>
+<a href="https://github.com/Ryuya-dot-com/glmmplanr">GitHub</a>
+</div>
+</nav>
+```
+
+## Defining the decision
+
+Suppose learners study novel words either by restudying the cue–meaning pair or by attempting retrieval before receiving corrective feedback. On a later posttest, each learner sees every word once and selects one of three candidate meanings (`chance = 1/3`). We want to plan a two-sided comparison, capped at 48 learners and 24 words, that both detects a marginal accuracy difference and estimates it within $\pm 8$ percentage points (full 95% interval width $\le 16$ points). Because a two-sided test rejects in either direction, verify the sign of the estimate before claiming a benefit for retrieval practice.
+
+The walkthrough below uses synthetic stimuli and borrows only random-effect standard deviations and the three-choice guessing floor from a public benchmark dataset; it does not estimate the empirical effect of retrieval practice in that study.
+
+## Assumptions and trial-order balance
+
+The [reference dataset](https://doi.org/10.1017/S1366728926101059) provides random-intercept estimates from a day-one three-choice task with 45 participants and 32 items. Because the item standard deviation carries substantial estimation uncertainty, treat it as a baseline for sensitivity checks rather than a fixed constant (when pilot data are available, `dgp_from_fit()` can extract variance components directly).
+
+```{r design}
+library(glmmplanr)
+
+ref <- parameter_reference("3afc")
+ref[c("participants", "items", "chance", "subj_sd", "subj_sd_se", "item_sd", "item_sd_se")]
+d <- design_crossed(
+  list(method = c("restudy", "retrieval")),
+  order_seed = 2026, position_balance = TRUE, max_run = 2, block_size = 8
+)
+g <- calibrate_dgp(
+  d, c(.60, .70), chance = ref$chance,
+  subj_sd = ref$subj_sd, item_sd = ref$item_sd, corr_structure = 0,
+  trial_process = trial_process(linear = -.4, lapse = c(.01, .08))
+)
+sp <- specify_target(
+  g, "method", scale = "pp", criterion = "joint",
+  power_min = .80, ci_width = 16, prob_se_method = "joint_delta"
+)
+```
+
+With `position_balance = TRUE`, each complementary pair of learners shares a random item sequence so that both training methods appear equally often at every trial position before any missingness. The data-generating model includes a linear session decline of 0.4 logits and lapse-driven random guessing, while the planned analysis model omits both; the +10 percentage-point input describes attentive accuracy on the first trial.
+
+### Checking first-order transitions {#order-checks}
+
+```{r inspect-order}
+schedule <- generate_design_schedule(d, 48, 24)
+counts <- check_order(schedule)
+counts$starts
+counts$transitions
+check_order(schedule, reset_by_block = TRUE)$transitions
+```
+
+In `counts$transitions`, rows indicate the preceding test item's training condition and columns indicate the current item's condition. Even though every trial position is balanced across conditions, `max_run = 2` favors alternations: retrieval precedes restudy 426 times, whereas retrieval precedes retrieval only 126 times.
+
+For two complementary Latin-square lists, setting `transition_balance = TRUE` balances all four first-order transitions—including repetitions—across groups of four learners:
+
+```{r balanced-order}
+balanced <- design_crossed(
+  list(method = c("restudy", "retrieval")),
+  order_seed = 2026, transition_balance = TRUE, block_size = 8
+)
+ordered_test <- generate_design_schedule(balanced, 48, 24)
+exposure <- check_order(ordered_test)
+exposure$transitions
+stopifnot(all(exposure$position == 24), all(exposure$transitions == 276))
+check_order(ordered_test, reset_by_block = TRUE)$transitions
+```
+
+Each learner completes 24 items (23 transitions), so across 48 learners every ordered pair occurs 276 times. One complementary pair of learners switches 11 times and the other switches 12 times, with starting conditions, run lengths, and item assignments randomized within each block of four participants. Exact transition balance requires recruiting in multiples of four per between-participant group and presenting a complete, even-sized bank of at least four items; dropout or resetting transitions across breaks (`reset_by_block = TRUE`) alters the realized counts.
+
+To examine sensitivity to test-phase carryover, suppose answering a retrieval-trained test item raises the attentive logit on the immediately following trial by 0.4 only when that next item was restudied:
+
+```{r carryover-example}
+methods <- c("restudy", "retrieval")
+shift <- matrix(0, 2, 2, dimnames = list(methods, methods))
+shift["retrieval", "restudy"] <- .4
+history_model <- calibrate_dgp(
+  d, c(.60, .70), chance = ref$chance,
+  subj_sd = ref$subj_sd, item_sd = ref$item_sd, corr_structure = 0,
+  trial_process = trial_process(linear = -.4, lapse = c(.01, .08), carryover = shift)
+)
+weights <- cell_contrast_weights(d, "method")
+c(
+  original  = 100 * true_prob_effect(g, weights, schedule = schedule),
+  carryover = 100 * true_prob_effect(history_model, weights, schedule = schedule)
+)
+```
+
+Under this asymmetric carryover assumption, the difference averaged over the scheduled test sequence drops from 9.43 to 6.09 percentage points. Because the direct treatment effect and the sequence-averaged accuracy difference have different null hypotheses when carryover is asymmetric, choose the target scale (`"logit"` for the direct conditional contrast vs. `"pp"` for sequence-averaged accuracy) to match the substantive question; see the [transition adjustment benchmarks](validation-and-scope.html#transition-adjustment) and [opposite-direction carryover checks](validation-and-scope.html#carryover-direction) for detailed simulation results.
+
+The remainder of this walkthrough returns to the baseline model `g` without carryover.
+
+## Evaluating the sequential design
+
+The small runs below (`nsim_final = 6` and `nsim = 12`) illustrate the workflow. Before finalizing a protocol, simulate the full stopping rule under both the null and the planned effect. Choose enough replications for the Monte Carlo intervals to resolve your decision limits. A fixed-sample check alone cannot establish the performance of an interim rule.
+
+```{r plan}
+screen <- optimize_sample_size(
+  sp, c(46, 48), c(22, 24), method = "grid",
+  workers = 1, nsim_final = 6, verbose = FALSE,
+  control = optimize_control(nsim_sensitivity = 0)
+)
+screen$verified[c("n_subj", "n_item", "joint_prob", "decision_status")]
+plan <- evaluate_sequential_design(
+  sp, c(16, 32, 48), n_item = 24,
+  nsim = 12, seed = 1202601
+)
+plan$boundaries
+plan$true_target_by_look
+stopifnot(all(plan$boundaries$can_stop))
+```
+
+In the full 2,048-study validation reported in the validation guide, a fixed 48-learner analysis detected the difference in 94.82% of planned studies, whereas the three-look sequential rule requiring both detection and an adjusted interval width $\le 16$ points at the same look achieved 92.87% joint success (95% Monte Carlo interval 91.67%–93.95%) with a mean sample size of 42.35 learners and a 3.27% null false-positive rate (mean stopping bias +0.43 points relative to the 9.43-point sequence-averaged target). Adding 10% participant dropout and 10% random trial loss reduced joint success to 85.45% and raised mean enrollment to 47.98 learners.
+
+Before collecting data, save the sequential plan object alongside the stimulus list, scoring rules, and prespecified analysis seed, keeping the answer key separate from participant-facing files:
+
+```{r freeze}
+root <- tempfile("word-learning-")
+dir.create(root)
+saveRDS(plan, file.path(root, "plan.rds"))
+plan <- readRDS(file.path(root, "plan.rds"))
+bank <- read.csv(system.file("examples", "word_learning.csv",
+                             package = "glmmplanr", mustWork = TRUE))
+key <- bank[c("item_id", "correct_response")]
+stimuli <- data.frame(item_id = bank$item_id, stimulus = with(bank,
+  sprintf("%s  |  1  %s  |  2  %s  |  3  %s", cue, option1, option2, option3)))
+tr <- plan$schedule$trials
+first <- subset(tr, first_look == 1)
+table(first$method, first$trial_position)
+table(first$method, key$correct_response[first$item_id])
+stopifnot(all(table(first$method, first$trial_position) == 8L))
+```
+
+## Exporting trial schedules by wave
+
+During training, assign each learner–word pair to its scheduled study condition while keeping total exposure time matched across conditions. Only the final three-choice test responses enter the GLMM analysis.
+
+```{r training}
+meaning <- as.matrix(bank[paste0("option", 1:3)])[cbind(seq_len(nrow(bank)),
+                                                     key$correct_response)]
+training <- data.frame(
+  first[c("subj_id", "item_id", "method")],
+  cue = bank$cue[first$item_id],
+  meaning = meaning[first$item_id]
+)
+head(training)
+```
+
+`export_schedule()` writes wave-specific trial files for PsychoPy, PCIbex, or jsPsych. In a live study, export one platform into a persistent directory and release subsequent waves only after an interim look returns `"continue"`:
+
+```{r export}
+release <- function(k, platform) {
+  folder <- file.path(root, paste0("wave-", k), platform)
+  export_schedule(plan$schedule, stimuli, platform, folder, look = k,
+                  response_keys = 1:3)
+}
+slots <- release(1, "psychopy")
+head(slots)
+groups <- release(1, "pcibex")
+groups[c("subj_id", "group", "pcibex_counter")]
+if (requireNamespace("jsonlite", quietly = TRUE))
+  invisible(release(1, "jspsych"))
+```
+
+* **PsychoPy**: Assign each participant slot its exported CSV in a sequential loop (`nReps = 1`), bind the text component to `stimulus`, restrict allowed keys to `1`, `2`, `3`, and retain `schedule_id`, `trial_id`, and `response` in the output log.
+* **jsPsych 8**: Serve the directory over HTTP, load `@jspsych/plugin-html-keyboard-response` and the generated loader script, and run `await jsPsych.run(await loadTimeline(jsPsych, "participant-1.json"))`; `schedule_id` and `trial_id` are stored automatically alongside `response`.
+* **PCIbex**: Upload the grouped table and PennController 2.0 script, routing each participant to their wave's zero-based `pcibex_counter` (string sorting places group `16` before `2`) without reusing slots across participants.
+
+## Scoring cumulative looks
+
+To illustrate cumulative scoring and stopping, `mock_log()` reconstructs key-press logs from the first simulated replication in `plan`. In practice, pass the cumulative observed trial logs from all completed waves to `score_schedule()` (recording genuinely missing trials as `NA` after data checks) and supply your prespecified analysis seed to `analyze_sequential_look()`:
+
+```{r score}
+sim <- replay_sequential_study(plan, replication = 1)
+mock_log <- function(k) {
+  obs <- subset(sim$responses, first_look == k)
+  answer <- key$correct_response[match(obs$item_id, key$item_id)]
+  data.frame(
+    obs[c("schedule_id", "trial_id", "subj_id", "item_id", "cell_id")],
+    response = ifelse(obs$y == 1, answer, 1L + answer %% 3L)
+  )
+}
+records <- NULL
+for (k in seq_len(nrow(plan$boundaries))) {
+  if (k > 1) slots <- release(k, "psychopy")
+  records <- rbind(records, mock_log(k))
+  scored <- score_schedule(plan$schedule, records, key, look = k,
+                           response_keys = 1:3)
+  history <- analyze_sequential_look(plan, k, scored, seed = sim$analysis_seed)
+  current <- tail(history, 1)
+  if (current$decision != "continue") break
+}
+history[c("look", "n_used", "estimate", "std_error", "lower", "upper",
+          "detected", "precise", "decision")]
+stopifnot(identical(history, sim$history))
+```
+
+In this replayed trajectory, the first look at 16 learners excludes zero but exceeds the 16-point width target, whereas the second look at 32 learners satisfies both requirements and stops recruitment. When reporting an empirical sequential study, present every completed look, the usable trial count, the signed percentage-point estimate, and the spending-adjusted confidence interval from `analyze_sequential_look()` rather than an unadjusted fixed-sample interval:
+
+```{r report}
+current[c("look", "n_used", "estimate", "lower", "upper", "decision")]
+report_plan(plan)
+```

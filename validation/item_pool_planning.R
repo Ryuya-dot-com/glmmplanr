@@ -12,7 +12,10 @@ capture.output(sessionInfo(), file = file.path(out, "environment.txt"))
 files <- c("src/glmm_laplace.cpp", "R/rasch_precision.R", "R/engines.R",
            "validation/item_pool_planning.R", list.files(system.file("libs", package = "glmmplanr"),
              pattern = "\\.(so|dll|dylib)$", recursive = TRUE, full.names = TRUE))
-write.csv(data.frame(file = files, md5 = unname(tools::md5sum(files))),
+checksums <- unname(tools::md5sum(files))
+library_files <- startsWith(files, system.file("libs", package = "glmmplanr"))
+files[library_files] <- file.path("glmmplanr", "libs", basename(files[library_files]))
+write.csv(data.frame(file = files, md5 = checksums),
           file.path(out, "source.csv"), row.names = FALSE)
 seed <- 92611001L
 pool <- data.frame(item_id = sprintf("word_%03d", 1:150),

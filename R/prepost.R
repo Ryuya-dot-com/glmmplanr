@@ -31,9 +31,9 @@
 #'   incorrect response. Standardization weights are fixed, with no uncertainty
 #'   from estimating a reference distribution. Gains divided by the available
 #'   score range and the effects of dropout require different analyses.
-#' @return A list with one `summary` and one observed-data `handoff` row for
-#'   each estimand, paired `replications` with retained counts and diagnostics,
-#'   and the generating `settings`. Detection uses all replications, treating
+#' @return A list with a `summary` row for each estimand, paired `replications`
+#'   with counts and diagnostics, and the generating `settings`. The `handoff`
+#'   table provides a row for each observed estimate and its sampling SE. Detection uses all replications, treating
 #'   failures as misses. Coverage, mean full interval width and bias use valid
 #'   fits. Bounds on rates are pointwise 95% Wilson Monte Carlo intervals.
 #'   With identical arm probabilities in both strata, detection measures
@@ -246,7 +246,7 @@ prepost_report <- function(x) {
       s$subj_sd, s$item_sd, s$pre_post_cor, s$reference_pre),
     "Posttest models use a regularized logistic GLMM with crossed learner and item intercepts and marginal joint-delta SEs.", lines,
     if (length(low_coverage)) sprintf("Empirical coverage fell below 95%% even at the upper Monte Carlo bound for %s. Consider this when interpreting detection and interval width.", toString(low_coverage)),
-    "Pre-incorrect means an observed incorrect response. Enter observed estimates and sampling SEs in the handoff, in percentage points.",
+    "Pre-incorrect means an observed incorrect response. Use percentage points for observed estimates and sampling SEs in the `handoff` table.",
     sprintf("Coverage and width use valid fits. Zero exclusion uses all replications. Brackets are 95%% Wilson Monte Carlo intervals. Seed %d.", s$seed)),
     collapse = "\n")
 }

@@ -1,0 +1,91 @@
+name: Linux ARM64 guessing floors
+
+on:
+  push:
+    branches: [ci/linux-arm64]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: R-${{ matrix.r }} on Linux ARM64
+    runs-on: ubuntu-26.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        # Images used by R-universe run 47978281066 on 8 December 2026.
+        include:
+          - r: release
+            digest: d6902bd04b90ac0b8fc7c48ebf943141e5e2214b4896ed90e20a77760b163726
+          - r: devel
+            digest: e7698dc95b87c895d5d211aa5d80fdc5004a1ddff8b326cf169991324ee48dc4
+    container:
+      image: ghcr.io/r-universe-org/base-image@sha256:${{ matrix.digest }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: 12e747b61fca65e23bf28f0aa3800c605ec0ba22 # v0.1.1
+          path: release
+          persist-credentials: false
+
+      - name: Record the environment and install required dependencies
+        run: |
+          mkdir diagnostics
+          {
+            echo "Candidate $GITHUB_SHA"
+            uname -a
+            cat /etc/os-release
+            g++ --version
+            R CMD config CXXFLAGS
+          } | tee diagnostics/environment.log
+          test "$(uname -m)" = aarch64
+          Rscript - <<'RS'
+          deps <- function(path) {
+            tools::package_dependencies("glmmplanr", db = read.dcf(path))$glmmplanr
+          }
+          required <- unique(c(deps("candidate/DESCRIPTION"), deps("release/DESCRIPTION"), "testthat"))
+          missing <- setdiff(required, rownames(installed.packages()))
+          if (length(missing)) install.packages(missing, repos = getOption("repos")["CRAN"])
+          stopifnot(all(required %in% rownames(installed.packages())))
+          RS
+
+      - name: Compare the release and candidate on identical simulated trials
+        run: |
+          for source in release candidate; do
+            lib="$RUNNER_TEMP/$source-lib"
+            mkdir "$lib"
+            R CMD INSTALL --library="$lib" "$source" 2>&1 | tee "diagnostics/$source-install.log"
+            reference=--baseline
+            if [[ "$source" == candidate ]]; then reference=diagnostics/release.csv; fi
+            R_LIBS="$lib" Rscript --vanilla candidate/validation/guessing_floors.R "$reference" \
+              > "diagnostics/$source.csv" 2> "diagnostics/$source.log" || {
+                cat "diagnostics/$source.log"
+                exit 1
+              }
+            cat "diagnostics/$source.log"
+          done
+
+      - name: Check the conditional mode against a dense Hessian
+        working-directory: candidate
+        run: |
+          R_LIBS="$RUNNER_TEMP/candidate-lib" Rscript --vanilla -e '
+            testthat::test_dir("tests/testthat", filter = "^laplace-status$",
+              package = "glmmplanr", load_package = "installed", reporter = "summary")
+          ' 2>&1 | tee ../diagnostics/curvature.log
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: linux-arm64-${{ matrix.r }}-${{ github.run_attempt }}
+          path: diagnostics/
+          retention-days: 7
+          if-no-files-found: warn

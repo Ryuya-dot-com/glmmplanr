@@ -8,6 +8,7 @@
 ^cran-comments\.md$
 ^LICENSE\.md$
 ^\.git$
+^\.gitattributes$
 ^\.github$
 ^_pkgdown\.yml$
 ^docs$
@@ -15,6 +16,7 @@
 ^artifacts$
 ^AGENTS\.md$
 ^ROADMAP\.md$
-^src/.*\.(o|so|dll)$
+^inst/gallery/build_gallery\.R$
+^src/.*\.(o|so|dll|d)$
 ^inst/stan/crossed_binomial_mafc$
 ^inst/stan/.*\.exe$

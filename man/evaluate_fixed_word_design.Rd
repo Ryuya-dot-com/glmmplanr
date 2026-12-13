@@ -45,9 +45,10 @@ A list with \code{designs} (allocation and response burden), \code{banks}
 bounds by candidate and condition), \code{replications} (estimates, SEs,
 interval limits and arm-specific status), \code{handoff} (one planned
 effect per candidate, with empty observed estimate and SE), and \code{settings}.
-Candidate rows are alternative protocols for one study. The handoff for
-the selected protocol applies after data collection.
-Use \code{\link[=report_plan]{report_plan()}} for a report or \code{\link[=synthesis_effect]{synthesis_effect()}} for the handoff.
+Candidate rows are alternative protocols for one study. After data
+collection, enter the observed estimate and its sampling SE in the row
+for the chosen protocol. \code{\link[=synthesis_effect]{synthesis_effect()}} returns the template and
+\code{\link[=report_plan]{report_plan()}} summarizes the design.
 Use \link[=plot_design_performance]{plot()} to compare candidates graphically.
 }
 \description{

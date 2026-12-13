@@ -1,8 +1,9 @@
 #' Create a Balanced Crossed, Between-Within, or Testlet Experimental Design
 #'
-#' Declares the factorial, counterbalancing (Latin square), nesting (testlet),
-#' contrast coding, and trial-level attrition structure of a linguistic or
-#' psycholinguistic experiment without requiring pilot data or pre-fitted models.
+#' Defines how experimental conditions are assigned to participants and items
+#' in a binary-response study. Choose the factors and their coding, how to
+#' balance lists, whether to group items into testlets, and how often trials
+#' are missing.
 #'
 #' @param factors Named list mapping factor names to character vectors of at
 #'   least 2 level names (ordered from reference/control to focal/treatment).
@@ -46,6 +47,34 @@
 #'   Draws are independent across participants, so item and condition exposure
 #'   can vary. Nested designs draw complete testlets. Crossed designs present
 #'   all within-pair conditions for every selected item.
+#' @param position_balance If TRUE, assign a common random order to each
+#'   consecutive complete set of Latin-square lists, including all participant
+#'   groups. Each position then receives every cell equally often. Each set
+#'   gets a fresh draw. Requires an order seed, full presentation, one
+#'   condition per participant-item pair and no between-item factors.
+#'   This balances the scheduled conditions. Item positions and observed
+#'   counts after missingness can still vary. Inspect first-order
+#'   transitions separately with [check_order()].
+#' @param transition_balance If TRUE, also balance the four ordered pairs
+#'   (including repetitions) over each four participants per between-subject
+#'   group. Requires two complementary Latin-square lists, complete presentation,
+#'   an order seed and an even number of items (at least four). Implies
+#'   `position_balance`. A run limit of two requires multiples of four items
+#'   and can make orders predictable. A limit of one precludes repetitions.
+#'   Counts include block boundaries. Check exposure again if a break resets
+#'   carryover. Balance alone cannot remove a history effect specific to one pair.
+#' @param order_seed Optional seed to randomize presentation independently within
+#'   each participant by default. Items in a passage stay together in their original
+#'   order. `NULL` preserves the allocation row order. Use different seeds to
+#'   check sensitivity to the particular schedule.
+#' @param block_size Optional number of trials per block (a multiple of passage
+#'   size). The last block may be shorter. Blocks mark breaks without resetting
+#'   the position effect.
+#' @param max_run Optional maximum consecutive trials from the same design cell
+#'   across the session. Requires an order seed. Without transition balance,
+#'   uses randomized tie breaking
+#'   among the most frequent eligible cells. This can favour switches
+#'   even when the limit permits repetitions.
 #' @param item_seed Integer seed for the item allocation (default 1). A design
 #'   point uses the same schedule across response replications and engines, so
 #'   [optimize_sample_size()], [evaluate_design_point()], and
@@ -80,8 +109,19 @@ design_crossed <- function(
   attrition = 0,
   participant_dropout = 0,
   items_per_subject = NULL,
-  item_seed = 1L
+  item_seed = 1L,
+  order_seed = NULL,
+  block_size = NULL,
+  max_run = NULL,
+  position_balance = FALSE,
+  transition_balance = FALSE
 ) {
+  order_seed <- validate_integer_seed(order_seed, "order_seed", allow_null = TRUE)
+  if (!is.null(block_size)) block_size <- validate_positive_int(block_size, "block_size")
+  if (!is.null(max_run)) {
+    max_run <- validate_positive_int(max_run, "max_run")
+    if (is.null(order_seed)) cli::cli_abort("Set order_seed when limiting runs.")
+  }
   allocation <- match.arg(allocation)
   contrast <- match.arg(contrast)
 
@@ -156,6 +196,8 @@ design_crossed <- function(
     testlet_size <- 1L
   }
 
+  if (!is.null(block_size) && block_size %% testlet_size != 0L)
+    cli::cli_abort("block_size must preserve whole testlets.")
   if (!is.null(items_per_subject)) {
     if (length(items_per_subject) != 1L || !is.numeric(items_per_subject) ||
         !is.null(dim(items_per_subject)) || !is.finite(items_per_subject) ||
@@ -249,8 +291,29 @@ design_crossed <- function(
     1L
   }
 
+  if (!rlang::is_bool(position_balance)) cli::cli_abort("position_balance must be TRUE or FALSE.")
+  if (!rlang::is_bool(transition_balance)) cli::cli_abort("transition_balance must be TRUE or FALSE.")
+  if (transition_balance) {
+    if (n_ls_lists != 2L || testlet_size != 1L)
+      cli::cli_abort("transition_balance requires two complementary Latin-square lists without testlets.")
+    if (identical(max_run, 1L))
+      cli::cli_abort("transition_balance requires repetitions. Use max_run of at least two.")
+    position_balance <- TRUE
+  }
+  if (position_balance) {
+    if (is.null(order_seed)) cli::cli_abort("Set order_seed for position_balance.")
+    if (!is.null(items_per_subject) || n_bi_cells > 1L || trials_per_pair > 1L)
+      cli::cli_abort("position_balance requires full lists, no between-item factors and one presentation per participant-item pair.")
+  }
+
   k_subj <- as.integer(n_bs_cells * n_ls_lists)
   k_item <- as.integer(n_bi_cells * n_ls_lists * testlet_size)
+  if (transition_balance) {
+    k_subj <- 2L * k_subj
+    # With an odd number m per cell and runs <= 2, both lists would
+    # need at least m switches, exceeding the joint budget of 2m - 1.
+    if (identical(max_run, 2L)) k_item <- 4L
+  }
 
   structure(
     list(
@@ -269,6 +332,9 @@ design_crossed <- function(
       attrition = attrition,
       participant_dropout = participant_dropout,
       items_per_subject = items_per_subject,
+      order_seed = order_seed, block_size = block_size, max_run = max_run,
+      position_balance = position_balance,
+      transition_balance = transition_balance,
       item_seed = if (!is.null(items_per_subject)) as.integer(item_seed),
       cells = cells,
       n_cells = nrow(cells),
@@ -292,7 +358,11 @@ design_crossed <- function(
   )
 }
 
-#' Convenience Constructor for Passage / Testlet-Nested Crossed Designs
+#' Group Items by Passage or Shared Stimulus
+#'
+#' Use a testlet when several items share a passage, image or other stimulus.
+#' Each testlet has `testlet_size` items. Use [calibrate_dgp()] with
+#' [calibrate_control()] to specify how responses vary across testlets.
 #'
 #' @inheritParams design_crossed
 #' @param testlet_size Integer \eqn{\ge 2} giving the number of items nested per
@@ -311,7 +381,11 @@ design_testlet <- function(
   attrition = 0,
   participant_dropout = 0,
   items_per_subject = NULL,
-  item_seed = 1L
+  item_seed = 1L,
+  order_seed = NULL,
+  block_size = NULL,
+  max_run = NULL,
+  position_balance = FALSE
 ) {
   design_crossed(
     factors = factors,
@@ -323,7 +397,8 @@ design_testlet <- function(
     attrition = attrition,
     participant_dropout = participant_dropout,
     items_per_subject = items_per_subject,
-    item_seed = item_seed
+    item_seed = item_seed, order_seed = order_seed, block_size = block_size, max_run = max_run,
+    position_balance = position_balance
   )
 }
 
@@ -332,7 +407,7 @@ design_testlet <- function(
 reserved_design_columns <- c(
   "subj", "item", "testlet",
   "subj_id", "item_id", "testlet_id",
-  "list_id", "cell_id", "cell_name", "trial_id", "y",
+  "list_id", "cell_id", "cell_name", "trial_id", "trial_position", "block_id", "first_look", "schedule_id", "y",
   "Z_subj_cells", "Z_item_cells", "Z_testlet_cells"
 )
 
@@ -390,7 +465,11 @@ build_effect_map <- function(fixed_rhs, cells, X_cells) {
   map
 }
 
-#' Snap Candidate Sample Sizes to Balanced Multiples of List Count K
+#' Find Sample Sizes That Balance the Lists
+#'
+#' For a range of two values, return all positive multiples of `k` inside
+#' the range. For one value or three or more values, round each to the
+#' nearest multiple of `k`, with a minimum of `k`, and remove duplicates.
 #'
 #' @param n_range Integer scalar or length-2 range `c(min, max)` or explicit vector.
 #' @param k Positive integer multiplicity required for exact list balance.
@@ -430,7 +509,7 @@ valid_multiples <- function(n_range, k, arg_name = "n_range") {
   vals
 }
 
-#' Generate a Balanced Experimental Trial Schedule for (n_subj, n_item)
+#' Generate a Balanced Trial Schedule for Participants and Items
 #'
 #' Constructs the exact trial-by-trial layout (before optional random trial
 #' attrition) enforcing Latin-square list balance, between-unit partitions, and
@@ -440,7 +519,7 @@ valid_multiples <- function(n_range, k, arg_name = "n_range") {
 #' @param n_subj Number of subjects (automatically checked/snapped to a multiple
 #'   of `design$k_subj`).
 #' @param n_item Number of items (automatically checked/snapped to a multiple
-#'   of `design$k_item`).
+#'   of `design$k_item`). Transition balance requires at least four items.
 #' @param strict Logical; if `TRUE` (default), abort if `n_subj` or `n_item` is
 #'   not an exact multiple of `k_subj` / `k_item`.
 #' @param diagnostics If TRUE, include `item_exposure` with one row per planned
@@ -448,7 +527,8 @@ valid_multiples <- function(n_range, k, arg_name = "n_range") {
 #'   a `component` if a chain of participants was scheduled to see them in common.
 #'   Unscheduled items each form an isolated component.
 #' @return A list containing the trial schedule data frame `trials` (with
-#'   `subj_id`, `item_id`, `testlet_id`, `list_id`, `cell_id`, and factor
+#'   `subj_id`, `item_id`, optional `testlet_id`, `list_id`, `cell_id`,
+#'   `trial_id`, within-person `trial_position`, `block_id`, `schedule_id` and factor
 #'   columns) plus row index mappings into `design$X_cells`.
 #' @examples
 #' des <- design_crossed(list(condition = c("a", "b")))
@@ -469,6 +549,8 @@ generate_design_schedule <- function(design, n_subj, n_item, strict = TRUE, diag
   if (strict && (n_subj != floor(n_subj) || n_item != floor(n_item))) {
     cli::cli_abort("{.arg n_subj} and {.arg n_item} must be whole integers when {.code strict = TRUE}.")
   }
+  if (isTRUE(design$transition_balance) && n_item < 4L)
+    cli::cli_abort("transition_balance requires at least four items to include repetitions.")
   if (n_subj < design$k_subj || n_item < design$k_item) {
     cli::cli_abort(
       "Sample sizes ({n_subj}, {n_item}) must be at least ({design$k_subj}, {design$k_item})."
@@ -481,7 +563,7 @@ generate_design_schedule <- function(design, n_subj, n_item, strict = TRUE, diag
       lo_s <- max(design$k_subj, as.integer(floor(n_subj / design$k_subj)) * design$k_subj)
       hi_s <- as.integer(ceiling(n_subj / design$k_subj)) * design$k_subj
       cli::cli_abort(c(
-        "{.arg n_subj} ({n_subj}) must be a multiple of list count {.val {design$k_subj}}.",
+        "{.arg n_subj} ({n_subj}) must be a multiple of {.val {design$k_subj}} for balanced allocation.",
         "i" = "Nearest balanced values: {lo_s} or {hi_s}."
       ))
     }
@@ -591,6 +673,15 @@ generate_design_schedule <- function(design, n_subj, n_item, strict = TRUE, diag
     trials[[fn]] <- design$cells[[fn]][cell_id]
   }
 
+  if (!is.null(design$order_seed)) {
+    if (uses_box_muller()) return(isolated_seeded_call("generate_design_schedule", environment(), match.call()))
+    trials <- with_rng_stream(design$order_seed, order_trials(trials, design))
+  }
+  m_person <- nrow(trials) %/% n_subj
+  trials$trial_position <- as.integer(stats::ave(seq_len(nrow(trials)), trials$subj_id, FUN = seq_along))
+  trials$trial_id <- (trials$subj_id - 1L) * m_person + trials$trial_position
+  trials$block_id <- if (is.null(design$block_size)) 1L else
+    1L + (trials$trial_position - 1L) %/% design$block_size
   id_chk <- assess_trial_identifiability(cell_id, design)
   eff_m <- if (!is.null(m) && m < n_item) m else NULL
   eff_seed <- if (!is.null(m) && m < n_item) design$item_seed else NULL
@@ -609,7 +700,10 @@ generate_design_schedule <- function(design, n_subj, n_item, strict = TRUE, diag
     within_item = design$within_item,
     ls_factors = design$ls_factors,
     items_per_subject = eff_m,
-    item_seed = eff_seed,
+    item_seed = eff_seed, order_seed = design$order_seed,
+    block_size = design$block_size, max_run = design$max_run,
+    position_balance = isTRUE(design$position_balance),
+    transition_balance = isTRUE(design$transition_balance),
     trials_per_pair = design$trials_per_pair,
     factor_names = design$factor_names,
     cells = design$cells[, c(design$factor_names, "cell_name", "cell_id"), drop = FALSE],
@@ -633,7 +727,34 @@ generate_design_schedule <- function(design, n_subj, n_item, strict = TRUE, diag
       stringsAsFactors = FALSE
     )
   }
+  stamp_schedule(schedule)
+}
+
+# Identify the actual assignments, including wave membership and factor labels.
+# The order of the rows in a file is immaterial when the trial identifiers match.
+schedule_key <- function(schedule) {
+  tr <- schedule$trials
+  ix <- order(tr$trial_id)
+  fields <- c("trial_id", "subj_id", "item_id", "list_id", "cell_id", "trial_position",
+              "block_id", intersect(c("testlet_id", "first_look"), names(tr)), schedule$factor_names)
+  columns <- lapply(tr[fields], function(x) {
+    if (is.factor(x) || is.character(x)) enc2utf8(as.character(x[ix])) else x[ix]
+  })
+  paste0("s-", rlang::hash(columns))
+}
+
+stamp_schedule <- function(schedule) {
+  schedule$schedule_id <- schedule_key(schedule)
+  schedule$trials$schedule_id <- schedule$schedule_id
   schedule
+}
+
+check_schedule_key <- function(schedule) {
+  if (is.null(schedule$schedule_id) || is.null(schedule$trials$schedule_id) ||
+      !isTRUE(all(schedule$trials$schedule_id == schedule$schedule_id)) ||
+      !identical(schedule_key(schedule), schedule$schedule_id)) {
+    cli::cli_abort("Schedule assignments changed or schedule_id is missing. Regenerate the schedule.")
+  }
 }
 
 assess_trial_identifiability <- function(cell_id, design, X = NULL) {
@@ -781,7 +902,10 @@ build_cell_lookup <- function(design, bs_grid, bi_grid, ls_grid) {
 #'
 #' The print methods display the design, calibration, target, or selected plan.
 #' A plan summary also displays available response-pattern counts, verified
-#' designs, and sensitivity results.
+#' designs, and sensitivity results. When no GLMM design qualifies, the
+#' printout distinguishes insufficient valid fits, unresolved intervals
+#' and upper bounds below target. Each design counts once, using the
+#' limiting scenario in a search with multiple scenarios.
 #' @name print.glmmplanr_design
 #' @param x,object A design, calibrated generator, generator check, target
 #'   specification, or planning result of the corresponding class.
@@ -819,6 +943,7 @@ print.glmmplanr_design <- function(x, ...) {
     "Allocation: {.val {x$allocation}} ({x$n_cells} cells; {alloc_note})",
     "Cell names for {.arg cell_probs}: {.val {x$cells$cell_name}}",
     "Balanced sample-size multiples: n_subj = {x$k_subj}k, n_item = {x$k_item}m",
+    if (isTRUE(x$transition_balance)) "Positions and first-order transitions balanced across complete sessions (at least four items)",
     if (!is.null(x$items_per_subject)) "Items drawn per participant: {x$items_per_subject} (allocation seed {x$item_seed})",
     if (x$has_testlet) "Testlet nesting: {x$testlet_size} items per passage/testlet",
     "Factor coding: {.val {x$contrast}} | Trial missingness: {round(x$attrition * 100, 1)}% | Participant dropout: {round(dropout_rate(x) * 100, 1)}%",

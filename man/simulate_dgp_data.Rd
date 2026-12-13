@@ -2,7 +2,7 @@
 % Please edit documentation in R/calibrate.R
 \name{simulate_dgp_data}
 \alias{simulate_dgp_data}
-\title{Simulate One Balanced Dataset from a Calibrated DGP}
+\title{Simulate Binary Trial Responses for a Planned Design}
 \usage{
 simulate_dgp_data(dgp, schedule = NULL, n_subj = NULL, n_item = NULL)
 }

@@ -28,6 +28,35 @@ test_that("roundoff does not stall a fixed-covariance 3AFC profile", {
   expect_lt(max(abs(solve(H, drop(crossprod(Z, score))-v))), 2e-7)
 })
 
+test_that("three errors at a .995 guessing floor give a verified conditional mode", {
+  # Synthetic draw 4 of seed 818, frozen independently of the simulator.
+  s <- rep(0:63, 24L)
+  i <- rep(0:23, each = 64L)
+  y <- rep(1L, length(s))
+  y[c(222, 234, 862)] <- 0L
+  X <- cbind(1, (s + i) %% 2L - .5)
+  intercept <- matrix(1, length(y))
+  f <- cpp_fit_crossed_glmm(y, X, s, intercept, 64L, i, intercept, 24L,
+    integer(), matrix(numeric(), 0L, 0L), 0L, chance = .995, corr_mode = 0L,
+    regularized = TRUE, max_em_iter = 400L, max_pirls_iter = 44L, return_ranef = TRUE)
+  expect_true(f$converged)
+  expect_lt(f$inner_step, 2e-7)
+
+  # Differentiate the error probability directly and solve the dense system.
+  sd_s <- sqrt(f$Sigma_subj[1])
+  sd_i <- sqrt(f$Sigma_item[1])
+  Z <- cbind(diag(64)[s + 1L, ] * sd_s, diag(24)[i + 1L, ] * sd_i)
+  v <- c(f$u_subj / sd_s, f$u_item / sd_i)
+  eta <- drop(X %*% f$beta + Z %*% v)
+  error <- (1 - .995) * plogis(-eta)
+  score <- ifelse(y == 1, (1 - .995) * dlogis(eta) / (1 - error), -plogis(eta))
+  w <- score^2 - score * (1 - 2 * plogis(eta))
+  H <- diag(length(v)) + crossprod(Z, w * Z)
+  ll <- sum(dbinom(1 - y, 1, error, log = TRUE)) - sum(v^2) / 2 - sum(log(diag(chol(H))))
+  expect_equal(f$logLik, ll, tolerance = 1e-8)
+  expect_lt(max(abs(solve(H, drop(crossprod(Z, score)) - v))), 2e-7)
+})
+
 test_that("unavailable native diagnostics are missing rather than zero or working likelihoods", {
   a <- readRDS(test_path("fixtures", "mafc-mode-roundoff.rds"))
   for (chance in c(0, 1/3)) for (corr in 0:1) {

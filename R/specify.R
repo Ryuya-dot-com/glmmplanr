@@ -9,9 +9,9 @@
 #'
 #' For a population difference such as 60% versus 70%, choose `scale = "pp"`
 #' (10 percentage points). The default targets a conditional logit coefficient.
-#' For a quick marginal pp grid, set `prob_se_method = "joint_delta"`.
-#' A surrogate search already screens cheaply in Stage 1. Final grid or
-#' surrogate verification with the default bootstrap can require 99 refits
+#' For an initial grid search, set `prob_se_method = "joint_delta"`.
+#' A surrogate search uses this approximation automatically for screening.
+#' In either search, verification with the default bootstrap can take 99 refits
 #' per simulated study. To check one selected pair with bootstrap intervals,
 #' specify the final method and call [validate_design_point()] with a fresh seed.
 #' [formula()] and [family()] give the planned model structure and analysis link.
@@ -79,13 +79,12 @@
 #'   correlations, or `"maximal"` otherwise), `"maximal"`, `"uncorrelated"`, or
 #'   `"intercept_only"`.
 #' @param prob_se_method Standard-error method for marginal probability-scale
-#'   contrasts in Stage-2 final verification:
+#'   contrasts during verification.
 #'   * `"bootstrap"` (default): Parametric bootstrap refits (`prob_boot` draws
-#'     in [target_control()]) executed via a pre-allocated C++ batch kernel for
-#'     built-in engines.
+#'     in [target_control()]) for each simulated study.
 #'   * `"joint_delta"`: Analytical Gauss-Hermite delta method propagating joint
 #'     uncertainty in fixed effects \eqn{\beta} and random-effect log-SDs
-#'     \eqn{\theta = \log \tau} (also used automatically in Stage-1 screening).
+#'     \eqn{\theta = \log \tau} (also used automatically during initial screening).
 #' @param control Control list created by [target_control()] holding advanced
 #'   settings (`prob_estimand`, `contrast_weights`, `ci_assurance`, `rope`,
 #'   `failure_policy`, `min_valid_rate`, `mc_conf_level`, `stage1_engine`,
@@ -331,10 +330,7 @@ resolve_analysis_re <- function(dgp, requested_re) {
   if (!identical(requested_re, "match_dgp")) {
     return(requested_re)
   }
-  has_slopes <- (length(dgp$tau_subj) > 1L && any(dgp$tau_subj[-1L] > 0)) ||
-    (length(dgp$tau_item) > 1L && any(dgp$tau_item[-1L] > 0)) ||
-    (isTRUE(dgp$design$has_testlet) && length(dgp$tau_testlet) > 1L && any(dgp$tau_testlet[-1L] > 0))
-  if (!has_slopes) {
+  if (!has_random_slopes(dgp)) {
     return("intercept_only")
   }
   has_corr <- function(R, tau) {
@@ -412,6 +408,10 @@ print.glmmplanr_spec <- function(x, ...) {
     difference = "difference",
     weighted_contrast = "weighted contrast"
   )
+  if (!is.null(x$dgp$trial_process)) {
+    basis <- if (is.null(x$dgp$position_distribution)) "attentive first-trial" else "schedule-averaged"
+    probability_label <- paste(basis, probability_label)
+  }
   probability_value <- if (identical(p_kind, "absolute")) {
     sprintf("%.2f%%", x$true_prob_diff_pp)
   } else {
@@ -421,7 +421,7 @@ print.glmmplanr_spec <- function(x, ...) {
     "Focal effect: {.val {x$effect_input}} (true beta = {round(x$true_beta, 4)} logit | {x$prob_estimand} {probability_label} = {probability_value})",
     "Target scale: {.val {x$scale}} | Criterion ({.val {x$criterion}}): {crit_desc}",
     "Failure accounting: {.val {x$failure_policy}} | MC confidence level: {round(x$mc_conf_level * 100, 1)}%",
-    "Engine: Stage 1 = {.val {x$stage1_engine}} -> Final = {.val {x$engine}} | Analysis RE: {.val {re_lbl}}"
+    "Engine: Screening = {.val {x$stage1_engine}} -> Final = {.val {x$engine}} | Analysis RE: {.val {re_lbl}}"
   ))
   cli::cli_text("{analysis_description(x)}")
   cli::cli_text("Model: {.code {deparse1(stats::formula(x))}}")

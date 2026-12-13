@@ -2,7 +2,7 @@
 % Please edit documentation in R/optimize.R
 \name{optimize_sample_size}
 \alias{optimize_sample_size}
-\title{Optimize 2D Sample Size (Subjects x Items) via Monotone GP Surrogate & Pareto Frontier}
+\title{Choose Participant and Item Counts for a Power or Precision Target}
 \usage{
 optimize_sample_size(
   spec,
@@ -56,16 +56,16 @@ streams then evaluate every candidate-by-scenario pair before any top-up.}
 \item{method}{Search strategy: \code{"surrogate_gp"} (default) or \code{"grid"}.}
 
 \item{nsim_final}{Number of Monte Carlo simulations per candidate Pareto
-design in Stage 2 final verification (default \code{1000L}).}
+design during verification (default \code{1000L}).}
 
 \item{workers}{Integer number of parallel workers (default \code{1L}).}
 
-\item{seed}{Integer master RNG seed driving strictly disjoint \verb{(stage, point, rep)}
-L'Ecuyer-CMRG streams/substreams (default \code{20261119L}).}
+\item{seed}{Integer seed (default \code{20261119L}). Each stage and candidate
+uses a separate L'Ecuyer-CMRG stream with one substream per replication.}
 
 \item{verbose}{Logical; print concise stage progress updates (default \code{TRUE}).}
 
-\item{control}{Control list created by \code{\link[=optimize_control]{optimize_control()}} holding Stage-1
+\item{control}{Control list created by \code{\link[=optimize_control]{optimize_control()}} holding
 screening, top-up, multiplicity, early-stopping, sensitivity, and parallel
 backend settings (\code{n_eval_init}, \code{n_eval_adapt}, \code{nsim_init}, \code{nsim_topup},
 \code{topup_policy}, \code{mc_adjustment}, \code{n_verify}, \code{early_stop},
@@ -81,13 +81,21 @@ When pooling with a saved plan that omits response-pattern counts,
 \code{pattern_nsim} counts only diagnosed replications.
 }
 \description{
-Searches the balanced \verb{(N_subj, N_item)} lattice using a monotone anisotropic
-Gaussian process surrogate (\code{method = "surrogate_gp"}) or exhaustive grid
-search (\code{method = "grid"}), identifying the \strong{non-dominated Pareto frontier}
-of \verb{(N_subj, N_item)} combinations that satisfy the target power/precision
-criteria while accounting for estimation failures, Morris et al. (2019) Monte
-Carlo uncertainty (\code{"pass"} / \code{"indeterminate"} / \code{"fail"}), optional
-pre-specified independent top-up replications, and multi-scenario robustness.
+Compare balanced designs with different numbers of participants and
+items. Use \code{method = "grid"} to evaluate every pair, or the default
+\code{method = "surrogate_gp"} to screen candidates with a monotone Gaussian
+process before verifying selected designs with new simulations.
+}
+\details{
+The search accounts for failed fits and Monte Carlo uncertainty
+(Morris et al., 2019). It classifies each verified design as \code{"pass"},
+\code{"indeterminate"} or \code{"fail"}. Among passing designs, the Pareto frontier
+lists pairs where reducing either count requires increasing the other.
+Use \code{scenarios} to check whether a design meets the target across several
+sets of assumptions.
+
+When a design limits consecutive runs, candidates infeasible in any required
+schedule are excluded before search and listed in \code{search_meta$excluded_max_run}.
 For person abilities, item difficulties, or population variance components
 in a random-item Rasch model, use \code{\link[=plan_rasch_precision]{plan_rasch_precision()}}.
 }

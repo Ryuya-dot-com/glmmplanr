@@ -1,0 +1,5 @@
+"engine","unit","attempted","comparable","median_changed_responses","top_clean","top_altered","gained_top","lost_top","median_effect_shift_pp"
+"bayes_laplace","item",1024,1024,8,133,1020,887,0,-12.3294770367669
+"bayes_laplace","participant",1024,1024,4,55,970,917,2,-6.13226033623407
+"cpp_laplace","item",1024,648,8,89,645,556,0,-12.6484734079615
+"cpp_laplace","participant",1024,715,4,33,677,645,1,-6.3142263272274

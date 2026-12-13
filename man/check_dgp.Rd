@@ -2,7 +2,10 @@
 % Please edit documentation in R/calibrate.R
 \name{check_dgp}
 \alias{check_dgp}
-\title{Inspect and Plot Prior-Predictive Diagnostics of a Calibrated DGP}
+\alias{summary.glmmplanr_dgp}
+\alias{plot.glmmplanr_dgp}
+\alias{plot.glmmplanr_dgp_check}
+\title{Check the Response Probabilities Implied by a Calibrated Model}
 \usage{
 check_dgp(
   dgp,
@@ -11,6 +14,12 @@ check_dgp(
   seed = 42L,
   show_annotations = FALSE
 )
+
+\method{summary}{glmmplanr_dgp}(object, ...)
+
+\method{plot}{glmmplanr_dgp}(x, ...)
+
+\method{plot}{glmmplanr_dgp_check}(x, ...)
 }
 \arguments{
 \item{dgp}{A \code{"glmmplanr_dgp"} object (or \code{"glmmplanr_spec"} / \code{"glmmplanr_result"}).}
@@ -27,6 +36,13 @@ from the caller's random stream. Ignored when \code{plot = FALSE}.}
 \item{show_annotations}{Logical; show automatic titles, subtitles and
 captions (default \code{FALSE}). Axis labels, legends, facets, and data labels
 remain visible.}
+
+\item{object}{A calibrated model from \code{\link[=calibrate_dgp]{calibrate_dgp()}}.}
+
+\item{...}{For \code{plot(dgp)}, optional plot arguments to \code{check_dgp()}, including
+\code{n_draws}, \code{seed}, and \code{show_annotations}. Reserved for other methods.}
+
+\item{x}{A calibrated model or a saved result from \code{check_dgp()}.}
 }
 \value{
 A visible S3 list of class \code{glmmplanr_dgp_check} with the data frames
@@ -41,15 +57,19 @@ In \code{cell_diagnostics}, \code{quad_prob} averages over the random effects an
 set to zero. Both include the specified guessing floor.
 The plot uses \code{\link[ggplot2:theme_bw]{ggplot2::theme_bw()}}. Add \code{\link[ggplot2:labs]{ggplot2::labs()}} to supply
 your own title or caption.
+\code{summary(dgp)} returns the diagnostic tables without drawing new values.
+\code{plot(dgp)} returns the prior-predictive plot. \code{plot(check)} retrieves
+the figure already stored in a diagnostic created with \code{plot = TRUE}.
 }
 \description{
-Displays how marginal cell probabilities map onto conditional fixed effects,
-quantifies non-collapsibility attenuation relative to naive logit conversion,
-and optionally plots the prior-predictive trial probability distributions
-across experimental cells.
+Compare the intended and implied average probabilities in each condition.
+Inspect the corresponding conditional coefficients and how much they
+differ from converting the probabilities directly to logits. Use the
+plot to see how response probabilities vary across participants and items.
 }
 \examples{
 des <- design_crossed(list(condition = c("a", "b")))
 dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
-check_dgp(dgp, plot = FALSE)$cell_diagnostics[c("cell", "quad_prob", "conditional_prob")]
+summary(dgp)$cell_diagnostics[c("cell", "quad_prob", "conditional_prob")]
+plot(dgp, n_draws = 100L)
 }

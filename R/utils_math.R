@@ -156,8 +156,7 @@ sd_to_prob_range <- function(sd, intercept = 0, chance = 0, ci_level = 0.95) {
 #' [lme4::glmer()] for binary responses with known lower asymptote `chance`.
 #'
 #' @param chance Guessing probability \eqn{g \in [0, 1)}. When `chance == 0`,
-#'   returns standard `stats::binomial("logit")` so `lme4` uses its compiled C++
-#'   fast path.
+#'   returns the standard logistic family, `stats::binomial("logit")`.
 #' @return An object of class `"family"`.
 #' @examples
 #' family <- mafc_binomial(chance = 1/3)

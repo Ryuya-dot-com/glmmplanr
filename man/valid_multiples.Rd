@@ -2,7 +2,7 @@
 % Please edit documentation in R/design.R
 \name{valid_multiples}
 \alias{valid_multiples}
-\title{Snap Candidate Sample Sizes to Balanced Multiples of List Count K}
+\title{Find Sample Sizes That Balance the Lists}
 \usage{
 valid_multiples(n_range, k, arg_name = "n_range")
 }
@@ -17,7 +17,9 @@ valid_multiples(n_range, k, arg_name = "n_range")
 Sorted integer vector of valid multiples of \code{k} (or full min/max grid).
 }
 \description{
-Snap Candidate Sample Sizes to Balanced Multiples of List Count K
+For a range of two values, return all positive multiples of \code{k} inside
+the range. For one value or three or more values, round each to the
+nearest multiple of \code{k}, with a minimum of \code{k}, and remove duplicates.
 }
 \examples{
 valid_multiples(c(10, 20), k = 4)

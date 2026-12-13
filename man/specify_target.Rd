@@ -96,14 +96,13 @@ correlations, or \code{"maximal"} otherwise), \code{"maximal"}, \code{"uncorrela
 \code{"intercept_only"}.}
 
 \item{prob_se_method}{Standard-error method for marginal probability-scale
-contrasts in Stage-2 final verification:
+contrasts during verification.
 \itemize{
 \item \code{"bootstrap"} (default): Parametric bootstrap refits (\code{prob_boot} draws
-in \code{\link[=target_control]{target_control()}}) executed via a pre-allocated C++ batch kernel for
-built-in engines.
+in \code{\link[=target_control]{target_control()}}) for each simulated study.
 \item \code{"joint_delta"}: Analytical Gauss-Hermite delta method propagating joint
 uncertainty in fixed effects \eqn{\beta} and random-effect log-SDs
-\eqn{\theta = \log \tau} (also used automatically in Stage-1 screening).
+\eqn{\theta = \log \tau} (also used automatically during initial screening).
 }}
 
 \item{control}{Control list created by \code{\link[=target_control]{target_control()}} holding advanced
@@ -130,9 +129,9 @@ accounting policy, and Monte Carlo uncertainty confidence level.
 \details{
 For a population difference such as 60\% versus 70\%, choose \code{scale = "pp"}
 (10 percentage points). The default targets a conditional logit coefficient.
-For a quick marginal pp grid, set \code{prob_se_method = "joint_delta"}.
-A surrogate search already screens cheaply in Stage 1. Final grid or
-surrogate verification with the default bootstrap can require 99 refits
+For an initial grid search, set \code{prob_se_method = "joint_delta"}.
+A surrogate search uses this approximation automatically for screening.
+In either search, verification with the default bootstrap can take 99 refits
 per simulated study. To check one selected pair with bootstrap intervals,
 specify the final method and call \code{\link[=validate_design_point]{validate_design_point()}} with a fresh seed.
 \code{\link[=formula]{formula()}} and \code{\link[=family]{family()}} give the planned model structure and analysis link.

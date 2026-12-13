@@ -100,7 +100,7 @@ test_that("multiplicity is applied before top-up and follow-up metadata is refre
   local_mocked_bindings(evaluate_grid_batch=fake_batch,.package='glmmplanr')
   plan <- optimize_sample_size(sp,c(8L,10L),8L,method='grid',nsim_final=100L,
     verbose=FALSE,control=optimize_control(mc_adjustment='bonferroni',nsim_topup=200L,nsim_sensitivity=0L))
-  expect_true(any(vapply(calls,function(x) x$stage=='Stage 3 Top-Up',logical(1))))
+  expect_true(any(vapply(calls,function(x) x$stage=='Additional simulations',logical(1))))
   expect_equal(plan$verified$nsim_topup_used,rep(200L,2L))
   expect_true(all(plan$verified$decision_initial=='indeterminate'))
   expect_true(all(plan$verified$decision_status=='pass'))
@@ -126,7 +126,7 @@ test_that("multiplicity is applied before top-up and follow-up metadata is refre
         n_eval_init=2L,n_eval_adapt=0L,n_verify=2L,mc_adjustment='bonferroni',nsim_sensitivity=0L))
     expect_true(searched$feasible)
     expect_equal(searched$optimal$n_subj,14L)
-    expected <- if (rate==.9) 'Stage 2 Step-Up' else 'Stage 2 Ceiling'
+    expected <- if (rate==.9) 'Checking alternative designs' else 'Checking the largest design'
     expect_true(any(vapply(calls,function(x) x$stage==expected,logical(1))),
       info=paste(expected,paste(vapply(calls,`[[`,character(1),'stage'),collapse=', ')))
   }
@@ -202,6 +202,9 @@ test_that("custom data_fn truth and validate_design_point MC intervals stay alig
   expect_true(all(is.na(val_unverified$true_target)))
   expect_true(all(is.na(val_unverified$coverage)))
   expect_false("Type I error" %in% as.character(plot(val_unverified)$data$panel))
+  expect_true("Planned-input detection" %in% as.character(plot(val_unverified)$data$panel))
+  expect_error(plot(val_unverified, metric = "power"), "nonzero")
+  expect_error(plot(val_unverified, metric = "false_positive"), "verified zero")
 
   val_known <- validate_design_point(
     sp, 24L, 12L, nsim = 5L, seed = 72L, data_fn = fn70,
@@ -675,7 +678,7 @@ test_that("report_plan preserves per-candidate Wilson levels after top-up and va
   expect_equal(plan_tu$optimal$n_subj, 12L)
   expect_equal(plan_tu$optimal$mc_conf_level_used, 0.99375, tolerance = 1e-8)
   rpt_tu <- report_plan(plan_tu, print_output = FALSE)
-  expect_match(rpt_tu, "initial Stage-2 level 97.50%", fixed = TRUE)
+  expect_match(rpt_tu, "initial verification level 97.50%", fixed = TRUE)
   expect_match(rpt_tu, "latest Wilson level 99.38%", fixed = TRUE)
   expect_match(rpt_tu, "99.38% Wilson CI", fixed = TRUE)
   expect_match(rpt_tu, "condition on this fixed schedule", fixed = TRUE)
@@ -1112,6 +1115,8 @@ test_that("validation plots respect small nonzero custom true_target and record 
   panels_nn <- as.character(p_nonnull$data$panel)
   expect_true("Null-input detection" %in% panels_nn)
   expect_false("Type I error" %in% panels_nn)
+  expect_error(plot(val_nonnull, metric = "false_positive"), "verified zero")
+  expect_equal(plot(val_nonnull, metric = "power")$data$rate, val_nonnull$detection[2L])
 
   # When custom data_fn explicitly declares true_target["null"] == 0, Type I error IS shown
   val_zero <- validate_design_point(
@@ -1578,6 +1583,8 @@ test_that("isolated_seeded_call under Box-Muller preserves glmmplanr library pat
     data_fn = fn_global, true_target = c(null = 25, planned = 25)
   )
   expect_equal(val_bm$n_valid, c(3L, 3L))
+  expect_equal(summary(val_bm)$seed, 42L)
+  expect_false(grepl("Type I error", report_plan(val_bm, FALSE), fixed = TRUE))
 
   plan_bm <- optimize_sample_size(
     sp, n_subj_range = 12L, n_item_range = 8L,
@@ -1802,15 +1809,36 @@ test_that("simulate_dgp_data rejects schedules from different allocations while 
   expect_equal(nrow(df_p), 64L)
 })
 
-test_that("high guessing floors chance >= 0.95 initialize and converge cleanly in native C++ Laplace", {
+test_that("native Laplace agrees across batched and single draws at ordinary and high guessing floors", {
   des <- design_crossed(list(condition = c("a", "b")))
-  for (g_hi in c(0.95, 0.96, 0.995)) {
+  base <- allocate_stage_point_streams(818L, stage_slot = 1L, grid_ids = 1L, stride = 1L)
+  draws <- derive_rep_substreams(base[[1L]], 6L)
+  schedule <- generate_design_schedule(des, 64L, 24L)
+  for (g_hi in c(0, 1/3, 0.95, 0.96, 0.995)) {
     p_a <- g_hi + 0.35 * (1.0 - g_hi)
     p_b <- g_hi + 0.70 * (1.0 - g_hi)
     dgp_hi <- calibrate_dgp(des, c(a = p_a, b = p_b), chance = g_hi, subj_sd = 0.3, item_sd = 0.3)
     sp_hi <- specify_target(dgp_hi, "condition", scale = "logit", engine = "bayes_laplace")
-    ev_hi <- evaluate_design_point(sp_hi, n_subj = 64L, n_item = 24L, nsim = 6L, stream_seeds = 818L)
-    expect_equal(ev_hi$n_valid, 6L)
+    # Match the release test's shared C++ workspace as well as fresh workspaces.
+    batch <- evaluate_design_point(sp_hi, 64L, 24L, nsim = 6L, stream_seeds = 818L,
+                                   keep_estimates = TRUE)
+    results <- attr(batch, "estimates")
+    for (i in seq_along(draws)) {
+      single <- evaluate_design_point(sp_hi, 64L, 24L, nsim = 1L, stream_seeds = draws[i],
+                                      keep_estimates = TRUE)
+      info <- sprintf("chance = %g, seed 818, draw %d", g_hi, i)
+      if (!results$valid[i] || single$n_valid == 0L) {
+        cache <- prepare_cpp_schedule_cache(sp_hi, schedule)
+        y <- with_rng_stream(draws[[i]], simulate_fast_y_keep(cache)$y)
+        info <- sprintf("%s, %s, batch valid = %s (%s), single valid = %d (%s), %d incorrect, responses %s",
+          info, R.version$platform, results$valid[i], batch$top_error_reason,
+          single$n_valid, single$top_error_reason, sum(y == 0L), rlang::hash(as.raw(y)))
+      }
+      expect_true(results$valid[i] && single$n_valid == 1L, info = info)
+      expect_equal(results$estimate[i], attr(single, "estimates")$estimate, info = info)
+      expect_equal(results$std_error[i], attr(single, "estimates")$std_error, info = info)
+    }
+    expect_equal(batch$n_valid, 6L, info = sprintf("chance = %g, seed 818", g_hi))
   }
 
   stan_lines <- readLines(system.file("stan", "crossed_binomial_mafc.stan", package = "glmmplanr"))
@@ -1867,6 +1895,8 @@ test_that("validation plot labels zero-truth planned condition as Type I error r
   t_rows <- p_zero$data[p_zero$data$panel == "Type I error", , drop = FALSE]
   expect_equal(nrow(t_rows), 2L)
   expect_true(all(t_rows$target == sp_zero$alpha))
+  expect_equal(plot(val_zero, metric = "false_positive")$data$rate, val_zero$detection)
+  expect_error(plot(val_zero, metric = "power"), "nonzero")
 })
 
 test_that("as_gt displays ROPE exclusion column for ROPE plans and rejects uncomputed sensitivity/robust views", {

@@ -1,8 +1,9 @@
 #' Control Settings for Calibration, Target Specification, and Optimization
 #'
-#' Constructor functions bundling advanced numerical, testlet, prior, Stage-1
-#' screening, and Monte Carlo control parameters for [calibrate_dgp()],
-#' [specify_target()], and [optimize_sample_size()].
+#' Use [calibrate_control()] to set calibration and testlet assumptions,
+#' [target_control()] for estimation and decision rules, and
+#' [optimize_control()] to set screening and verification budgets. Pass
+#' each list to the corresponding function through its `control` argument.
 #'
 #' @param testlet_sd Optional numeric scalar or vector of conditional logit SDs
 #'   for passages/testlets when `design$has_testlet` is `TRUE` (defaults to
@@ -17,7 +18,7 @@
 #' @param n_quad Integer number of 1D Gauss-Hermite quadrature nodes (initially
 #'   `21L`, refined automatically up to `256L` if needed).
 #' @param check_nsim Integer number of Monte Carlo draws per cell used for the
-#'   prior-predictive sanity check (default `4000L`).
+#'   prior-predictive check (default `4000L`).
 #' @param seed Integer seed for the prior-predictive check (default `1L`). Use
 #'   `NULL` to draw a master seed from the caller's random stream.
 #'
@@ -87,11 +88,11 @@ calibrate_control <- function(
 #' @param mc_conf_level Confidence level for Wilson Monte Carlo uncertainty
 #'   intervals classifying borderline candidates as `"pass"`, `"indeterminate"`,
 #'   or `"fail"` (default `0.95`; Morris et al., 2019).
-#' @param stage1_engine Fast estimation backend used during Stage-1 surrogate
-#'   exploration before Stage-2 verification (`NULL` selects `"bayes_laplace"`
+#' @param stage1_engine Estimator for screening candidate designs
+#'   before verification (`NULL` selects `"bayes_laplace"`
 #'   for regularized/Bayesian primary engines and `"cpp_laplace"` otherwise).
-#' @param stage1_re Random-effect covariance structure used during Stage-1
-#'   surrogate exploration: `"match"` (default) or `"uncorrelated"`.
+#' @param stage1_re Random-effect covariance structure for initial
+#'   screening. `"match"` (default) or `"uncorrelated"`.
 #' @param on_singular Policy when maximum-likelihood fits hit a singular
 #'   random-effects boundary: `"flag_and_compare"` (default), `"flag_only"`,
 #'   `"reduce_corr"`, or `"switch_bayes"`.
@@ -199,25 +200,26 @@ target_control <- function(
 
 #' @rdname calibrate_control
 #' @param n_eval_init Number of space-filling initial lattice points evaluated
-#'   in Stage 1 when `method = "surrogate_gp"` (default `16L`).
+#'   during screening when `method = "surrogate_gp"` (default `16L`).
 #' @param n_eval_adapt Number of adaptive contour-focused GP evaluations added
-#'   after `n_eval_init` in Stage 1 (default `8L`).
-#' @param nsim_init Number of Monte Carlo simulations per exploratory point in
-#'   Stage 1 (default `80L`).
+#'   after `n_eval_init` during screening (default `8L`).
+#' @param nsim_init Number of Monte Carlo simulations per candidate during
+#'   screening (default `80L`).
 #' @param nsim_topup Pre-specified number of independent additional Monte Carlo
-#'   replications run on Stage-2 `"indeterminate"` candidates (default `0L`).
+#'   replications for candidates still classed as `"indeterminate"`
+#'   after verification (default `0L`).
 #' @param topup_policy How top-up replications are evaluated when
 #'   `nsim_topup > 0L`: `"independent"` (default, fresh batch with two-stage
 #'   Bonferroni split) or `"pooled"` (exploratory, emits warning).
-#' @param mc_adjustment Multiplicity adjustment applied to Stage-2 Wilson Monte
+#' @param mc_adjustment Multiplicity adjustment applied to Wilson Monte
 #'   Carlo intervals across verified candidates: `"none"` (default) or
 #'   `"bonferroni"`. Adjusted decisions are used before step-up, ceiling and
 #'   top-up checks; adding candidates also updates earlier decisions. In
 #'   multi-scenario planning the family comprises candidate-by-scenario pairs.
 #' @param n_verify Number of Pareto-frontier candidate designs verified at
-#'   `nsim_final` replications in Stage 2 (default `4L`).
+#'   `nsim_final` replications per design (default `4L`).
 #' @param early_stop Logical; when `TRUE` (default) and `nsim_final >= 200L`,
-#'   applies group-sequential futility curtailment during Stage-2 verification.
+#'   applies group-sequential futility curtailment during verification.
 #' @param nsim_sensitivity Number of Monte Carlo simulations per level used to
 #'   build the 3-level random-slope sensitivity table at the recommended design
 #'   (default `200L`; set to `0L` to skip).

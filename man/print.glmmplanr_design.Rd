@@ -34,7 +34,10 @@ The input object with its original class, invisibly.
 \description{
 The print methods display the design, calibration, target, or selected plan.
 A plan summary also displays available response-pattern counts, verified
-designs, and sensitivity results.
+designs, and sensitivity results. When no GLMM design qualifies, the
+printout distinguishes insufficient valid fits, unresolved intervals
+and upper bounds below target. Each design counts once, using the
+limiting scenario in a search with multiple scenarios.
 }
 \examples{
 des <- design_crossed(list(condition = c("a", "b")))

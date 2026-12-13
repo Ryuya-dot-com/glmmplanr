@@ -49,7 +49,7 @@
   "failures": 0,
   "warnings": 0,
   "skipped": "Opt-in Stan reference only; both CRAN-skipped test cases completed separately.",
-  "vignette_rendered": "/private/tmp/glmmplanr-curvature-repair/vignettes/validation-and-scope.html",
+  "vignette_rendered": "$TEMP/glmmplanr-curvature-repair/vignettes/validation-and-scope.html",
   "archive_rebuilt": false,
   "external_checks": false
 }

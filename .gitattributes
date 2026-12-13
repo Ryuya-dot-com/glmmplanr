@@ -1,0 +1,2 @@
+# Preserve the original line endings in the archived Windows check results.
+validation/release_candidate/win-builder/** -text whitespace=cr-at-eol

@@ -42,7 +42,7 @@
 #'   `sei` (estimate and sampling SE in the indicated unit). Missing protocol
 #'   information and unobserved results are stored as typed `NA` values.
 #'   For a fixed-word direct plan, the result gives the marginal effect scale,
-#'   unit, population, assumed value, reporting text, one handoff row per
+#'   unit, population, assumed value, reporting text, one `handoff` row per
 #'   candidate, and the identified B words and their generating difficulties.
 #' @examples
 #' d <- design_crossed(list(teaching = c("usual", "new")))
@@ -58,10 +58,14 @@ synthesis_effect <- function(x) {
       assumed_value = h$assumed_value[1], text = text, handoff = h, banks = x$banks))
   }
   if (inherits(x, "glmmplanr_result")) {
-    scenario <- as.character(x$optimal$scenario)
+    opt <- x$optimal
+    scenario <- as.character(opt$scenario)
     x <- if (length(scenario) == 1L && scenario %in% names(x$robust$specs)) {
       x$robust$specs[[scenario]]
     } else x$spec
+    if (!is.null(x$dgp$trial_process) && NROW(opt) > 0L) {
+      x <- schedule_target(x, generate_design_schedule(x$dgp$design, opt$n_subj, opt$n_item))
+    }
   }
   if (!inherits(x, "glmmplanr_spec")) {
     cli::cli_abort("Supply a GLMM specification or GLMM planning result.")
@@ -97,6 +101,10 @@ synthesis_effect <- function(x) {
   } else "The fixed-effect model has only an intercept."
   assumed <- x$true_effect_target
   assumption <- sprintf("The assumed value is %.6g %s.", assumed, unit)
+  if (!is.null(x$dgp$trial_process)) {
+    basis <- if (logit || is.null(x$dgp$position_distribution)) "attentive responses on the first trial" else "the scheduled trial positions"
+    assumption <- paste(assumption, sprintf("This value refers to %s.", basis))
+  }
   if (logit && chance_fit != x$dgp$chance) {
     assumed <- NA_real_
     assumption <- sprintf(paste0("The generating coefficient is %.6g above a guessing floor of %g. ",
@@ -142,7 +150,7 @@ synthesis_effect <- function(x) {
     effect_covariance_ref = NA_character_, stringsAsFactors = FALSE)
   text <- paste(c(statement, notes, unspecified, text,
     if (any(c("gain_numerator", "gain_denominator") %in% names(protocol)))
-      "The gain definition documents the protocol. The computed handoff uses the stated model contrast and unit; a nonlinear relative gain requires a separate estimate and sampling SE.",
+      "The gain definition documents the protocol. The reporting template uses the stated model contrast and unit. A nonlinear relative gain requires a separate estimate and sampling SE.",
     sprintf("After collection enter yi = [estimate] and sei = [sampling SE], both in %s.", unit)),
     collapse = " ")
   list(effect_col = x$effect_col, weights = weights, coding = des$contrast, scale = x$scale,

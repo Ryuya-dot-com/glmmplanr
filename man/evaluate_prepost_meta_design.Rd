@@ -43,7 +43,8 @@ Defaults to the entire proposed set.}
 \value{
 A list with \code{summary}, pooled \code{replications}, \code{study_fits} with
 primary estimates, sampling SEs, true effects and diagnostics, \code{studies},
-the primary plan's \code{handoff} template, and the generating \code{settings}.
+the primary plan's template for observed estimates and sampling SEs
+(\code{handoff}), and the generating \code{settings}.
 Estimates, SEs and full widths use percentage points, and pooled tau2
 uses squared percentage points. Coverage, bias, empirical SD and mean
 reported SE use successful syntheses. Detection and precision attainment

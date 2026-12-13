@@ -73,9 +73,9 @@ plan_rasch_precision <- function(
   if (uses_box_muller()) {
     return(isolated_seeded_call("plan_rasch_precision", environment(), match.call()))
   }
-  if (!inherits(dgp, "glmmplanr_dgp") || dgp$chance != 0 ||
+  if (!inherits(dgp, "glmmplanr_dgp") || dgp$chance != 0 || !is.null(dgp$trial_process) ||
       length(dgp$design$factor_names) || dgp$design$has_testlet) {
-    cli::cli_abort("Supply a Rasch DGP with {.code factors = list()}, {.code chance = 0}, and person and item intercepts.")
+    cli::cli_abort("Supply a Rasch DGP with {.code factors = list()}, {.code chance = 0}, no trial process, and person and item intercepts.")
   }
   engine <- match.arg(engine)
   parallel_backend <- match.arg(parallel_backend)

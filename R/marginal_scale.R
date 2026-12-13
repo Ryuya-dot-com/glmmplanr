@@ -12,7 +12,8 @@
 #'   (difference-in-differences \eqn{(P_{22} - P_{21}) - (P_{12} - P_{11})}).
 #'
 #' @param design A `"glmmplanr_design"` object.
-#' @param effect_col Model-matrix column name (resolved via `resolve_effect_column`).
+#' @param effect_col Name of a model-matrix column or a term that
+#'   identifies one column. Use `colnames(design$X_cells)` to see the choices.
 #' @param custom_weights Optional numeric vector of length `design$n_cells` (named
 #'   or unnamed) overriding automatic contrast extraction.
 #' @return Named numeric vector of cell contrast weights of length `design$n_cells`.
@@ -83,10 +84,17 @@ align_cell_weights <- function(design, weights, arg = "weights", require_nonzero
   align_named_cell_vector(design, weights, arg = arg, require_nonzero = require_nonzero)
 }
 
-#' Compute True Population-Marginal or Conditional Probability Contrast from DGP
+#' Compute a Marginal or Conditional Probability Contrast
+#'
+#' Apply contrast weights to the response probabilities implied by a
+#' calibrated model. Use the marginal contrast to average over random effects
+#' or the conditional contrast to set them to zero.
 #'
 #' @param dgp A `"glmmplanr_dgp"` object.
 #' @param weights Numeric vector of cell contrast weights from [cell_contrast_weights()].
+#' @param schedule Optional output of [generate_design_schedule()]. With a trial
+#'   process, supply it to average over each cell's scheduled positions. Without
+#'   a schedule the contrast refers to attentive first-trial probabilities.
 #' @param estimand Either `"marginal"` (default; integrates out subject, item,
 #'   and optional testlet random effects via Gauss-Hermite quadrature) or
 #'   `"conditional"` (evaluates at average cluster random effects \eqn{u = 0}).
@@ -101,10 +109,15 @@ align_cell_weights <- function(design, weights, arg = "weights", require_nonzero
 true_prob_effect <- function(
   dgp,
   weights,
-  estimand = c("marginal", "conditional")
+  estimand = c("marginal", "conditional"),
+  schedule = NULL
 ) {
   if (!inherits(dgp, "glmmplanr_dgp")) {
     cli::cli_abort("{.arg dgp} must be a {.cls glmmplanr_dgp} object.")
+  }
+  if (!is.null(schedule)) {
+    validate_schedule_for_design(schedule, dgp$design)
+    dgp <- position_distribution(dgp, schedule)
   }
   w_aligned <- align_cell_weights(dgp$design, weights, arg = "weights")
   sum(w_aligned * dgp_cell_probabilities(dgp, match.arg(estimand)))
@@ -114,6 +127,7 @@ dgp_cell_probabilities <- function(dgp, estimand) {
   des <- dgp$design
   mu_cell <- as.numeric(des$X_cells %*% dgp$beta)
 
+  if (!is.null(dgp$position_distribution)) return(position_means(dgp, mu_cell, estimand))
   if (estimand == "conditional") {
     p_cell <- mafc_plogis(mu_cell, chance = dgp$chance)
     return(p_cell)
@@ -345,7 +359,7 @@ cell_probs_from_diffs <- function(design, baseline_prob, effects_pp = numeric(0)
   probs
 }
 
-#' Build Multi-Scenario DGPs Varying Percentage-Point Effect Sizes and/or Random Slopes
+#' Vary Marginal Differences, Conditional Effects or Random Slopes
 #'
 #' Creates a named list of calibrated `"glmmplanr_dgp"` scenarios (for example,
 #' conservative 5-point, standard 8-point, and optimistic 10-point improvements)
@@ -355,12 +369,17 @@ cell_probs_from_diffs <- function(design, baseline_prob, effects_pp = numeric(0)
 #'
 #' @param base_dgp A calibrated `"glmmplanr_dgp"` object serving as the baseline
 #'   reference template.
-#' @param effect Focal effect name whose marginal percentage-point difference is
-#'   varied across scenarios.
-#' @param effect_diffs_pp Named numeric vector of marginal effect sizes in
-#'   **percentage points** (e.g., `c(diff_5pp = 5, diff_8pp = 8, diff_10pp = 10)`).
-#' @param slope_multipliers Optional numeric vector (length 1 or matching
-#'   `effect_diffs_pp`) scaling random-slope SDs in each scenario (default `1.0`).
+#' @param effect Target column or term. Defaults to the study's focal effect
+#'   when set, or the only non-intercept coefficient.
+#' @param effect_diffs_pp Numeric marginal differences in percentage points,
+#'   holding the other probability-scale coefficients fixed.
+#' @param slope_multipliers Optional nonnegative multipliers for random-slope
+#'   SDs, of length one or the number of scenarios. Scaling a zero SD leaves zero.
+#' @param effect_multiplier Alternatively, multiply one conditional logit
+#'   coefficient by each nonnegative value, keeping the other fixed effects
+#'   unchanged. A half effect on this scale takes the square root of an odds
+#'   ratio. A zero interaction on this scale can yield a nonzero probability
+#'   interaction. The multipliers are sensitivity assumptions.
 #' @return A named list of `"glmmplanr_dgp"` objects.
 #' @examples
 #' des <- design_crossed(list(condition = c("a", "b")))
@@ -370,69 +389,85 @@ cell_probs_from_diffs <- function(design, baseline_prob, effects_pp = numeric(0)
 #' @export
 scenario_dgps <- function(
   base_dgp,
-  effect,
-  effect_diffs_pp,
-  slope_multipliers = 1.0
+  effect = NULL,
+  effect_diffs_pp = NULL,
+  slope_multipliers = 1.0,
+  effect_multiplier = NULL
 ) {
-  if (!inherits(base_dgp, "glmmplanr_dgp")) {
+  if (!inherits(base_dgp, "glmmplanr_dgp"))
     cli::cli_abort("{.arg base_dgp} must be a {.cls glmmplanr_dgp} object.")
-  }
-  if (!is.numeric(effect_diffs_pp) || length(effect_diffs_pp) < 1L || anyNA(effect_diffs_pp)) {
-    cli::cli_abort("{.arg effect_diffs_pp} must be a non-empty numeric vector of percentage-point differences.")
-  }
-  if (is.null(names(effect_diffs_pp)) || any(!nzchar(names(effect_diffs_pp)))) {
-    names(effect_diffs_pp) <- paste0("diff_", effect_diffs_pp, "pp")
-  }
-  if (length(slope_multipliers) == 1L) {
-    slope_multipliers <- rep(as.numeric(slope_multipliers), length(effect_diffs_pp))
-  } else if (length(slope_multipliers) != length(effect_diffs_pp)) {
-    cli::cli_abort("{.arg slope_multipliers} must have length 1 or match {.arg effect_diffs_pp}.")
-  }
-
+  conditional <- !is.null(effect_multiplier)
+  if (is.null(effect_diffs_pp) == is.null(effect_multiplier))
+    cli::cli_abort("Supply exactly one of {.arg effect_diffs_pp} or {.arg effect_multiplier}.")
+  values <- if (conditional) effect_multiplier else effect_diffs_pp
+  if (!is.numeric(values) || !length(values) || !is.null(dim(values)) ||
+      any(!is.finite(values)) || (conditional && any(values < 0)))
+    cli::cli_abort("Supply finite numeric differences or finite nonnegative multipliers.")
+  if (is.null(names(values)) || any(!nzchar(names(values))))
+    names(values) <- if (conditional) paste0("times_", values) else paste0("diff_", values, "pp")
+  if (anyNA(names(values)) || anyDuplicated(names(values)))
+    cli::cli_abort("Supply distinct scenario names.")
+  if (!is.numeric(slope_multipliers) || !is.null(dim(slope_multipliers)) ||
+      !length(slope_multipliers) %in% c(1L, length(values)) ||
+      any(!is.finite(slope_multipliers)) || any(slope_multipliers < 0))
+    cli::cli_abort("Supply one nonnegative {.arg slope_multipliers} value or one per scenario.")
+  mult <- rep_len(slope_multipliers, length(values))
   des <- base_dgp$design
-  eff_col <- resolve_effect_column(des, effect)
-  X <- des$X_cells
-  prob_coefs <- qr.solve(X, base_dgp$target_cell_probs)
-
-  out <- vector("list", length(effect_diffs_pp))
-  names(out) <- names(effect_diffs_pp)
-
-  for (k in seq_along(effect_diffs_pp)) {
-    pc_k <- prob_coefs
-    pc_k[eff_col] <- as.numeric(effect_diffs_pp[k]) / 100.0
-    new_probs <- stats::setNames(as.numeric(X %*% pc_k), des$cells$cell_name)
-    if (any(new_probs <= base_dgp$chance) || any(new_probs >= 1)) {
-      cli::cli_abort(
-        "Scenario {.val {names(effect_diffs_pp)[k]}} ({effect_diffs_pp[k]} pp) produces cell probabilities outside (chance = {round(base_dgp$chance, 3)}, 1): {paste(round(new_probs, 3), collapse = ', ')}."
-      )
-    }
-    mult <- slope_multipliers[k]
-    s_sd <- base_dgp$tau_subj
-    i_sd <- base_dgp$tau_item
-    if (length(s_sd) > 1L) s_sd[-1L] <- s_sd[-1L] * mult
-    if (length(i_sd) > 1L) i_sd[-1L] <- i_sd[-1L] * mult
-    t_sd <- if (des$has_testlet) {
-      ts <- base_dgp$tau_testlet
-      if (length(ts) > 1L) ts[-1L] <- ts[-1L] * mult
-      ts
+  if (is.null(effect)) effect <- base_dgp$focal_effect
+  if (is.null(effect)) {
+    effect <- setdiff(names(base_dgp$beta), "(Intercept)")
+    if (length(effect) != 1L) cli::cli_abort("Select one {.arg effect} explicitly.")
+  }
+  col <- resolve_effect_column(des, effect)
+  if (conditional && col == "(Intercept)")
+    cli::cli_abort("Select a non-intercept {.arg effect} for scaling.")
+  if (!conditional) prob_coefs <- qr.solve(des$X_cells, base_dgp$target_cell_probs)
+  out <- vector("list", length(values))
+  names(out) <- names(values)
+  for (k in seq_along(values)) {
+    if (conditional) {
+      b <- base_dgp$beta
+      b[col] <- b[col] * values[k]
+      if (!is.finite(b[col])) cli::cli_abort("The scaled coefficient is not finite.")
+      note <- sprintf("conditional %s multiplied by %g", col, values[k])
+      out[[k]] <- rebuild_scenario(base_dgp, mult[k], beta = b, note = note)
     } else {
-      NULL
+      probs <- scenario_cell_probs(base_dgp, prob_coefs, col, values[k], names(values)[k])
+      note <- sprintf("marginal %s set to %g percentage points", col, values[k])
+      out[[k]] <- rebuild_scenario(base_dgp, mult[k], probs = probs, note = note)
     }
-
-    out[[k]] <- calibrate_dgp(
-      design = des,
-      cell_probs = new_probs,
-      chance = base_dgp$chance,
-      subj_sd = s_sd,
-      item_sd = i_sd,
-      corr_structure = base_dgp$corr_structure,
-      control = calibrate_control(
-        testlet_sd = t_sd,
-        participant_testlet_sd = testlet_interaction_sd(base_dgp),
-        n_quad = base_dgp$n_quad,
-        check_nsim = 1000L
-      )
-    )
   }
   out
+}
+
+scenario_cell_probs <- function(g, coefs, col, pp, label) {
+  coefs[col] <- pp / 100
+  des <- g$design
+  probs <- stats::setNames(drop(des$X_cells %*% coefs), des$cells$cell_name)
+  if (any(probs <= g$chance) || any(probs >= 1))
+    cli::cli_abort("Scenario {.val {label}} produces cell probabilities outside (chance, 1).")
+  probs
+}
+
+rebuild_scenario <- function(dgp, multiplier, probs = NULL, beta = NULL, note = NULL) {
+  scale_slopes <- function(sd) {
+    if (length(sd) > 1L) sd[-1L] <- sd[-1L] * multiplier
+    sd
+  }
+  g <- build_calibrated_dgp(
+    dgp$design, cell_probs = probs, beta_input = beta, chance = dgp$chance,
+    trial_process = dgp$trial_process, subj_sd = scale_slopes(dgp$tau_subj),
+    item_sd = scale_slopes(dgp$tau_item), corr_structure = dgp$corr_structure,
+    control = calibrate_control(
+      testlet_sd = if (dgp$design$has_testlet) scale_slopes(dgp$tau_testlet),
+      participant_testlet_sd = testlet_interaction_sd(dgp),
+      n_quad = dgp$n_quad, check_nsim = 1000L
+    )
+  )
+  g$source <- dgp$source
+  g$pilot <- dgp$pilot
+  g$focal_effect <- dgp$focal_effect
+  g$scenario_changes <- c(dgp$scenario_changes, note,
+    if (multiplier != 1) sprintf("slope SDs multiplied by %g", multiplier))
+  g
 }

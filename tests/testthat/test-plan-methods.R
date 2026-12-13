@@ -1,3 +1,17 @@
+test_that("study designs return their stored performance table through summary", {
+  tab <- data.frame(n_valid = 0:11, coverage = c(NA, rep(0.8, 11)))
+  for (cl in c("glmmplanr_prepost", "glmmplanr_prepost_meta", "glmmplanr_fixed_word",
+               "glmmplanr_meta_design")) {
+    plan <- structure(list(summary = tab, replications = list()), class = c(cl, "list"))
+    expect_identical(summary(plan), tab)
+    output <- capture.output(printed <- withVisible(print(plan)))
+    expect_identical(printed$value, plan)
+    expect_false(printed$visible)
+    expect_true(any(grepl("10 of 12", output)))
+    expect_false(any(grepl("replications", output)))
+  }
+})
+
 test_that("GLMM tabular export retains decisions and omits nested replication records", {
   verified <- data.frame(n_subj = c(8L, 16L, 24L), decision_status = c("fail", "indeterminate", "pass"),
                          scenario = c("low", "high", "low"), power = c(0.25, 0.5, 1))

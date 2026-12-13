@@ -12,7 +12,9 @@ validate_design_point(
   seed = 2026L,
   data_fn = NULL,
   verbose = FALSE,
-  true_target = NULL
+  true_target = NULL,
+  limits = NULL,
+  keep_estimates = FALSE
 )
 }
 \arguments{
@@ -31,7 +33,7 @@ returning a trial \code{data.frame} (starting from \code{schedule$trials} or
 \code{\link[=simulate_dgp_data]{simulate_dgp_data()}} with binary \code{y}, \code{subj_id}, \code{item_id}, and \code{cell_id})
 for evaluating structural misspecification such as ability-dependent
 dropout, item-specific guessing, or non-normal random effects. Default
-\code{NULL} uses the built-in parametric DGP in \code{spec$dgp}.
+\code{NULL} uses the model in \code{spec$dgp}.
 IDs must be positive integers within the scheduled subject, item and cell
 ranges. For testlet designs, omitted \code{testlet_id} values are recovered from
 the scheduled item-to-passage mapping; supplied \code{testlet_id} or \code{testlet}
@@ -46,6 +48,18 @@ target values when a custom \code{data_fn} modifies the data-generating process
 supplied when \code{data_fn} is \code{NULL}. When \code{data_fn} is supplied and
 \code{true_target} is \code{NULL}, \code{true_target} and \code{coverage} are set to \code{NA_real_}
 because the custom generator's true targets are unverified.}
+
+\item{limits}{Optional named numeric vector of prespecified validation
+limits. Supply \code{min_valid_rate} (observed valid fraction in every
+condition), \code{min_coverage} (planned coverage lower bound among valid
+intervals), and, when a null exists, \code{max_null_detection} (upper bound
+on null detection under the specified failure policy). All are
+proportions. Omit the last entry for an absolute probability. These
+additional checks do not change the planned criterion or simulation.}
+
+\item{keep_estimates}{If TRUE, retain each target estimate, standard
+error and validity flag in the \code{estimates} attribute. Fixed-design
+validation stores these by condition in its settings for \code{\link[=compare_alpha]{compare_alpha()}}.}
 }
 \value{
 A data frame of class \code{glmmplanr_validation} with two rows
@@ -60,8 +74,11 @@ attainment (\code{joint_prob}), and ROPE exclusion (\code{rope_excl_prob}) with 
 Wilson Monte Carlo intervals, plus the valid-fit count. Null detection
 equals Type I error when \code{true_target == 0}.
 Response-pattern counts follow \code{\link[=evaluate_design_point]{evaluate_design_point()}}.
-Use \code{\link[=plot.glmmplanr_validation]{plot.glmmplanr_validation()}} to display these results. Prespecify
-validation tolerances and replication counts.
+Use \code{\link[=plot.glmmplanr_validation]{plot.glmmplanr_validation()}} to display these results. The
+\code{validation_settings} attribute includes the seed, target specification
+and limits. Save the complete result with \code{\link[=saveRDS]{saveRDS()}} for
+\code{\link[=summary.glmmplanr_validation]{summary.glmmplanr_validation()}} and \code{\link[=report_plan]{report_plan()}}. Save any custom
+generator separately. Use a fresh seed after selecting a candidate.
 }
 \description{
 Evaluates the complete analysis specified by \code{spec} under the planned
@@ -78,6 +95,9 @@ participant/item effects, missingness, and responses; evaluate multiple
 des <- design_crossed(list(condition = c("a", "b")))
 dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
 spec <- specify_target(dgp, "condition", criterion = "power", engine = "bayes_laplace")
-r <- validate_design_point(spec, 16, 8, nsim = 5L)
+# Illustrative limits and too few replications for a recommendation.
+r <- validate_design_point(spec, 16, 8, nsim = 5L,
+  limits = c(min_valid_rate = .9, min_coverage = .925, max_null_detection = .075))
 r[c("condition", "nsim", "n_valid", "decision_status", "detection", "coverage")]
+summary(r)
 }

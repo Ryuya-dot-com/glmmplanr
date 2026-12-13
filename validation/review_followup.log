@@ -15,7 +15,7 @@ Per-participant condition counts:
  9 30  9 
 One-sided DGP resolves to: maximal 
 y ~ condition + (condition | subj) + (condition | item)
-<environment: 0x79316555b0>
+<environment>
 Four single-dataset stationarity probes (no accuracy-rate claim):
     chance corr converged reported_score max_scaled_logsd_gradient
  0.0000000  0.0      TRUE    0.004927366               0.004717584

@@ -32,18 +32,11 @@ jobs:
           extra-packages: any::knitr, any::rmarkdown, any::metafor
       - name: Assemble gallery and rendered vignettes
         run: |
-          R CMD build --no-manual .
-          site="$RUNNER_TEMP/gallery-site"
-          mkdir -p "$site/doc"
-          # The gallery is at the site root and in gallery/ in an R installation.
-          sed 's|href="../doc/|href="doc/|g' inst/gallery/index.html > "$site/index.html"
-          tar -xz -f glmmplanr_*.tar.gz -C "$site/doc" --strip-components=3 \
-            glmmplanr/inst/doc/planning-workflows.html \
-            glmmplanr/inst/doc/validation-and-scope.html
-          grep -Eq '<img[^>]*(alt|aria-label)="Two pooled designs compared' "$site/doc/planning-workflows.html"
+          python3 .github/scripts/build-public.py "$RUNNER_TEMP/glmmplanr-public"
+          grep -Eq '<img[^>]*(alt|aria-label)="Two pooled designs compared' "$RUNNER_TEMP/glmmplanr-public/site/doc/planning-workflows.html"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: ${{ runner.temp }}/gallery-site
+          path: ${{ runner.temp }}/glmmplanr-public/site
       - id: deployment
         uses: actions/deploy-pages@v4

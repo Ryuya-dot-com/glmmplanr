@@ -1,12 +1,19 @@
-#' Optimize 2D Sample Size (Subjects x Items) via Monotone GP Surrogate & Pareto Frontier
+#' Choose Participant and Item Counts for a Power or Precision Target
 #'
-#' Searches the balanced `(N_subj, N_item)` lattice using a monotone anisotropic
-#' Gaussian process surrogate (`method = "surrogate_gp"`) or exhaustive grid
-#' search (`method = "grid"`), identifying the **non-dominated Pareto frontier**
-#' of `(N_subj, N_item)` combinations that satisfy the target power/precision
-#' criteria while accounting for estimation failures, Morris et al. (2019) Monte
-#' Carlo uncertainty (`"pass"` / `"indeterminate"` / `"fail"`), optional
-#' pre-specified independent top-up replications, and multi-scenario robustness.
+#' Compare balanced designs with different numbers of participants and
+#' items. Use `method = "grid"` to evaluate every pair, or the default
+#' `method = "surrogate_gp"` to screen candidates with a monotone Gaussian
+#' process before verifying selected designs with new simulations.
+#'
+#' The search accounts for failed fits and Monte Carlo uncertainty
+#' (Morris et al., 2019). It classifies each verified design as `"pass"`,
+#' `"indeterminate"` or `"fail"`. Among passing designs, the Pareto frontier
+#' lists pairs where reducing either count requires increasing the other.
+#' Use `scenarios` to check whether a design meets the target across several
+#' sets of assumptions.
+#'
+#' When a design limits consecutive runs, candidates infeasible in any required
+#' schedule are excluded before search and listed in `search_meta$excluded_max_run`.
 #' For person abilities, item difficulties, or population variance components
 #' in a random-item Rasch model, use [plan_rasch_precision()].
 #'
@@ -37,12 +44,12 @@
 #'   `"standard"` scenario inside `scenarios`.
 #' @param method Search strategy: `"surrogate_gp"` (default) or `"grid"`.
 #' @param nsim_final Number of Monte Carlo simulations per candidate Pareto
-#'   design in Stage 2 final verification (default `1000L`).
+#'   design during verification (default `1000L`).
 #' @param workers Integer number of parallel workers (default `1L`).
-#' @param seed Integer master RNG seed driving strictly disjoint `(stage, point, rep)`
-#'   L'Ecuyer-CMRG streams/substreams (default `20261119L`).
+#' @param seed Integer seed (default `20261119L`). Each stage and candidate
+#'   uses a separate L'Ecuyer-CMRG stream with one substream per replication.
 #' @param verbose Logical; print concise stage progress updates (default `TRUE`).
-#' @param control Control list created by [optimize_control()] holding Stage-1
+#' @param control Control list created by [optimize_control()] holding
 #'   screening, top-up, multiplicity, early-stopping, sensitivity, and parallel
 #'   backend settings (`n_eval_init`, `n_eval_adapt`, `nsim_init`, `nsim_topup`,
 #'   `topup_policy`, `mc_adjustment`, `n_verify`, `early_stop`,
@@ -108,7 +115,7 @@ optimize_sample_size <- function(
   seed <- validate_integer_seed(seed, "seed")
   if (nsim_topup > 0L && identical(topup_policy, "pooled")) {
     cli::cli_warn(c(
-      "Using {.code topup_policy = 'pooled'} combines Stage-2 and adaptive top-up replications.",
+      "Using {.code topup_policy = 'pooled'} combines verification and adaptive top-up replications.",
       "i" = "Data-adaptive pooling invalidates nominal fixed-sample Wilson coverage; use {.code topup_policy = 'independent'} or confirm the final design with {.fn validate_design_point}."
     ))
   }
@@ -131,6 +138,10 @@ optimize_sample_size <- function(
   des <- spec$dgp$design
   s_grid <- valid_multiples(n_subj_range, des$k_subj, "n_subj_range")
   i_grid <- valid_multiples(n_item_range, des$k_item, "n_item_range")
+  if (isTRUE(des$transition_balance)) {
+    i_grid <- i_grid[i_grid >= 4L]
+    if (!length(i_grid)) cli::cli_abort("transition_balance requires at least four items.")
+  }
   if (!is.null(des$items_per_subject)) {
     i_grid <- i_grid[i_grid >= des$items_per_subject]
     if (!length(i_grid)) cli::cli_abort("No candidate item bank can supply {.arg items_per_subject}.")
@@ -151,12 +162,32 @@ optimize_sample_size <- function(
       }
       s_grid <- s_grid[s_grid %% d$k_subj == 0L]
       i_grid <- i_grid[i_grid %% d$k_item == 0L]
+      if (isTRUE(d$transition_balance)) i_grid <- i_grid[i_grid >= 4L]
       if (!is.null(d$items_per_subject)) i_grid <- i_grid[i_grid >= d$items_per_subject]
     }
     if (!length(s_grid) || !length(i_grid)) cli::cli_abort("No candidate satisfies the allocation requirements in every scenario.")
   }
 
   grid_df <- expand.grid(n_subj = s_grid, n_item = i_grid, KEEP.OUT.ATTRS = FALSE)
+  constrained <- Filter(function(d) !is.null(d$max_run),
+                        c(list(des), lapply(scenarios, `[[`, "design")))
+  excluded <- NULL
+  if (length(constrained)) {
+    # Partial item samples can change feasibility even at the same bank size.
+    feasible_run <- function(ns, ni) all(vapply(constrained, function(d) {
+      tryCatch({
+        generate_design_schedule(d, ns, ni)
+        TRUE
+      }, glmmplanr_infeasible_run = function(e) FALSE)
+    }, logical(1)))
+    keep <- mapply(feasible_run, grid_df$n_subj, grid_df$n_item)
+    if (!any(keep)) cli::cli_abort("No candidate satisfies max_run in all required schedules.")
+    excluded <- grid_df[!keep, , drop = FALSE]
+    grid_df <- grid_df[keep, , drop = FALSE]
+    rownames(grid_df) <- NULL
+    s_grid <- unique(grid_df$n_subj)
+    i_grid <- unique(grid_df$n_item)
+  }
   n_grid_stride <- nrow(grid_df)
   grid_df$orig_grid_id <- seq_len(n_grid_stride)
   grid_df$grid_id <- seq_len(n_grid_stride)
@@ -174,7 +205,7 @@ optimize_sample_size <- function(
   full_grid_confirm <- identical(method, "grid") || (nrow(grid_df) <= (n_eval_init + n_eval_adapt))
   if (!full_grid_confirm && n_eval_init < 1L) {
     cli::cli_abort(c(
-      "{.arg n_eval_init} must be at least 1 when {.code method = 'surrogate_gp'} explores a subset of the candidate lattice ({nrow(grid_df)} candidate designs > {n_eval_init + n_eval_adapt} Stage-1 budget).",
+      "{.arg n_eval_init} must be at least 1 when {.code method = 'surrogate_gp'} explores a subset of the candidate lattice ({nrow(grid_df)} candidate designs > {n_eval_init + n_eval_adapt} screening budget).",
       "i" = "Increase {.arg n_eval_init} in {.fn optimize_control} or use {.code method = 'grid'}."
     ))
   }
@@ -337,6 +368,7 @@ optimize_sample_size <- function(
         n_subj_grid = s_grid,
         n_item_grid = i_grid,
         n_grid_total = nrow(grid_df),
+        excluded_max_run = excluded,
         n_grid_verified = nrow(verified_df),
         n_stage2_decisions = n_decisions,
         simulation_version = 5L,
@@ -675,14 +707,14 @@ run_single_spec_search <- function(
   } else {
     if (n_eval_init < 1L) {
       cli::cli_abort(c(
-        "{.arg n_eval_init} must be at least 1 when {.code method = 'surrogate_gp'} explores a subset of the candidate lattice ({n_grid} candidate designs > {n_eval_init + n_eval_adapt} Stage-1 budget).",
+        "{.arg n_eval_init} must be at least 1 when {.code method = 'surrogate_gp'} explores a subset of the candidate lattice ({n_grid} candidate designs > {n_eval_init + n_eval_adapt} screening budget).",
         "i" = "Increase {.arg n_eval_init} in {.fn optimize_control} or use {.code method = 'grid'}."
       ))
     }
     init_idx <- select_initial_lhs_points(grid_df, n_init = n_eval_init, seed = seed)
     if (verbose) {
       cli::cli_inform(
-        "Stage 1a: Evaluating {length(init_idx)}/{n_grid} space-filling LHS points ({nsim_init} sims/pt, engine = {.val {spec$stage1_engine}})..."
+        "Screening {length(init_idx)} of {n_grid} designs ({nsim_init} simulations per design, engine = {.val {spec$stage1_engine}})..."
       )
     }
     eval_s1 <- evaluate_grid_batch(
@@ -694,7 +726,7 @@ run_single_spec_search <- function(
       fast_stage = TRUE,
       workers = workers,
       parallel_backend = parallel_backend,
-      stage_label = "Stage 1a (LHS)",
+      stage_label = "Initial screening",
       verbose = verbose
     )$summary
     eval_s1 <- attach_pref(eval_s1)
@@ -706,7 +738,7 @@ run_single_spec_search <- function(
     batch_sz <- max(1L, min(2L, n_adapt_rem))
     if (n_adapt_rem > 0L && verbose) {
       cli::cli_inform(
-        "Stage 1b: Running {n_adapt_rem} adaptive GP contour-focused evaluations..."
+        "Screening {n_adapt_rem} more designs near the target..."
       )
     }
     adapt_done <- 0L
@@ -726,7 +758,7 @@ run_single_spec_search <- function(
         fast_stage = TRUE,
         workers = workers,
         parallel_backend = parallel_backend,
-        stage_label = sprintf("Stage 1b (%d/%d pts)", adapt_done + length(next_idx), adapt_total),
+        stage_label = sprintf("Adaptive screening (%d/%d designs)", adapt_done + length(next_idx), adapt_total),
         verbose = verbose
       )$summary
       batch_res <- attach_pref(batch_res)
@@ -742,7 +774,7 @@ run_single_spec_search <- function(
 
     if (verbose) {
       cli::cli_inform(
-        "Stage 2: Verifying {length(verify_idx)} Pareto-frontier candidate design(s) with nsim_final = {nsim_final} (engine = {.val {spec$engine}})..."
+        "Verifying {length(verify_idx)} Pareto-frontier candidate design(s) with nsim_final = {nsim_final} (engine = {.val {spec$engine}})..."
       )
     }
     s2_out <- evaluate_grid_batch(
@@ -756,7 +788,7 @@ run_single_spec_search <- function(
       parallel_backend = parallel_backend,
       keep_raw = (nsim_topup > 0L),
       allow_curtail = early_stop,
-      stage_label = "Stage 2 Verification",
+      stage_label = "Verification",
       verbose = verbose
     )
     verified_df <- attach_pref(s2_out$summary)
@@ -787,7 +819,7 @@ run_single_spec_search <- function(
           parallel_backend = parallel_backend,
           keep_raw = (nsim_topup > 0L),
           allow_curtail = early_stop,
-          stage_label = "Stage 2 Step-Up",
+          stage_label = "Checking alternative designs",
           verbose = verbose
         )
         ex_df <- attach_pref(ex_out$summary)
@@ -812,7 +844,7 @@ run_single_spec_search <- function(
           workers = workers,
           parallel_backend = parallel_backend,
           keep_raw = (nsim_topup > 0L),
-          stage_label = "Stage 2 Ceiling",
+          stage_label = "Checking the largest design",
           verbose = verbose
         )
         cn_df <- attach_pref(cn_out$summary)
@@ -919,7 +951,7 @@ apply_indeterminate_topup <- function(
 
   if (verbose) {
     cli::cli_inform(
-      "Stage 3 (Top-Up, policy = {.val {topup_policy}}): Running {nsim_topup} independent replications on {length(ind_idx)} borderline ({.val indeterminate}) candidate(s)..."
+      "Running {nsim_topup} independent replications on {length(ind_idx)} borderline candidate(s) (policy = {.val {topup_policy}})..."
     )
   }
 
@@ -940,7 +972,7 @@ apply_indeterminate_topup <- function(
     workers = workers,
     parallel_backend = parallel_backend,
     keep_raw = identical(topup_policy, "pooled"),
-    stage_label = "Stage 3 Top-Up",
+    stage_label = "Additional simulations",
     verbose = verbose
   )
 
@@ -1094,10 +1126,8 @@ check_compatible_saved_plan <- function(result) {
 
 #' Run Additional Independent Top-Up Replications on Borderline Candidates
 #'
-#' Executes `nsim_extra` fresh, independent Monte Carlo replications (using a
-#' new L'Ecuyer-CMRG top-level stage slot) on any `"indeterminate"` candidates in
-#' an existing `"glmmplanr_result"` object to narrow simulation uncertainty near
-#' the target threshold.
+#' Runs `nsim_extra` new simulations for each `"indeterminate"` design in a
+#' previous search. Each round uses an independent random number stream.
 #'
 #' Even when each top-up batch is independent of earlier replications, repeatedly
 #' re-evaluating only `"indeterminate"` candidates across multiple rounds inflates
@@ -1105,7 +1135,7 @@ check_compatible_saved_plan <- function(result) {
 #' By default (`sequential_adjustment = "geometric"`), each independent top-up
 #' round \eqn{r = 1, 2, \dots} tightens its Wilson confidence level to
 #' \eqn{1 - (1 - \text{mc\_conf\_level}) / 2^{r + 1}} (further divided by the
-#' number of verified Stage-2 decisions when `mc_adjustment = "bonferroni"`), so
+#' number of verification decisions when `mc_adjustment = "bonferroni"`), so
 #' the cumulative added false-pass error across all subsequent rounds remains
 #' bounded. For a single unpenalized final confirmation of a chosen design, use
 #' [validate_design_point()].
@@ -1116,8 +1146,7 @@ check_compatible_saved_plan <- function(result) {
 #' @param topup_policy How top-up replications are used to update borderline
 #'   candidates:
 #'   * `"independent"` (default): Evaluates each `"indeterminate"` candidate
-#'     solely on the fresh `nsim_extra` batch without pooling prior Stage-2
-#'     draws.
+#'     using only the new `nsim_extra` simulations.
 #'   * `"pooled"`: Pools prior and new replications (emits a warning and flags
 #'     `search_meta$adaptive_pooled = TRUE` because data-adaptive pooling
 #'     invalidates nominal fixed-sample Wilson coverage).
@@ -1169,7 +1198,7 @@ topup_verification <- function(
   if (!any(decisions$decision_status == "indeterminate")) return(result)
   if (identical(topup_policy, "pooled")) {
     cli::cli_warn(c(
-      "Pooling prior Stage-2 and adaptive top-up replications ({.code topup_policy = 'pooled'}).",
+      "Pooling prior verification and adaptive top-up replications ({.code topup_policy = 'pooled'}).",
       "i" = "Data-adaptive pooling invalidates nominal fixed-sample Wilson coverage; use {.code topup_policy = 'independent'} or confirm the final design with {.fn validate_design_point}."
     ))
   } else {
@@ -2064,7 +2093,7 @@ print.glmmplanr_result <- function(x, ...) {
   status_txt <- switch(
     opt$decision_status[1L],
     pass = "PASS (Target attainment verified: MC lower bound >= target)",
-    indeterminate = "INDETERMINATE / BORDERLINE (MC confidence interval straddles target; consider top-up)",
+    indeterminate = "INDETERMINATE / BORDERLINE (MC confidence interval straddles target)",
     fail = if (isTRUE(x$feasible)) {
       "FEASIBLE POINT ESTIMATE (Check MC interval)"
     } else {
@@ -2111,6 +2140,7 @@ print.glmmplanr_result <- function(x, ...) {
   }
   bullets <- c(
     "Target attainment: {.strong {status_txt}}",
+    if (!isTRUE(x$feasible)) "{unconfirmed_designs(x)}",
     "Inferential validity: {val_info$detail}",
     "{role} ({.code prefer = '{x$prefer}'}): N_subj = {.strong {opt$n_subj}}, N_item = {.strong {opt$n_item}} ({sched_txt} | {exp_txt})",
     if (has_null) "Power ({sp_opt$failure_policy}) = {.strong {pow_str}} | Conditional Power = {ifelse(is.na(opt$conditional_power), 'NA', sprintf('%.1f%%', opt$conditional_power * 100))} (Valid fits: {sprintf('%.1f%%', opt$valid_rate * 100)})",
@@ -2179,7 +2209,7 @@ print.glmmplanr_result <- function(x, ...) {
   }
   bullets <- c(
     bullets,
-    "Diagnostics: Singular = {sing_str} | Non-conv/Fail = {sprintf('%.1f%%', opt$nonconv_rate * 100)} (MaxIter = {sprintf('%.1f%%', opt$max_iter_rate * 100)}) | Stage-2 Coverage = {ifelse(is.na(cov_show), 'NA', sprintf('%.1f%%', cov_show * 100))}"
+    "Diagnostics: Singular = {sing_str} | Non-conv/Fail = {sprintf('%.1f%%', opt$nonconv_rate * 100)} (MaxIter = {sprintf('%.1f%%', opt$max_iter_rate * 100)}) | Verification coverage = {ifelse(is.na(cov_show), 'NA', sprintf('%.1f%%', cov_show * 100))}"
   )
   if (nzchar(opt$top_error_reason)) {
     bullets <- c(bullets, "Top non-conv/error reason: {.val {opt$top_error_reason}}")
@@ -2237,7 +2267,7 @@ print.glmmplanr_result <- function(x, ...) {
     bullets <- c(
       bullets,
       sprintf(
-        "MC multiplicity adjustment: Bonferroni across %d Stage-2 decision(s) (per-decision Wilson level = %.2f%%)",
+        "MC multiplicity adjustment: Bonferroni across %d verification decision(s) (per-decision Wilson level = %.2f%%)",
         as.integer(x$search_meta$n_stage2_decisions),
         100 * x$search_meta$mc_conf_level_effective
       )

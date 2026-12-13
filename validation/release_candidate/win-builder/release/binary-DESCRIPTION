@@ -37,7 +37,7 @@ Suggests: cmdstanr, glmmTMB, instantiate, knitr, pkgload, plotly,
 Additional_repositories: https://stan-dev.r-universe.dev/
 Config/roxygen2/version: 8.1.1
 NeedsCompilation: yes
-Packaged: 2026-11-26 09:37:17 UTC; tohokusla
+Packaged: 2026-11-26 09:37:17 UTC; [redacted]
 Author: Ryuya Komuro [aut, cre]
 Maintainer: Ryuya Komuro <ryuya.komuro.c4@tohoku.ac.jp>
 Built: R 4.6.2; x86_64-w64-mingw32; 2026-11-26 10:16:08 UTC; windows

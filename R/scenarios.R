@@ -4,12 +4,16 @@ dgp_is_equivalent <- function(dgp1, dgp2, tol = 1e-9) {
   if (!inherits(dgp1, "glmmplanr_dgp") || !inherits(dgp2, "glmmplanr_dgp")) return(FALSE)
   # Formula environments can differ between otherwise identical designs.
   fields <- setdiff(names(dgp1$design), c("fixed_rhs", "subj_rhs", "item_rhs", "testlet_rhs",
-                                        "items_per_subject", "item_seed"))
+                                        "items_per_subject", "item_seed", "transition_balance"))
   pars <- c("chance", "beta", "mu_cells", "Sigma_subj", "Sigma_item", "Sigma_testlet",
             "L_subj", "L_item", "L_testlet", "n_quad")
-  identical(testlet_interaction_sd(dgp1), testlet_interaction_sd(dgp2)) &&
+  identical(dgp1$trial_process, dgp2$trial_process) &&
+    identical(testlet_interaction_sd(dgp1), testlet_interaction_sd(dgp2)) &&
     identical(dgp1$design$items_per_subject, dgp2$design$items_per_subject) &&
     identical(dgp1$design$item_seed, dgp2$design$item_seed) &&
+    identical(dgp1$design$order_seed, dgp2$design$order_seed) &&
+    identical(isTRUE(dgp1$design$transition_balance), isTRUE(dgp2$design$transition_balance)) &&
+    identical(dgp1$design$max_run, dgp2$design$max_run) &&
     identical(dropout_rate(dgp1$design), dropout_rate(dgp2$design)) &&
     identical(dgp1$design[fields], dgp2$design[fields]) &&
     isTRUE(all.equal(dgp1[pars], dgp2[pars], tolerance = tol))

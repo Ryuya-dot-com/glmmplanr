@@ -1,10 +1,13 @@
 # Derive reusable item parameters from the authors' public response workbook.
 # Raw responses and test texts stay outside the repository; no scoring claims.
+args <- commandArgs(TRUE)
+if (!length(args) || !file.exists(args[1L])) {
+  stop("Supply the path to the public response workbook as the first argument.")
+}
+input <- args[1L]
 library(readxl)
 library(mirt)
 library(glmmplanr)
-args <- commandArgs(TRUE)
-input <- if (length(args)) args[1L] else "/private/tmp/glmmplanr-hamada-vst.xlsx"
 out <- if (length(args) > 1L) args[2L] else "validation/l2_empirical_bank"
 dir.create(out, recursive = TRUE, showWarnings = FALSE)
 stopifnot(!file.exists(file.path(out, "items.csv")))

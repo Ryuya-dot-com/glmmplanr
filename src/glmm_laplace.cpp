@@ -919,6 +919,31 @@ struct GLMMWorkspace {
     return ll_data;
   }
 
+  // Recover a small improving step when subtracting two full log likelihoods
+  // loses the gain. The next iteration must still certify the conditional mode.
+  bool improves_mode(double chance, double max_step, double slope,
+                     double vs_dot, double step_norm2) const {
+    if (!(chance > 0.0 && max_step < 1e-5 && slope > 0.0)) return false;
+    const double eps_mu = std::min(1e-12, 0.01 * (1.0 - chance));
+    double gain = -vs_dot - 0.5 * step_norm2;
+    for (int k = 0; k < N; ++k) {
+      const double eta = eta0_vec[k], delta = deta_vec[k];
+      // The probability ratio below applies only inside the unclipped region.
+      if (std::max(std::abs(eta), std::abs(eta + delta)) >= 25.0) return false;
+      const double p = inv_logit(eta);
+      const double mu = chance + (1.0 - chance) * p;
+      const double trial = chance + (1.0 - chance) * inv_logit(eta + delta);
+      if (std::min(mu, trial) <= chance + eps_mu || std::max(mu, trial) >= 1.0 - eps_mu)
+        return false;
+      // For r = exp(delta) - 1, the new response probability is
+      // (mu + p*r)/(1 + p*r) for a success and (1 - mu)/(1 + p*r) otherwise.
+      const double pr = p * std::expm1(delta);
+      gain += std::log1p((y_csr[k] ? (1.0 - chance) * (1.0 - p) / mu : -1.0) *
+                        pr / (1.0 + pr));
+    }
+    return std::isfinite(gain) && gain >= 1e-4 * slope;
+  }
+
   void invert_L22_lower() {
     invert_lower_rec_buf(L_22_saved, L22_inv, inv_scratch_buf);
   }
@@ -1860,6 +1885,8 @@ struct GLMMWorkspace {
         sc *= 0.5;
       }
       if (!accepted_bt) {
+        if (best_sc == 0.0 && improves_mode(chance, st_max, slope, vs_dot, step_norm2))
+          best_sc = 1.0;
         if (best_sc > 0.0) {
           v_s_cur.noalias() += best_sc * step_s_buf;
           v_2_cur.noalias() += best_sc * step_2_buf;
@@ -2087,6 +2114,8 @@ struct GLMMWorkspace {
           sc *= 0.5;
         }
         if (!accepted_bt) {
+          if (best_sc == 0.0 && improves_mode(chance, final_inner_step, slope, vs_dot, step_norm2))
+            best_sc = 1.0;
           if (best_sc > 0.0) {
             v_s.noalias() += best_sc * step_s_buf;
             v_2.noalias() += best_sc * step_2_buf;
