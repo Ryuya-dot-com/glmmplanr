@@ -99,6 +99,11 @@ details div.sourceCode { clear: both; }
 </style>
 <script>
 document.body.prepend(document.querySelector(".site-nav"));
+// R's help server cannot serve gallery/ outside doc/. Local files can use it.
+const galleryLink = document.querySelector(".site-nav .brand");
+if (location.protocol === "file:" && galleryLink.protocol === "https:") {
+  galleryLink.href = "../gallery/index.html";
+}
 const toc = document.getElementById("TOC");
 if (toc && toc.querySelectorAll("a").length > 5) {
   const contents = document.createElement("details");

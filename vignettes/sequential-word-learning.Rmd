@@ -19,7 +19,7 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 
 ```{=html}
 <nav class="site-nav" aria-label="Documentation">
-<a class="brand" href="../gallery/index.html">glmmplanr</a>
+<a class="brand" href="https://ryuya-dot-com.github.io/glmmplanr/">glmmplanr</a>
 <div class="links">
 <a href="planning-workflows.html">Planning workflows</a>
 <a href="sequential-word-learning.html" aria-current="page">Sequential study</a>

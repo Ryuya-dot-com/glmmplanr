@@ -54,9 +54,9 @@ def prepare(archive, target):
             if path.as_posix() == "inst/gallery/index.html":
                 (site / "index.html").write_bytes(data.replace(b'href="../doc/', b'href="doc/'))
             if path.parent.as_posix() == "inst/doc" and path.suffix == ".html":
-                # The gallery lives at the site root on Pages and in gallery/ in an R library.
+                # Keep the Pages site navigable at its root and in a local preview.
                 (site / "doc" / path.name).write_bytes(
-                    data.replace(b'href="../gallery/index.html"', b'href="../index.html"')
+                    data.replace(b'href="https://ryuya-dot-com.github.io/glmmplanr/"', b'href="../index.html"')
                 )
             dst.addfile(entry, io.BytesIO(data))
     required = ["index.html", "doc/planning-workflows.html",
