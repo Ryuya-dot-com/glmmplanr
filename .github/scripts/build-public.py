@@ -1,6 +1,7 @@
 """Build the R source archive and the Pages site from the same Git commit."""
 
 import argparse
+import base64
 import hashlib
 import html
 import io
@@ -10,6 +11,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import zlib
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -23,9 +25,49 @@ LOCAL = re.compile(
 )
 
 
+def check_png(name, data):
+    # An encoded pixel stream can contain a path-like substring by chance.
+    # Check the PNG framing and the actual metadata, including compressed text.
+    if not data.startswith(b"\x89PNG\r\n\x1a\n") or data[12:16] != b"IHDR":
+        raise ValueError(f"Invalid PNG in {name}")
+    offset = 8
+    pixels = False
+    while offset + 12 <= len(data):
+        end = offset + 8 + int.from_bytes(data[offset:offset + 4], "big")
+        kind = data[offset + 4:offset + 8]
+        body = data[offset + 8:end]
+        crc = int.from_bytes(data[end:end + 4], "big")
+        if end + 4 > len(data) or zlib.crc32(kind + body) != crc:
+            raise ValueError(f"Invalid PNG chunk in {name}")
+        offset = end + 4
+        if kind == b"IEND" and not body and pixels and offset == len(data):
+            return
+        if kind == b"IDAT":
+            pixels = True
+            continue
+        if kind in (b"zTXt", b"iCCP", b"iTXt"):
+            key, content = body.split(b"\0", 1)
+            if kind == b"iTXt":
+                language, label, text = content[2:].split(b"\0", 2)
+                if content[0]:
+                    text = zlib.decompress(text)
+                body = b"\0".join((key, language, label, text))
+            else:
+                body = key + b"\0" + zlib.decompress(content[1:])
+        check_text(f"{name} (PNG metadata)", body)
+    raise ValueError(f"Incomplete PNG in {name}")
+
+
 def check_text(name, data):
-    text = html.unescape(unquote(data.decode("utf-8", errors="replace")))
-    text = text.replace("\\/", "/")
+    def image(match):
+        payload = match[2]
+        check_png(name, base64.b64decode("".join(payload.split()), validate=True))
+        return match[1] + " " * len(payload) + '"'
+
+    text = data.decode("utf-8", errors="replace")
+    if str(name).endswith(".html"):
+        text = re.sub(r'(<img\b[^>]*?\ssrc="data:image/png;base64,)([^"]*)"', image, text, flags=re.I)
+    text = html.unescape(unquote(text)).replace("\\/", "/")
     match = LOCAL.search(text)
     if match:
         # Report the type and position without echoing text from a blocked file.
@@ -38,15 +80,6 @@ def check_text(name, data):
             kind = "Absolute path"
         else:
             kind = "Local path"
-        if str(name).endswith(".html"):
-            # Distinguish encoded pixels from text without printing either one.
-            prefix = text[:match.start()]
-            if re.search(r"data:image/png;base64,[A-Za-z0-9+/=\s]*$", prefix):
-                kind += " in PNG data"
-            else:
-                blocks = re.findall(r'id="cb(\d+)-\d+"', prefix)
-                if blocks:
-                    kind += f" after code block {blocks[-1]}"
         line = text.count("\n", 0, match.start()) + 1
         col = match.start() - text.rfind("\n", 0, match.start())
         raise ValueError(f"{kind} in {name} at decoded line {line}, column {col}")
@@ -113,6 +146,7 @@ def add_surface(source, site):
     page = page.replace("{{EXAMPLE}}", html.escape(code)).replace("{{SURFACE}}", data)
     check_text("power.html", page.encode("utf-8"))
     (site / "power.html").write_text(page, encoding="utf-8")
+    check_png("power.png", (source / "power.png").read_bytes())
     shutil.copyfile(source / "power.png", site / "power.png")
     # Serve the installed Plotly distribution and its license from the same site.
     lib = Path(subprocess.check_output([
