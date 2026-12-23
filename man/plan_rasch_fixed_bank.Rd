@@ -100,6 +100,9 @@ A \code{glmmplanr_rasch} list (see \link{rasch_plan_methods}) with:
 \itemize{
 \item \code{summary}: Per-target and \code{joint} attainment, \code{n_extreme_item_reps},
 \code{n_evaluable}, \code{rmse}, Wilson bounds (\code{mc_lo}, \code{mc_hi}), and \code{decision}.
+A fit without an error (\code{n_valid_fit}) can lack some item estimates.
+The joint row counts studies meeting all limits (\code{n_met}) out of
+all simulated studies (\code{nsim}), including unevaluable studies as misses.
 \item \code{recommended_n_subj}: Smallest candidate \code{n_subj} achieving \code{PASS} on
 \code{target == "joint"} (\code{NA_integer_} if none pass).
 \item \code{item_summary}: Per-item \code{item_id}, \code{item_name} (preserving names from

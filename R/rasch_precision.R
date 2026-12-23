@@ -522,6 +522,9 @@ rasch_recovery_errors <- function(draw, dgp, control = NULL, engine = "cpp_lapla
 #' @return A `glmmplanr_rasch` list (see [rasch_plan_methods]) with:
 #'   * `summary`: Per-target and `joint` attainment, `n_extreme_item_reps`,
 #'     `n_evaluable`, `rmse`, Wilson bounds (`mc_lo`, `mc_hi`), and `decision`.
+#'     A fit without an error (`n_valid_fit`) can lack some item estimates.
+#'     The joint row counts studies meeting all limits (`n_met`) out of
+#'     all simulated studies (`nsim`), including unevaluable studies as misses.
 #'   * `recommended_n_subj`: Smallest candidate `n_subj` achieving `PASS` on
 #'     `target == "joint"` (`NA_integer_` if none pass).
 #'   * `item_summary`: Per-item `item_id`, `item_name` (preserving names from

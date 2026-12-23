@@ -96,6 +96,12 @@ plan$verified_pareto[c("n_subj", "n_item", "power", "power_mc_lo", "decision_sta
 plot(plan, type = "contour")            # 2D power surface + Pareto frontier
 ```
 
+**Read the goal first.** The surface shows predictions. A diamond marks a selected pair only when it meets the target. If `plan$feasible` is false, `plan$optimal` is a diagnostic candidate. Inspect `plan$verified` for the decision at each checked pair.
+
+- With hard caps of 47 learners and 23 words, use `c(24, 47)` and `c(12, 23)` for the two ranges above. Two lists allow at most 46 learners and 22 words within these bounds. Single counts can round up to 48 and 24.
+- To check the direction of the assumed difference, run `100 * true_prob_effect(dgp, cell_contrast_weights(des, "learning"))`. Here instruction minus incidental learning is +10 percentage points.
+- For the progress bar, set `verbose = TRUE`. Short jobs can finish before it appears.
+
 ### Check the chosen sample size independently
 
 Forty simulations per pair illustrate the search. To check **48 learners and 24 words** with the same model and interval method, use a fresh seed. This example uses 1,000 simulations per condition. Choose the number for your study based on the Monte Carlo precision you need.
@@ -111,11 +117,21 @@ Read `detection` under `null` as the false-positive rate and under `planned` as 
 
 ### How to Read the Result
 
-- **`decision_status` (Target attainment only)**: Uses a Wilson Monte Carlo confidence interval (default 95%) for attainment of your power, width, or ROPE target.
-  - **`pass`**: Even the lower Monte Carlo bound (`power_mc_lo`) reaches your target (e.g., $\ge 80\%$). This confirms target attainment only.
-  - **`indeterminate`**: The Monte Carlo interval straddles the target; increase `nsim_final`, use `topup_verification()` (which applies geometric sequential alpha-spending across independent rounds by default), or confirm a chosen design once via `validate_design_point()`.
-  - **`fail`**: The upper Monte Carlo bound falls below the target.
-- **Target attainment vs. inferential validity**: A `pass` status confirms only your specified power/precision target—it does **not** guarantee nominal interval coverage or null Type I error, because an estimator that underestimates standard errors can produce narrow intervals and high detection. Console summaries, `as_gt()`, and `report_plan()` report **Inferential validity** separately (flagging low Stage-2 coverage and pointing to `validate_design_point()`).
+Choose the success criterion before exploring designs. For a percentage-point target, `ci_width = 10` means a **full** interval width of at most 10 points.
+
+| Question | Criterion | Search column | Validation column |
+|---|---|---|---|
+| Can we detect a difference? | `power` | `power` | `detection` |
+| Is the interval narrow enough? | `ci_width` | `aipe_prob` | `width_attainment` |
+| Does each rate meet its own target? | `both` | Both rows above | Both rows above |
+| Do both events occur in the same study? | `joint` | `joint_prob` | `joint_attainment` |
+| Is the interval entirely outside the specified region? | `rope` | `rope_excl_prob` | `rope_attainment` |
+
+A width limit is needed for width and joint attainment. Without one, these rates are unavailable. Coverage can still be calculated when the true effect is known. It measures how often the interval contains that effect among valid fits. Excluding a region cannot establish equivalence.
+
+- **`pass`** means the lower Monte Carlo bound meets the target. Check the false positive rate, coverage and fit failures separately before adopting the design.
+- **`indeterminate`** means simulation uncertainty prevents a decision. Follow the prespecified verification plan.
+- **`fail`** means a required rate falls short even at its upper bound, or another requirement such as the minimum valid-fit rate fails.
 - **`power` vs. `conditional_power`**: By default (`failure_policy = "effective"`), non-converged or separated fits count as misses in `power`, while `conditional_power` reports power among valid fits only.
 - **`plan$verified_pareto`**: Lists non-dominated passing `(N_subj, N_item)` trade-offs (reducing participants requires more items, and vice versa). Switch priorities without re-simulating via `switch_preference(plan, prefer = "fewer_subj")` or `"fewer_items"`. Near the pass/fail threshold, the smallest passing pair can shift across search seeds—console summaries and `report_plan()` flag narrow Monte Carlo margins and suggest reporting the candidate range alongside a higher-margin alternative.
 - **Final confirmation**: Before pre-registration, confirm your chosen design on a fresh seed with a larger `nsim` and your planned final interval method (e.g., `prob_se_method = "bootstrap"`) via `validate_design_point()`, which checks both Type I error under the null and power/coverage under the planned effect (or planned-condition precision alone when estimating a single condition's accuracy).
@@ -174,7 +190,7 @@ plot(bank, type = "items", metric = "bias")  # Per-item bias and finite-estimate
 report_plan(bank)
 ```
 
-For a fixed word list, check how often **all** words had finite estimates and how often the largest absolute error met your limit. A low average error can hide an extreme word. These item checks do not establish the accuracy of individual scores or pass/fail decisions.
+For a fixed word list, read the joint row. The number of fits without an error (`n_valid_fit`) can exceed the number with every required estimate (`n_evaluable`). The success rate is `n_met / nsim`. If all items must be calibrated, a study with an unestimable word counts as a miss. A low average error can hide an extreme word. These item checks do not establish the accuracy of individual scores or pass/fail decisions.
 
 ### Example B: Random-Item Generalization (`plan_rasch_precision()`)
 

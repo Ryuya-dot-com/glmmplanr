@@ -1,6 +1,9 @@
 # glmmplanr 0.1.0
 
 * Initial submission. Examples now use one worker.
+* Match planning plots and summaries to the chosen success criterion.
+  Show a selected design only when it meets the target. Clarify validation
+  column names, allocation bounds and the denominator for fixed-bank precision.
 * Apply scalar slope ratios to each intercept SD and preserve the original
   SDs of archived examples explicitly. Improve numerical stability near
   high guessing floors.

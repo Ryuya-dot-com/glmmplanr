@@ -1741,11 +1741,16 @@ null_target_spec <- function(spec) {
 #'   probability scale (e.g., an absolute probability target or asymmetric
 #'   weights under nonzero guessing), including the true target, planned
 #'   `decision_status` under the same denominator and criterion as
-#'   [optimize_sample_size()], detection (`power`), interval coverage, width
-#'   attainment (`aipe_prob`), same-replication joint detection-and-width
-#'   attainment (`joint_prob`), and ROPE exclusion (`rope_excl_prob`) with their
-#'   Wilson Monte Carlo intervals, plus the valid-fit count. Null detection
-#'   equals Type I error when `true_target == 0`.
+#'   [optimize_sample_size()], and the valid-fit count (`n_valid`).
+#'   Read `detection` as the false positive rate under a verified zero
+#'   null and as power under a nonzero planned effect. Among valid fits,
+#'   `coverage` measures how often the interval contains the true target.
+#'   The other rates are `width_attainment` (interval within the width limit),
+#'   `joint_attainment` (detection and width in the same study), and
+#'   `rope_attainment` (interval entirely outside the specified region).
+#'   Each rate has Wilson Monte Carlo bounds ending in `_lo` and `_hi`.
+#'   Without a width limit, width and joint attainment are unavailable.
+#'   Coverage can still be evaluated when the true target is known.
 #'   Response-pattern counts follow [evaluate_design_point()].
 #'   Use [plot.glmmplanr_validation()] to display these results. Prespecify
 #'   validation tolerances and replication counts.

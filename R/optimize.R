@@ -11,16 +11,13 @@
 #' in a random-item Rasch model, use [plan_rasch_precision()].
 #'
 #' @param spec A `"glmmplanr_spec"` object produced by [specify_target()].
-#' @param n_subj_range Numeric length-2 range `c(min, max)` (or explicit vector)
-#'   of candidate subject sample sizes, automatically snapped to multiples of
-#'   `spec$dgp$design$k_subj`. Single fixed value (e.g., `n_subj_range = 48`) is
-#'   also supported.
-#' @param n_item_range Numeric length-2 range `c(min, max)` (or explicit vector)
-#'   of candidate item sample sizes, automatically snapped to multiples of
-#'   `spec$dgp$design$k_item`. Single fixed value (e.g., `n_item_range = 32`) is
-#'   also supported. For both dimensions, two values specify inclusive bounds.
+#' @param n_subj_range Candidate participant counts. Use `c(min, max)` for
+#'   inclusive bounds. With two lists, `c(24, 47)` allows at most 46 people.
 #'   A single value or three or more values are rounded to the nearest valid
-#'   multiples, which may exceed the requested counts.
+#'   multiples and can exceed your budget. For example, 47 can become 48.
+#' @param n_item_range Candidate item counts. The same length and rounding
+#'   rules apply. With two lists, `c(12, 23)` allows at most 22 items.
+#'   Check the actual pairs in `verified` before choosing a design.
 #' @param prefer Selection rule for choosing the primary recommended design from
 #'   among non-dominated Pareto-optimal `(N_subj, N_item)` pairs:
 #'   * `"balanced"` (default): Knee/elbow of the feasible contour minimizing
@@ -43,7 +40,8 @@
 #' @param workers Integer number of parallel workers (default `1L`).
 #' @param seed Integer master RNG seed driving strictly disjoint `(stage, point, rep)`
 #'   L'Ecuyer-CMRG streams/substreams (default `20261119L`).
-#' @param verbose Logical; print concise stage progress updates (default `TRUE`).
+#' @param verbose Show stage updates and a progress bar for multi-task
+#'   simulations (default `TRUE`). Short runs may finish before the bar appears.
 #' @param control Control list created by [optimize_control()] holding Stage-1
 #'   screening, top-up, multiplicity, early-stopping, sensitivity, and parallel
 #'   backend settings (`n_eval_init`, `n_eval_adapt`, `nsim_init`, `nsim_topup`,
@@ -2072,7 +2070,7 @@ print.glmmplanr_result <- function(x, ...) {
 
   status_txt <- switch(
     opt$decision_status[1L],
-    pass = "PASS (Target attainment verified: MC lower bound >= target)",
+    pass = "PASS (Monte Carlo lower bounds meet the specified targets)",
     indeterminate = "INDETERMINATE / BORDERLINE (MC confidence interval straddles target; consider top-up)",
     fail = if (isTRUE(x$feasible)) {
       "FEASIBLE POINT ESTIMATE (Check MC interval)"
@@ -2118,8 +2116,18 @@ print.glmmplanr_result <- function(x, ...) {
   } else {
     sprintf("%.1f%% [%.1f%%, %.1f%%]", opt$power * 100, opt$power_mc_lo * 100, opt$power_mc_hi * 100)
   }
+  targets <- vapply(plan_rate_names(sp_opt), function(rate) {
+    info <- plan_plot_metric(sp_opt, rate)
+    observed <- opt[[rate]]
+    value <- if (isTRUE(is.finite(observed))) sprintf("%.1f%%", 100 * observed) else "unavailable"
+    sprintf("%s %s (target %g%%)", info$label, value, 100 * info$target)
+  }, "")
+  target_line <- paste(targets, collapse = " and ")
   bullets <- c(
     "Target attainment: {.strong {status_txt}}",
+    "{target_line}",
+    if (sp_opt$failure_policy == "conditional" && isTRUE(opt$valid_rate < sp_opt$min_valid_rate))
+      "Valid fits below the required minimum of {sprintf('%g%%', 100 * sp_opt$min_valid_rate)}.",
     "Inferential validity: {val_info$detail}",
     "{role} ({.code prefer = '{x$prefer}'}): N_subj = {.strong {opt$n_subj}}, N_item = {.strong {opt$n_item}} ({sched_txt} | {exp_txt})",
     if (has_null) "Power ({sp_opt$failure_policy}) = {.strong {pow_str}} | Conditional Power = {ifelse(is.na(opt$conditional_power), 'NA', sprintf('%.1f%%', opt$conditional_power * 100))} (Valid fits: {sprintf('%.1f%%', opt$valid_rate * 100)})",
@@ -2281,10 +2289,10 @@ summary.glmmplanr_result <- function(object, ...) {
     cli::cli_h3("Verified Non-Dominated Pareto Frontier (N_subj x N_item)")
     cols_vp <- c(
       "n_subj", "n_item", "n_trials_scheduled",
-      "effective_power", "prob_ci_width_mean_pp", "decision_status"
+      plan_rate_names(object$spec), "prob_ci_width_mean_pp", "decision_status"
     )
     vp <- object$verified_pareto[, cols_vp, drop = FALSE]
-    vp$effective_power <- round(vp$effective_power, 3)
+    for (rate in plan_rate_names(object$spec)) vp[[rate]] <- round(vp[[rate]], 3)
     vp$prob_ci_width_mean_pp <- round(vp$prob_ci_width_mean_pp, 2)
     print(vp, row.names = FALSE)
   }

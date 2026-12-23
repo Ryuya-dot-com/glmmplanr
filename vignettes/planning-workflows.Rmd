@@ -328,7 +328,12 @@ Evaluate a `3 x 3` grid of learner counts and word-bank sizes to see the
 two-dimensional trade-off. `n_subj_range` contains **total learners**, not
 learners per list; `n_item_range` contains distinct words in the stimulus bank
 (both must be multiples of 2 for a two-condition Latin square). `nsim_final` is
-the number of simulated studies per candidate, not the number of participants.
+the number of simulated studies per candidate.
+
+If 47 learners and 23 words are hard limits, specify ranges such as
+`c(24, 47)` and `c(12, 23)`. With two lists these stop at 46 and 22. Single
+counts can round up to 48 and 24. Check the evaluated pairs before making
+a recruitment commitment. A strict schedule requires balanced counts.
 
 ```{r plan}
 plan <- optimize_sample_size(
@@ -341,6 +346,12 @@ plan <- optimize_sample_size(
 as.data.frame(plan)[c("n_subj", "n_item", "nsim", "n_valid", "power",
                       "power_mc_lo", "power_mc_hi", "decision_status")]
 ```
+
+The colours in `plot(plan)` show predictions for the chosen criterion.
+With `"both"` the panels show separate rates. With `"joint"` the surface
+shows the probability of success in the same study. Check `plan$verified`
+for decisions. If `plan$feasible` is false, the candidate in `plan$optimal`
+is diagnostic and no diamond marks a passing design.
 
 Under the default failure policy (`target_control(failure_policy = "effective")`), non-converged
 or separated fits count as missed detections:
@@ -435,12 +446,16 @@ val[c("condition", "n_valid", "decision_status",
       "coverage", "coverage_lo", "coverage_hi")]
 ```
 
-**How to decide (Adopt vs. Hold)**:
+**When can you adopt the design?**
 
-`validate_design_point()` evaluates `planned` under the exact same failure-policy
-denominator, target criterion, and Wilson Monte Carlo confidence level as
-`optimize_sample_size()`, returning `decision_status` alongside Wilson intervals
-for detection and coverage. Width and joint attainment require a width limit.
+Read `decision_status` in the planned row as a decision about your chosen
+target. Independent validation uses the specified failure policy and Monte
+Carlo confidence level. A search can use adjusted bounds for multiple
+comparisons or extra rounds. In the validation table, `detection` reports
+the rate called `power` in the search. The rates `width_attainment` and
+`joint_attainment` require a width limit. Without one, they are unavailable
+even when `coverage` can be estimated. The latter measures how often the
+interval contains the true effect among valid fits.
 With `criterion = "both"` the two rates are assessed separately. With
 `"joint"` both events must occur in the same simulated study. For example,
 two 85% rates can coincide in only 70% of studies.

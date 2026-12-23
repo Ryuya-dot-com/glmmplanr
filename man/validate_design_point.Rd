@@ -54,11 +54,16 @@ or logit targets, or one \code{"planned"} row when no zero null exists on the
 probability scale (e.g., an absolute probability target or asymmetric
 weights under nonzero guessing), including the true target, planned
 \code{decision_status} under the same denominator and criterion as
-\code{\link[=optimize_sample_size]{optimize_sample_size()}}, detection (\code{power}), interval coverage, width
-attainment (\code{aipe_prob}), same-replication joint detection-and-width
-attainment (\code{joint_prob}), and ROPE exclusion (\code{rope_excl_prob}) with their
-Wilson Monte Carlo intervals, plus the valid-fit count. Null detection
-equals Type I error when \code{true_target == 0}.
+\code{\link[=optimize_sample_size]{optimize_sample_size()}}, and the valid-fit count (\code{n_valid}).
+Read \code{detection} as the false positive rate under a verified zero
+null and as power under a nonzero planned effect. Among valid fits,
+\code{coverage} measures how often the interval contains the true target.
+The other rates are \code{width_attainment} (interval within the width limit),
+\code{joint_attainment} (detection and width in the same study), and
+\code{rope_attainment} (interval entirely outside the specified region).
+Each rate has Wilson Monte Carlo bounds ending in \verb{_lo} and \verb{_hi}.
+Without a width limit, width and joint attainment are unavailable.
+Coverage can still be evaluated when the true target is known.
 Response-pattern counts follow \code{\link[=evaluate_design_point]{evaluate_design_point()}}.
 Use \code{\link[=plot.glmmplanr_validation]{plot.glmmplanr_validation()}} to display these results. Prespecify
 validation tolerances and replication counts.

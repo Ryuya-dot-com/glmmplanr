@@ -206,7 +206,7 @@ as_gt.glmmplanr_result <- function(
 
   role_lbl <- ifelse(
     is_opt,
-    if (isTRUE(x$feasible)) sprintf("Recommended (%s) *", x$prefer) else "Unconfirmed candidate",
+    if (isTRUE(x$feasible)) sprintf("Target met (%s)", x$prefer) else "Unconfirmed candidate",
     ifelse(is_par, "Pareto Frontier", "Candidate")
   )
 
@@ -410,8 +410,8 @@ as_gt.glmmplanr_result <- function(
       decision = "Target Status",
       eff_power_ci = if (sp_hdr$failure_policy == "effective") "Effective Power [MC CI]" else "Conditional Power [MC CI]",
       conditional_power = "Cond. Power",
-      prob_ci_width_pp = "CI (pp)",
-      logit_ci_width = "CI (logit)",
+      prob_ci_width_pp = "Mean width (pp)",
+      logit_ci_width = "Mean width (logit)",
       validity_status = "Inferential Validity",
       valid_rate = "Valid",
       singular_rate = "Singular",
@@ -561,22 +561,25 @@ style_plot_annotations <- function(p, show_annotations) {
 #'
 #' @param x A `"glmmplanr_result"` object.
 #' @param type Visualization type:
-#'   * `"contour"` (default): 2D `(N_subj x N_item)` response surface with
-#'     iso-power/precision contours, non-dominated Pareto step frontier, and
-#'     recommended design.
-#'   * `"pareto"`: Non-dominated `(N_subj vs N_item)` Pareto trade-off curve
-#'     showing the exact minimum participants required at each item count.
-#'   * `"surface3d"`: Interactive `plotly` 3D response surface.
-#'   * `"scenarios"`: Compare verified designs across the scenarios supplied to
-#'     [optimize_sample_size()], showing detection with its stored Monte Carlo
-#'     interval and mean interval width in separate panels. Absolute probability
-#'     targets show width attainment in place of detection. Shapes give the
-#'     stored decision under the plan's criterion.
-#' @param metric Surface metric for `"contour"` and `"surface3d"`: `"power"`
-#'   (default for contrasts and logit targets), `"ci_width"` (default for
-#'   absolute probability targets; on `x$spec$scale`), `"prob_ci_width_pp"`
-#'   (95% CI width in percentage points), or `"aipe_prob"` (width-attainment
-#'   probability when `ci_width` is set).
+#'   * `"contour"` (default) shows the predicted rate for the chosen
+#'     criterion. For `"both"`, read power and width attainment separately.
+#'     For `"joint"`, the two events must occur in the same study.
+#'     ROPE exclusion counts intervals entirely outside the region.
+#'     Dashed lines indicate targets where they cross the surface.
+#'   * `"pareto"` shows trade-offs among confirmed candidates.
+#'     Unevaluated pairs may also be feasible.
+#'   * `"surface3d"` shows an interactive `plotly` surface. For `"both"`,
+#'     height shows power and hover text also gives width attainment.
+#'   * `"scenarios"` compares verified rates, Monte Carlo intervals and
+#'     mean interval widths across the supplied scenarios.
+#' @param metric Optional override for `"contour"` and `"surface3d"`.
+#'   Choose `"power"` for detection, `"ci_width"` for mean interval width
+#'   on the target scale, `"prob_ci_width_pp"` for mean interval width in
+#'   percentage points, or `"aipe_prob"` for the probability of meeting
+#'   the width limit. Changing the displayed metric leaves decisions unchanged.
+#'   Predicted values alone cannot establish that a design passed.
+#'   Check `x$verified` for decisions. Only a selected design meeting
+#'   the target receives a diamond. Confirm it with [validate_design_point()].
 #' @param show_pareto_frontier Logical; overlay the non-dominated `(N_subj, N_item)`
 #'   Pareto frontier on `"contour"` plots (default `TRUE`).
 #' @param ... Additional arguments (unused).
@@ -611,12 +614,11 @@ plot.glmmplanr_result <- function(
   if (type == "scenarios") {
     p <- plot_scenario_comparison(x, candidates)
   } else {
-    has_null <- can_define_null_target(x$spec)
     if (metric_missing) {
-      metric <- if (has_null) "power" else "ci_width"
+      metric <- plan_rate_names(x$spec)
     } else {
       metric <- match.arg(metric)
-      if (metric == "power" && !has_null) {
+      if (metric == "power" && !can_define_null_target(x$spec)) {
         cli::cli_abort("Detection power is undefined when the target has no attainable zero null; use {.code metric = 'ci_width'}, {.code 'prob_ci_width_pp'}, or {.code 'aipe_prob'}.")
       }
       if (metric == "aipe_prob" && is.null(x$spec$ci_width)) {
@@ -629,6 +631,31 @@ plot.glmmplanr_result <- function(
       pareto = plot_pareto_curve(x))
   }
   style_plot_annotations(p, show_annotations)
+}
+
+# Use the same rates for predicted surfaces and verified scenario results.
+# Internal names for joint and ROPE rates are not public metric arguments.
+plan_rate_names <- function(spec) {
+  switch(spec$criterion,
+    power = "power", ci_width = "aipe_prob", both = c("power", "aipe_prob"),
+    joint = "joint_prob", rope = "rope_excl_prob"
+  )
+}
+
+plan_plot_metric <- function(spec, metric) {
+  label <- switch(metric,
+    power = "Power", aipe_prob = "Width attainment",
+    joint_prob = "Joint attainment", rope_excl_prob = "ROPE exclusion",
+    ci_width = sprintf("Mean CI width (%s)", spec$scale),
+    prob_ci_width_pp = "Mean CI width (pp)"
+  )
+  target <- if (metric %in% plan_rate_names(spec)) {
+    if (metric == "aipe_prob") spec$ci_assurance else spec$power_min
+  } else NA_real_
+  list(label = label, target = target,
+    prediction = if (metric == "rope_excl_prob") "pred_rope_prob" else paste0("pred_", metric),
+    observed = switch(metric, ci_width = "ci_width_mean", prob_ci_width_pp = "prob_ci_width_mean_pp", metric),
+    rate = !metric %in% c("ci_width", "prob_ci_width_pp"))
 }
 
 plot_scenario_comparison <- function(x, candidates) {
@@ -662,25 +689,25 @@ plot_scenario_comparison <- function(x, candidates) {
   scenario <- paste(ev$scenario, presentation, sep = "\n")
   ordered <- order(ev$scenario != robust$standard_scenario, match(ev$scenario, unique(ev$scenario)))
   logit <- identical(x$spec$scale, "logit")
-  has_null <- can_define_null_target(x$spec)
-  rate <- if (has_null) "power" else "aipe_prob"
-  mc_prefix <- if (has_null) "power" else "aipe"
-  panels <- c(if (has_null) "Detection (%)" else "Width attainment (%)",
-              if (logit) "Mean interval width (logits)" else "Mean interval width (pp)")
-  width <- if (logit) ev$ci_width_mean else ev$prob_ci_width_mean_pp
+  rate_panels <- lapply(plan_rate_names(x$spec), function(rate) {
+    info <- plan_plot_metric(x$spec, rate)
+    prefix <- sub("(_excl)?_prob$", "", rate)
+    label <- if (rate == "power") "Detection" else info$label
+    data.frame(panel = paste(label, "(%)"), value = 100 * ev[[rate]],
+      lo = 100 * ev[[paste0(prefix, "_mc_lo")]], hi = 100 * ev[[paste0(prefix, "_mc_hi")]],
+      target = 100 * info$target)
+  })
+  width <- data.frame(panel = if (logit) "Mean interval width (logits)" else "Mean interval width (pp)",
+    value = if (logit) ev$ci_width_mean else ev$prob_ci_width_mean_pp,
+    lo = NA_real_, hi = NA_real_, target = NA_real_)
   points <- data.frame(design = designs, scenario = factor(scenario, levels = rev(unique(scenario[ordered]))),
-    decision = ev$decision_status, panel = factor(rep(panels, each = nrow(ev)), levels = panels),
-    value = c(100 * ev[[rate]], width),
-    lo = c(100 * ev[[paste0(mc_prefix, "_mc_lo")]], rep(NA_real_, nrow(ev))),
-    hi = c(100 * ev[[paste0(mc_prefix, "_mc_hi")]], rep(NA_real_, nrow(ev))))
+    decision = ev$decision_status, do.call(rbind, c(rate_panels, list(width))))
+  points$panel <- factor(points$panel, levels = unique(points$panel))
   ranges <- points[is.finite(points$value) & is.finite(points$lo) & is.finite(points$hi), ]
-  p <- ggplot2::ggplot(points, ggplot2::aes(x = .data$value, y = .data$scenario))
-  reference <- if (!has_null) x$spec$ci_assurance else
-    if (x$spec$criterion %in% c("power", "both")) x$spec$power_min else NA_real_
-  if (is.finite(reference)) {
-    p <- p + ggplot2::geom_vline(data = data.frame(panel = panels[1L], target = 100 * reference),
-      ggplot2::aes(xintercept = .data$target), linetype = "dashed", color = "grey55")
-  }
+  targets <- unique(points[is.finite(points$target), c("panel", "target")])
+  p <- ggplot2::ggplot(points, ggplot2::aes(x = .data$value, y = .data$scenario)) +
+    ggplot2::geom_vline(data = targets, ggplot2::aes(xintercept = .data$target),
+      linetype = "dashed", color = "grey55")
   rate_sample <- if (x$spec$failure_policy == "effective") "all simulated studies" else "valid fits"
   p + ggplot2::geom_segment(data = ranges,
       ggplot2::aes(x = .data$lo, xend = .data$hi, yend = .data$scenario), color = "grey40") +
@@ -695,7 +722,7 @@ plot_scenario_comparison <- function(x, candidates) {
                               "Mean widths use valid fits. Shapes show the plan's criterion decision.", sep = "\n"),
                         rate_sample)) +
     ggplot2::theme_bw(base_size = 11) +
-    ggplot2::theme(strip.placement = "outside", strip.text.y.left = ggplot2::element_text(angle = 0),
+    ggplot2::theme(panel.spacing.x = ggplot2::unit(1, "lines"), strip.placement = "outside", strip.text.y.left = ggplot2::element_text(angle = 0),
       legend.position = "bottom", plot.title.position = "plot",
       plot.caption.position = "plot", plot.caption = ggplot2::element_text(hjust = 0))
 }
@@ -920,23 +947,22 @@ is_regular_grid_axis <- function(vals) {
 plot_contour_2d <- function(x, metric = "power", show_pareto_frontier = TRUE) {
   surf <- x$surface
   opt <- x$optimal
-  ev <- x$evaluated
+  ev <- unique(x$evaluated[c("n_subj", "n_item")])
   pf <- x$pareto_frontier
-
-  fill_col <- switch(
-    metric,
-    power = "pred_power",
-    ci_width = "pred_ci_width",
-    prob_ci_width_pp = "pred_prob_ci_width_pp",
-    aipe_prob = "pred_aipe_prob"
-  )
-  fill_lbl <- switch(
-    metric,
-    power = "Predicted\nPower",
-    ci_width = sprintf("CI\n(%s)", x$spec$scale),
-    prob_ci_width_pp = "CI\n(pp)",
-    aipe_prob = "Predicted\nWidth Attainment"
-  )
+  info <- lapply(metric, function(m) plan_plot_metric(x$spec, m))
+  labels <- vapply(info, function(m) {
+    if (!is.finite(m$target)) return(m$label)
+    sprintf("%s (target %g%%)", m$label, 100 * m$target)
+  }, "")
+  panels <- lapply(seq_along(info), function(i) {
+    values <- surf[[info[[i]]$prediction]]
+    if (is.null(values)) cli::cli_abort("This saved surface lacks {.val {labels[i]}} predictions.")
+    data.frame(n_subj = surf$n_subj, n_item = surf$n_item, prediction = values,
+      panel = factor(labels[i], levels = labels))
+  })
+  surf <- do.call(rbind, panels)
+  multiple <- length(info) > 1L
+  fill_lbl <- if (multiple) "Predicted\nrate" else paste("Predicted", labels, sep = "\n")
 
   ux <- sort(unique(surf$n_subj))
   uy <- sort(unique(surf$n_item))
@@ -960,7 +986,7 @@ plot_contour_2d <- function(x, metric = "power", show_pareto_frontier = TRUE) {
           xmax = .data$xmax,
           ymin = .data$ymin,
           ymax = .data$ymax,
-          fill = .data[[fill_col]]
+          fill = .data$prediction
         ),
         color = "white",
         linewidth = 0.35,
@@ -975,7 +1001,7 @@ plot_contour_2d <- function(x, metric = "power", show_pareto_frontier = TRUE) {
       ggplot2::aes(x = .data$n_subj, y = .data$n_item)
     ) +
       ggplot2::geom_raster(
-        ggplot2::aes(fill = .data[[fill_col]]),
+        ggplot2::aes(fill = .data$prediction),
         interpolate = TRUE,
         alpha = 0.88
       )
@@ -984,7 +1010,7 @@ plot_contour_2d <- function(x, metric = "power", show_pareto_frontier = TRUE) {
     coord_expand <- TRUE
   }
 
-  if (metric %in% c("power", "aipe_prob")) {
+  if (info[[1L]]$rate) {
     p <- p + ggplot2::scale_fill_viridis_c(
       name = fill_lbl,
       limits = c(0, 1),
@@ -995,142 +1021,64 @@ plot_contour_2d <- function(x, metric = "power", show_pareto_frontier = TRUE) {
     p <- p + ggplot2::scale_fill_viridis_c(
       name = fill_lbl,
       direction = -1,
-      option = "magma"
+      option = "viridis"
     )
   }
 
-  if (length(unique(surf$n_subj)) > 1L && length(unique(surf$n_item)) > 1L) {
-    if (any(is.finite(surf$pred_power))) {
-      p_rng <- range(surf$pred_power, na.rm = TRUE)
-      gen_brks <- setdiff(seq(0.20, 0.95, by = 0.10), x$spec$power_min)
-      gen_brks <- gen_brks[gen_brks > p_rng[1L] & gen_brks < p_rng[2L]]
-      if (length(gen_brks) > 0L) {
-        p <- p + ggplot2::geom_contour(
-          ggplot2::aes(z = .data$pred_power),
-          breaks = gen_brks,
-          color = "white",
-          alpha = 0.55,
-          linewidth = 0.45
-        )
-      }
-
-      if (x$spec$criterion %in% c("power", "both") &&
-          x$spec$power_min > p_rng[1L] && x$spec$power_min < p_rng[2L]) {
-        p <- p + ggplot2::geom_contour(
-          ggplot2::aes(z = .data$pred_power),
-          breaks = x$spec$power_min,
-          color = "#ffffff",
-          linewidth = 1.25
-        )
-      }
-    }
-
-    if (x$spec$criterion %in% c("joint", "rope")) {
-      column <- if (x$spec$criterion == "joint") "pred_joint_prob" else "pred_rope_prob"
-      values <- surf[[column]]
-      values <- values[is.finite(values)]
-      if (length(values) && min(values) < x$spec$power_min && max(values) > x$spec$power_min) {
-        p <- p + dashed_target_contour(column, x$spec$power_min)
-      }
-    }
-    if (x$spec$criterion %in% c("ci_width", "both") && !is.null(x$spec$ci_width) &&
-        any(is.finite(surf$pred_aipe_prob))) {
-      a_rng <- range(surf$pred_aipe_prob, na.rm = TRUE)
-      if (x$spec$ci_assurance > a_rng[1L] && x$spec$ci_assurance < a_rng[2L]) {
-        p <- p + dashed_target_contour("pred_aipe_prob", x$spec$ci_assurance)
+  if (multiple) p <- p + ggplot2::facet_wrap(~panel, nrow = 1L)
+  # A target is meaningful only on its own rate scale.
+  if (length(ux) > 1L && length(uy) > 1L) {
+    for (i in seq_along(info)) {
+      target <- info[[i]]$target
+      z <- panels[[i]]$prediction
+      if (is.finite(target) && any(z < target, na.rm = TRUE) && any(z > target, na.rm = TRUE)) {
+        p <- p + dashed_target_contour(panels[[i]], target)
       }
     }
   }
 
-  # Overlay non-dominated Pareto-efficient `(N_subj, N_item)` frontier
-  if (isTRUE(show_pareto_frontier) && !is.null(pf) && nrow(pf) >= 1L) {
-    pf_ord <- pf[order(pf$n_subj, -pf$n_item), , drop = FALSE]
-    if (nrow(pf_ord) >= 2L) {
-      p <- p + ggplot2::geom_line(
-        data = pf_ord,
-        ggplot2::aes(x = .data$n_subj, y = .data$n_item),
-        inherit.aes = FALSE,
-        color = "#38bdf8",
-        linewidth = 1.0,
-        linetype = "twodash"
-      )
+  ev$role <- if (isTRUE(x$feasible)) "Evaluated" else "Evaluated (no confirmed design)"
+  p <- p + ggplot2::geom_point(data = ev, ggplot2::aes(shape = .data$role),
+    size = 2.1, fill = "#440154", color = "white", stroke = 0.5)
+  marks <- stats::setNames(21, ev$role[1L])
+
+  if (isTRUE(x$feasible) && isTRUE(show_pareto_frontier) && !is.null(pf) && nrow(pf) > 0L) {
+    pf <- pf[order(pf$n_subj, -pf$n_item), , drop = FALSE]
+    if (nrow(pf) >= 2L) {
+      p <- p + ggplot2::geom_line(data = pf, color = "#21918C", linewidth = 1, linetype = "twodash")
     }
-    p <- p + ggplot2::geom_point(
-      data = pf_ord,
-      ggplot2::aes(x = .data$n_subj, y = .data$n_item),
-      inherit.aes = FALSE,
-      shape = 21,
-      size = 3.0,
-      fill = "#38bdf8",
-      color = "#0f172a"
-    )
+    pf$role <- "Pareto"
+    p <- p + ggplot2::geom_point(data = pf, ggplot2::aes(shape = .data$role),
+      size = 3, fill = "#5EC962", color = "#440154")
+    marks <- c(marks, Pareto = 22)
+  }
+  if (isTRUE(x$feasible)) {
+    opt$role <- "Selected (target met)"
+    p <- p + ggplot2::geom_point(data = opt, ggplot2::aes(shape = .data$role),
+      size = 4.4, fill = "#FDE725", color = "#440154", stroke = 1)
+    marks <- c(marks, "Selected (target met)" = 23)
   }
 
-  has_null <- can_define_null_target(x$spec)
-  att_sub <- if (has_null && is.finite(opt$power)) {
-    sprintf("Power = %.1f%% [%.1f, %.1f]", opt$power * 100, opt$power_mc_lo * 100, opt$power_mc_hi * 100)
-  } else if (!is.na(opt$aipe_prob)) {
-    sprintf("Width attainment = %.1f%% [%.1f, %.1f]", opt$aipe_prob * 100, opt$aipe_mc_lo * 100, opt$aipe_mc_hi * 100)
-  } else if (!is.na(opt$rope_excl_prob)) {
-    sprintf("ROPE excl. = %.1f%% [%.1f, %.1f]", opt$rope_excl_prob * 100, opt$rope_mc_lo * 100, opt$rope_mc_hi * 100)
-  } else {
-    sprintf("Valid = %.1f%%", opt$valid_rate * 100)
-  }
-
+  target_note <- switch(x$spec$criterion,
+    power = "Dashed black = target power", ci_width = "Dashed black = target width assurance",
+    both = "Dashed black = separate targets for detection and width attainment",
+    joint = "Dashed black = target for detection and width in one study",
+    rope = "Dashed black = target ROPE exclusion")
   p <- p +
-    ggplot2::geom_point(
-      data = ev,
-      ggplot2::aes(x = .data$n_subj, y = .data$n_item),
-      inherit.aes = FALSE,
-      shape = 21,
-      size = 2.0,
-      fill = "#111827",
-      color = "white",
-      alpha = 0.70
-    ) +
-    ggplot2::geom_point(
-      data = opt,
-      ggplot2::aes(x = .data$n_subj, y = .data$n_item),
-      inherit.aes = FALSE,
-      shape = 23,
-      size = 4.6,
-      stroke = 1.2,
-      fill = "#ef4444",
-      color = "white"
-    ) +
-    ggplot2::coord_cartesian(
-      xlim = x_lim,
-      ylim = y_lim,
-      expand = coord_expand,
-      clip = "off"
-    ) +
+    ggplot2::scale_shape_manual(name = NULL, values = marks, breaks = names(marks)) +
+    ggplot2::coord_cartesian(xlim = x_lim, ylim = y_lim, expand = coord_expand, clip = "off") +
     ggplot2::labs(
-      title = sprintf(
-        "2D Sample Size Trade-off Surface: %s (%s)",
-        x$spec$effect_input, toupper(opt$decision_status)
-      ),
-      subtitle = sprintf(
-        "Selected candidate (%s): N_subj = %d, N_item = %d | %s | CI = %.2f pp",
-        x$prefer, opt$n_subj, opt$n_item,
-        att_sub, opt$prob_ci_width_mean_pp
-      ),
-      x = sprintf("Number of Subjects (N_subj, multiples of %d)", x$spec$dgp$design$k_subj),
-      y = sprintf("Number of Items (N_item, multiples of %d)", x$spec$dgp$design$k_item),
-      caption = paste0(
-        switch(x$spec$criterion, power = "Solid white = target power",
-          both = "Solid white = target power | Dashed black = target width assurance",
-          ci_width = "Dashed black = target width assurance",
-          joint = "Dashed black = detection and width in the same study",
-          rope = "Dashed black = target ROPE exclusion"), "\n",
-        "Cyan nodes = non-dominated Pareto designs | Red diamond = selected candidate"
-      )
+      title = sprintf("Sample size planning for %s", x$spec$effect_input),
+      subtitle = if (isTRUE(x$feasible)) sprintf("Target met at %d participants and %d items",
+        opt$n_subj, opt$n_item) else "No confirmed design among evaluated candidates",
+      x = sprintf("Participants (multiples of %d)", x$spec$dgp$design$k_subj),
+      y = sprintf("Items (multiples of %d)", x$spec$dgp$design$k_item),
+      caption = if (identical(metric, plan_rate_names(x$spec))) paste0(target_note, " where crossed.")
+        else "The displayed metric does not change the criterion used for selection."
     ) +
     ggplot2::theme_bw(base_size = 11) +
-    ggplot2::theme(
-      panel.grid = ggplot2::element_blank(),
-      plot.title = ggplot2::element_text(face = "bold"),
-      plot.caption = ggplot2::element_text(hjust = 0, size = 8.5, color = "#4b5563")
-    )
+    ggplot2::theme(panel.grid = ggplot2::element_blank(), legend.position = "bottom",
+      legend.box = "vertical", plot.caption = ggplot2::element_text(hjust = 0, size = 9))
 
   if (length(ux) <= 10L) {
     p <- p + ggplot2::scale_x_continuous(breaks = ux)
@@ -1153,77 +1101,27 @@ plot_surface_3d <- function(x, metric = "power") {
   s_vals <- sort(unique(surf$n_subj))
   i_vals <- sort(unique(surf$n_item))
 
-  z_col <- switch(
-    metric,
-    power = "pred_power",
-    ci_width = "pred_ci_width",
-    prob_ci_width_pp = "pred_prob_ci_width_pp",
-    aipe_prob = "pred_aipe_prob"
-  )
-  z_title <- switch(
-    metric,
-    power = "Power",
-    ci_width = sprintf("CI Width (%s)", x$spec$scale),
-    prob_ci_width_pp = "CI Width (pp)",
-    aipe_prob = "Width Attainment"
-  )
-
+  info <- plan_plot_metric(x$spec, metric[1L])
+  z_title <- info$label
+  if (is.null(surf[[info$prediction]])) {
+    cli::cli_abort("This saved surface lacks {.val {z_title}} predictions.")
+  }
+  z_opt <- opt[[info$observed]]
+  thr_val <- info$target
+  # Use one ordering for coordinates, hover text and heights.
+  cells <- cbind(match(surf$n_item, i_vals), match(surf$n_subj, s_vals))
   Z_mat <- matrix(NA_real_, nrow = length(i_vals), ncol = length(s_vals))
-  Tr_mat <- matrix(NA_integer_, nrow = length(i_vals), ncol = length(s_vals))
-  W_pp_mat <- matrix(NA_real_, nrow = length(i_vals), ncol = length(s_vals))
-  P_mat <- matrix(NA_real_, nrow = length(i_vals), ncol = length(s_vals))
-  A_mat <- matrix(NA_real_, nrow = length(i_vals), ncol = length(s_vals))
-
-  r_ix <- match(surf$n_item, i_vals)
-  c_ix <- match(surf$n_subj, s_vals)
-  Z_mat[cbind(r_ix, c_ix)] <- surf[[z_col]]
-  Tr_mat[cbind(r_ix, c_ix)] <- surf$n_trials_scheduled
-  W_pp_mat[cbind(r_ix, c_ix)] <- surf$pred_prob_ci_width_pp
-  P_mat[cbind(r_ix, c_ix)] <- surf$pred_power
-  A_mat[cbind(r_ix, c_ix)] <- surf$pred_aipe_prob
-
-  key_mat <- outer(i_vals, s_vals, function(ii, ss) paste(ss, ii))
-  idx_mat <- match(key_mat, paste(surf$n_subj, surf$n_item))
-  has_null <- can_define_null_target(x$spec)
-  rate_line <- if (has_null) {
-    sprintf("Power: %.1f%%<br>", as.numeric(P_mat) * 100)
-  } else if (any(is.finite(A_mat))) {
-    sprintf("Width Attainment: %.1f%%<br>", as.numeric(A_mat) * 100)
-  } else {
-    rep("", length(idx_mat))
-  }
-
-  hover_txt <- matrix(
-    sprintf(
-      "N_subj: %d<br>N_item: %d<br>Sched. Trials: %s<br>%sCI Width: %.2f pp",
-      surf$n_subj[idx_mat],
-      surf$n_item[idx_mat],
-      format(as.numeric(Tr_mat), big.mark = ","),
-      rate_line,
-      as.numeric(W_pp_mat)
-    ),
-    nrow = length(i_vals),
-    ncol = length(s_vals)
-  )
-
-  z_opt <- switch(
-    metric,
-    power = opt$power,
-    ci_width = opt$ci_width_mean,
-    prob_ci_width_pp = opt$prob_ci_width_mean_pp,
-    aipe_prob = opt$aipe_prob
-  )
-  thr_val <- if (metric == "power") {
-    x$spec$power_min
-  } else if (metric == "aipe_prob") {
-    x$spec$ci_assurance
-  } else if (metric == "ci_width") {
-    x$spec$ci_width
-  } else if (x$spec$scale == "pp") {
-    x$spec$ci_width
-  } else {
-    NULL
-  }
+  Z_mat[cells] <- surf[[info$prediction]]
+  hover_txt <- matrix("", nrow = length(i_vals), ncol = length(s_vals))
+  value <- if (info$rate) sprintf("%.1f%%", 100 * Z_mat[cells]) else sprintf("%.2f", Z_mat[cells])
+  extra <- if (length(metric) > 1L) {
+    z_title <- "Power (check width separately)"
+    sprintf("<br>Width attainment %.1f%%", 100 * surf$pred_aipe_prob)
+  } else ""
+  hover_txt[cells] <- sprintf(
+    "Participants %d<br>Items %d<br>Scheduled trials %s<br>Predicted %s %s%s",
+    surf$n_subj, surf$n_item, format(surf$n_trials_scheduled, big.mark = ",", trim = TRUE),
+    info$label, value, extra)
 
   fig <- plotly::plot_ly() |>
     plotly::add_surface(
@@ -1232,18 +1130,18 @@ plot_surface_3d <- function(x, metric = "power") {
       z = Z_mat,
       text = hover_txt,
       hoverinfo = "text",
-      colorscale = if (metric %in% c("power", "aipe_prob")) "Viridis" else "Magma",
+      colorscale = "Viridis", reversescale = !info$rate,
       opacity = 0.90,
       name = z_title
     )
-  if (length(z_opt) == 1L && is.finite(z_opt)) {
+  if (isTRUE(x$feasible) && length(z_opt) == 1L && is.finite(z_opt)) {
     fig <- fig |>
       plotly::add_markers(
         x = opt$n_subj,
         y = opt$n_item,
         z = z_opt,
-        marker = list(size = 7, color = "#ef4444", symbol = "diamond"),
-        name = sprintf("Selected candidate (%d, %d)", opt$n_subj, opt$n_item)
+        marker = list(size = 7, color = "#440154", symbol = "diamond"),
+        name = sprintf("Target met (%d, %d)", opt$n_subj, opt$n_item)
       )
   }
 
@@ -1256,9 +1154,9 @@ plot_surface_3d <- function(x, metric = "power") {
         z = Plane_mat,
         showscale = FALSE,
         opacity = 0.30,
-        colorscale = list(c(0, "#fbbf24"), c(1, "#fbbf24")),
+        colorscale = list(c(0, "#5EC962"), c(1, "#5EC962")),
         hoverinfo = "skip",
-        name = "Target Threshold"
+        name = paste(info$label, "target")
       )
   }
 
@@ -1278,12 +1176,12 @@ plot_surface_3d <- function(x, metric = "power") {
 }
 
 # A dark dashed contour drawn over a white halo stays visible on both the
-# light and dark ends of the viridis and magma fills.
-dashed_target_contour <- function(column, level) {
+# light and dark ends of the fill scale.
+dashed_target_contour <- function(panel, level) {
   list(
-    ggplot2::geom_contour(ggplot2::aes(z = .data[[column]]), breaks = level,
+    ggplot2::geom_contour(data = panel, ggplot2::aes(z = .data$prediction), breaks = level,
       color = "white", linewidth = 2.2, alpha = 0.85),
-    ggplot2::geom_contour(ggplot2::aes(z = .data[[column]]), breaks = level,
+    ggplot2::geom_contour(data = panel, ggplot2::aes(z = .data$prediction), breaks = level,
       color = "#111827", linetype = "dashed", linewidth = 1.0)
   )
 }
@@ -1296,18 +1194,26 @@ integer_breaks <- function(limits) {
 }
 
 plot_pareto_curve <- function(x) {
-  pf <- x$pareto_frontier[order(x$pareto_frontier$n_subj, -x$pareto_frontier$n_item), , drop = FALSE]
+  pf <- x$pareto_frontier
+  if (is.null(pf) || !nrow(pf)) {
+    return(ggplot2::ggplot() +
+      ggplot2::annotate("text", x = 0, y = 0, label = "No confirmed Pareto designs") +
+      ggplot2::theme_bw(base_size = 11) +
+      ggplot2::theme(axis.text = ggplot2::element_blank(), axis.ticks = ggplot2::element_blank(),
+                     panel.grid = ggplot2::element_blank()))
+  }
+  pf <- pf[order(pf$n_subj, -pf$n_item), , drop = FALSE]
   pf$label <- sprintf("(%d, %d)", pf$n_subj, pf$n_item)
   opt <- x$optimal
 
   p <- ggplot2::ggplot(pf, ggplot2::aes(x = .data$n_subj, y = .data$n_item))
-  if (nrow(pf) >= 2L) p <- p + ggplot2::geom_line(color = "#2563eb", linewidth = 0.95)
+  if (nrow(pf) >= 2L) p <- p + ggplot2::geom_line(color = "#21918C", linewidth = 0.95)
   p +
     ggplot2::geom_point(
       size = 3.2,
       shape = 21,
-      fill = "#38bdf8",
-      color = "#1e3a8a"
+      fill = "#5EC962",
+      color = "#440154"
     ) +
     ggplot2::geom_text(
       ggplot2::aes(label = .data$label),
@@ -1319,16 +1225,16 @@ plot_pareto_curve <- function(x) {
     ggplot2::scale_x_continuous(breaks = integer_breaks, expand = ggplot2::expansion(mult = c(0.08, 0.15))) +
     ggplot2::scale_y_continuous(breaks = integer_breaks, expand = ggplot2::expansion(mult = c(0.08, 0.15))) +
     ggplot2::geom_point(
-      data = opt,
+      data = opt[isTRUE(x$feasible), , drop = FALSE],
       ggplot2::aes(x = .data$n_subj, y = .data$n_item),
       inherit.aes = FALSE,
       shape = 23,
       size = 4.6,
-      fill = "#ef4444",
-      color = "white"
+      fill = "#FDE725",
+      color = "#440154"
     ) +
     ggplot2::labs(
-      title = if (nrow(pf)) "Non-dominated sample sizes" else "No confirmed Pareto designs",
+      title = "Non-dominated sample sizes",
       subtitle = sprintf(
         "Selected candidate (%s): N_subj = %d, N_item = %d (%s scheduled trials, MC Status = %s)",
         x$prefer, opt$n_subj, opt$n_item,

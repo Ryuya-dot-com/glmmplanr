@@ -22,17 +22,14 @@ optimize_sample_size(
 \arguments{
 \item{spec}{A \code{"glmmplanr_spec"} object produced by \code{\link[=specify_target]{specify_target()}}.}
 
-\item{n_subj_range}{Numeric length-2 range \code{c(min, max)} (or explicit vector)
-of candidate subject sample sizes, automatically snapped to multiples of
-\code{spec$dgp$design$k_subj}. Single fixed value (e.g., \code{n_subj_range = 48}) is
-also supported.}
-
-\item{n_item_range}{Numeric length-2 range \code{c(min, max)} (or explicit vector)
-of candidate item sample sizes, automatically snapped to multiples of
-\code{spec$dgp$design$k_item}. Single fixed value (e.g., \code{n_item_range = 32}) is
-also supported. For both dimensions, two values specify inclusive bounds.
+\item{n_subj_range}{Candidate participant counts. Use \code{c(min, max)} for
+inclusive bounds. With two lists, \code{c(24, 47)} allows at most 46 people.
 A single value or three or more values are rounded to the nearest valid
-multiples, which may exceed the requested counts.}
+multiples and can exceed your budget. For example, 47 can become 48.}
+
+\item{n_item_range}{Candidate item counts. The same length and rounding
+rules apply. With two lists, \code{c(12, 23)} allows at most 22 items.
+Check the actual pairs in \code{verified} before choosing a design.}
 
 \item{prefer}{Selection rule for choosing the primary recommended design from
 among non-dominated Pareto-optimal \verb{(N_subj, N_item)} pairs:
@@ -65,7 +62,8 @@ design in Stage 2 final verification (default \code{1000L}).}
 \item{seed}{Integer master RNG seed driving strictly disjoint \verb{(stage, point, rep)}
 L'Ecuyer-CMRG streams/substreams (default \code{20261119L}).}
 
-\item{verbose}{Logical; print concise stage progress updates (default \code{TRUE}).}
+\item{verbose}{Show stage updates and a progress bar for multi-task
+simulations (default \code{TRUE}). Short runs may finish before the bar appears.}
 
 \item{control}{Control list created by \code{\link[=optimize_control]{optimize_control()}} holding Stage-1
 screening, top-up, multiplicity, early-stopping, sensitivity, and parallel
