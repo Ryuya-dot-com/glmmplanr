@@ -1,11 +1,13 @@
 """Build the R source archive and the Pages site from the same Git commit."""
 
+import argparse
 import hashlib
 import html
 import io
+import json
 import re
+import shutil
 import subprocess
-import sys
 import tarfile
 import tempfile
 from pathlib import Path
@@ -23,8 +25,31 @@ LOCAL = re.compile(
 
 def check_text(name, data):
     text = html.unescape(unquote(data.decode("utf-8", errors="replace")))
-    if LOCAL.search(text.replace("\\/", "/")):
-        raise ValueError(f"Local path or R environment address in {name}")
+    text = text.replace("\\/", "/")
+    match = LOCAL.search(text)
+    if match:
+        # Report the type and position without echoing text from a blocked file.
+        value = match.group().lower()
+        if value.startswith("<environment:"):
+            kind = "R environment address"
+        elif value.startswith("file:"):
+            kind = "Local file URL"
+        elif value.startswith("/"):
+            kind = "Absolute path"
+        else:
+            kind = "Local path"
+        if str(name).endswith(".html"):
+            # Distinguish encoded pixels from text without printing either one.
+            prefix = text[:match.start()]
+            if re.search(r"data:image/png;base64,[A-Za-z0-9+/=\s]*$", prefix):
+                kind += " in PNG data"
+            else:
+                blocks = re.findall(r'id="cb(\d+)-\d+"', prefix)
+                if blocks:
+                    kind += f" after code block {blocks[-1]}"
+        line = text.count("\n", 0, match.start()) + 1
+        col = match.start() - text.rfind("\n", 0, match.start())
+        raise ValueError(f"{kind} in {name} at decoded line {line}, column {col}")
 
 
 def prepare(archive, target):
@@ -68,11 +93,49 @@ def prepare(archive, target):
     (target / "SHA256").write_text(f"{digest}  {output.name}\n", encoding="ascii")
 
 
+def check_comparison(article):
+    # The meta-analysis figure is optional in a local build but required on Pages.
+    match = re.search(r'<figure\b[^>]*id="fig-plot-meta-candidates"[^>]*>(.*?)</figure>', article, re.S)
+    if not match or not re.search(r'<img\b[^>]*\s(?:alt|aria-label)="\s*[^"\s]', match[1]):
+        raise ValueError("Missing comparison figure or alternative text in the planning tutorial")
+
+
+def add_surface(source, site):
+    """Publish the saved R plot separately from the package and its local gallery."""
+    page = (source / "power.html").read_text(encoding="utf-8")
+    code = (source / "example.R").read_text(encoding="utf-8")
+    figure = json.loads((source / "power.json").read_text(encoding="utf-8"))
+    surface, target, selected = figure["data"]
+    if (len(surface["x"]) * len(surface["y"]) != 441 or set(target["z"]) != {0.8}
+            or (selected["x"], selected["y"], selected["z"]) != ([48], [18], [341 / 400])):
+        raise ValueError("Saved power surface and figure note disagree")
+    data = json.dumps(figure, separators=(",", ":")).replace("<", r"\u003c")
+    page = page.replace("{{EXAMPLE}}", html.escape(code)).replace("{{SURFACE}}", data)
+    check_text("power.html", page.encode("utf-8"))
+    (site / "power.html").write_text(page, encoding="utf-8")
+    shutil.copyfile(source / "power.png", site / "power.png")
+    # Serve the installed Plotly distribution and its license from the same site.
+    lib = Path(subprocess.check_output([
+        "Rscript", "--vanilla", "-e",
+        'cat(system.file("htmlwidgets/lib/plotlyjs", package="plotly", mustWork=TRUE))'
+    ], text=True))
+    shutil.copyfile(lib / "plotly-latest.min.js", site / "plotly.min.js")
+    shutil.copyfile(lib / "LICENSE", site / "plotly-LICENSE.txt")
+    index = site / "index.html"
+    href = 'href="https://ryuya-dot-com.github.io/glmmplanr/power.html"'
+    gallery = index.read_text(encoding="utf-8")
+    if href not in gallery:
+        raise ValueError("Missing gallery link to the power surface")
+    index.write_text(gallery.replace(href, 'href="power.html"'), encoding="utf-8")
+
+
 def main():
-    if len(sys.argv) > 2:
-        raise SystemExit("Usage: python3 .github/scripts/build-public.py [output-directory]")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pages", action="store_true", help="Also include the online 3D example")
+    parser.add_argument("output", type=Path, nargs="?")
+    args = parser.parse_args()
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    out = Path(sys.argv[1]) if len(sys.argv) == 2 else Path("artifacts") / sha[:12]
+    out = args.output or Path("artifacts") / sha[:12]
     if out.exists():
         raise SystemExit(f"Output already exists. Choose another directory: {out}")
     print(f"Building commit {sha}", flush=True)
@@ -88,6 +151,9 @@ def main():
         with tempfile.TemporaryDirectory(dir=out.parent) as stage:
             candidate = Path(stage) / "candidate"
             prepare(archive, candidate)
+            if args.pages:
+                check_comparison((candidate / "site/doc/planning-workflows.html").read_text(encoding="utf-8"))
+                add_surface(work / "glmmplanr" / ".github" / "pages", candidate / "site")
             (candidate / "COMMIT").write_text(sha + "\n", encoding="ascii")
             candidate.rename(out)
     print(f"Prepared {out}")

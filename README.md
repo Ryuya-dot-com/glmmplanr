@@ -123,6 +123,8 @@ calibration and choose `analysis_re = "match_dgp"` when setting the target.
 
 ### Explore a range of sample sizes
 
+[Rotate the 3D power surface](https://ryuya-dot-com.github.io/glmmplanr/power.html)
+to see how power changes with participant and item counts in a three-choice vocabulary task.
 For a search over `n_subj_range` and `n_item_range`, use
 `plot(range_plan, type = "surface3d")` with **plotly** installed.
 The surface predicts values between simulated designs. Hover over a grid

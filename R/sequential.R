@@ -1,5 +1,6 @@
 #' Plan and evaluate cumulative analyses of a single crossed study
 #'
+#' Use [evaluate_design()] with `type = "sequential"` to plan interim analyses.
 #' Each replication generates one maximum study, retaining responses, missing
 #' trials and both random effects across looks. At each prespecified look the
 #' original analysis is refitted to the cumulative observations. Both arms of
@@ -26,26 +27,34 @@
 #' Logit targets are attentive coefficients. Omitted position and lapse effects
 #' can bias fitted coefficients even when the generating coefficients are stable.
 #'
-#' @param spec A [specify_target()] specification with criterion `"power"`,
+#' @usage NULL
+#' @section Planning with evaluate_design():
+#' ```r
+#' evaluate_design(type = "sequential", spec, looks, n_item, nsim = 200L,
+#'   seed = 2026L, spending = c("obrien_fleming","pocock","equal"),
+#'   timing = NULL, futility_z = NULL, drift_action = c("defer","warn"))
+#' ```
+#'
+#' * `spec`  A [specify_target()] specification with criterion `"power"`,
 #'   `"ci_width"` or `"joint"`.
-#' @param looks Nondecreasing cumulative numbers of participants.
-#' @param n_item Common item count or a nondecreasing cumulative item count
+#' * `looks`  Nondecreasing cumulative numbers of participants.
+#' * `n_item`  Common item count or a nondecreasing cumulative item count
 #'   per look. Expanding banks require complete presentation without run
 #'   limits or transition balancing. Previous
 #'   participants return to answer the new items, with no extra session
 #'   effects. Trial positions run across sessions. Use the returned schedule.
-#' @param spending `"obrien_fleming"` or `"pocock"` uses the corresponding
+#' * `spending`  `"obrien_fleming"` or `"pocock"` uses the corresponding
 #'   spending shape. `"equal"` splits alpha equally across looks.
-#' @param timing Optional increasing spending fractions ending at one.
+#' * `timing`  Optional increasing spending fractions ending at one.
 #'   The default uses the cumulative fraction of scheduled trials.
-#' @param futility_z Optional nonnegative cutoff. Stop without success when
+#' * `futility_z`  Optional nonnegative cutoff. Stop without success when
 #'   the absolute z statistic falls below this value at an interim look.
 #'   Only available for detection and joint designs.
-#' @param nsim Number of independent maximum studies per condition.
-#' @param seed Simulation seed for planning, or the analysis seed for observed
+#' * `nsim`  Number of independent maximum studies per condition.
+#' * `seed`  Simulation seed for planning, or the analysis seed for observed
 #'   data. Keep it fixed before observing outcomes. Simulated studies have a
 #'   separate `analysis_seed` and reproducible per-look `look_seed` values.
-#' @param drift_action Use `"defer"` to withhold stopping at looks with changed
+#' * `drift_action`  Use `"defer"` to withhold stopping at looks with changed
 #'   probability targets. Use `"warn"` to evaluate the original stopping rule
 #'   despite drift. Detection in that case has no nominal alpha guarantee.
 #' @seealso [analyze_sequential_look()] to apply a plan and [replay_sequential_study()] to inspect a simulation.
@@ -71,13 +80,6 @@
 #' replay_sequential_study(plan, 1)$history
 #' observed <- simulate(g, schedule = plan$schedule)[[1]]
 #' analyze_sequential_look(plan, 1, subset(observed, first_look == 1))
-#' @usage NULL
-#' @section Sequential arguments:
-#' ```r
-#' evaluate_design(type = "sequential", spec, looks, n_item, nsim = 200L,
-#'   seed = 2026L, spending = c("obrien_fleming","pocock","equal"),
-#'   timing = NULL, futility_z = NULL, drift_action = c("defer","warn"))
-#' ```
 evaluate_sequential_design <- function(spec, looks, n_item, nsim = 200L, seed = 2026L,
                                        spending = c("obrien_fleming","pocock","equal"),
                                        timing = NULL, futility_z = NULL,

@@ -29,11 +29,9 @@ jobs:
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           dependencies: '"hard"'
-          extra-packages: any::knitr, any::rmarkdown, any::metafor
+          extra-packages: any::knitr, any::rmarkdown, any::metafor, any::plotly
       - name: Assemble gallery and rendered vignettes
-        run: |
-          python3 .github/scripts/build-public.py "$RUNNER_TEMP/glmmplanr-public"
-          grep -Eq '<img[^>]*(alt|aria-label)="Two pooled designs compared' "$RUNNER_TEMP/glmmplanr-public/site/doc/planning-workflows.html"
+        run: python3 .github/scripts/build-public.py --pages "$RUNNER_TEMP/glmmplanr-public"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

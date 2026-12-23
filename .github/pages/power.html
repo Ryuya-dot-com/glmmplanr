@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Power by participant and item count | glmmplanr</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.55 system-ui, sans-serif; color: #1f2328; }
+main { max-width: 910px; padding: 18px clamp(16px, 4vw, 38px) 36px; margin: auto; }
+header, nav { display: flex; gap: 10px 16px; flex-wrap: wrap; align-items: center; }
+header { border-bottom: 1px solid #d0d7de; padding-bottom: 12px; justify-content: space-between; }
+a { color: #075eaf; text-underline-offset: 3px; }
+figure { margin: 20px 0; }
+figcaption { font-size: 18px; }
+figcaption em { display: block; margin: 3px 0 12px; }
+nav { font-size: 15px; color: #394656; }
+button { cursor: pointer; font: inherit; font-weight: 550; padding: 7px 14px; background: white; color: #24455d; border: 1px solid #85919e; border-radius: 5px; }
+button:hover, button:focus { background: #e8f4f3; color: #133f43; }
+#plot { height: clamp(450px, 60vh, 640px); }
+#poster { width: 100%; display: block; }
+#note { margin: 10px 0 0; font-size: 15px; }
+#plot, nav, .ready #poster { display: none; }
+.ready #plot { display: block; }
+.ready nav { display: flex; }
+details { border-top: 1px solid #d0d7de; padding-top: 14px; }
+summary { cursor: pointer; font-weight: 600; }
+pre { overflow: auto; padding: 14px; background: #f6f8fa; font-size: 14px; }
+@media (max-width: 600px) {
+  nav span { flex-basis: 100%; }
+  #plot { height: 380px; }
+  figcaption { font-size: 16px; }
+}
+@media print {
+  header, .ready nav, .ready #plot, details, #fallback { display: none; }
+  .ready #poster { display: block; }
+  main { padding: 0; }
+  figure { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<main>
+<header><a href="index.html">← glmmplanr 0.2.0 gallery</a><a href="doc/planning-workflows.html#allocation-choice">Planning in R</a></header>
+<figure aria-describedby="note">
+<figcaption><strong>Figure 1</strong><em>Predicted Power by Participant and Item Count in a Three-Choice Vocabulary Task</em></figcaption>
+<nav aria-label="Change perspective">
+  <button type="button" id="top">Top view</button>
+  <button type="button" id="reset">Reset view</button>
+  <span>Drag to rotate. Hover or tap to inspect a design.</span>
+</nav>
+<div id="plot" role="img" aria-label="Power rises with both sample sizes. The black line marks 80% predicted power."></div>
+<img id="poster" src="power.png" alt="Power increases with participant and item counts. The diamond at 48 participants and 18 items is above the 80% line.">
+<p id="note"><em>Note.</em> This example assumes 60% versus 70% accuracy. The black line marks 80% predicted power. The search simulated 46 of 441 combinations. At the diamond (48 participants, 18 items), the model predicted 83.4% power. The simulation gave 85.25% (341 of 400, 95% Monte Carlo interval 81.4%–88.4%). Check false positives and coverage independently before choosing a design.</p>
+</figure>
+<p id="fallback" hidden>Showing a static view. Rotation requires WebGL.</p>
+<details>
+<summary>How to read the surface and reproduce it in R</summary>
+<p>The surface shows predictions at every point. “Screened” marks a design used in the initial search. “Verification estimate” gives the simulation result for one of eight designs checked with 400 runs each. “Prediction only” marks a design with no simulations.</p>
+<p>This example uses a 10 percentage point difference and a power target. The gallery’s two-factor example uses a 9 percentage point difference and also considers precision.</p>
+<p>To repeat the search, install glmmplanr 0.2.0 and plotly. Running this code fits thousands of models. Opening this page uses saved results.</p>
+<pre tabindex="0"><code>{{EXAMPLE}}</code></pre>
+</details>
+</main>
+<script type="application/json" id="surface">{{SURFACE}}</script>
+<script src="plotly.min.js"></script>
+<script>
+const plot = document.getElementById('plot');
+const figure = JSON.parse(document.getElementById('surface').textContent);
+const narrow = matchMedia('(max-width: 600px)');
+function resize() {
+  const compact = narrow.matches;
+  Plotly.relayout(plot, {
+    'scene.aspectratio': compact ? {x: 1, y: .84, z: .68} : {x: 1.38, y: 1.12, z: .84},
+    'scene.xaxis.tickvals': compact ? [16,48,96] : [16,32,48,64,80,96],
+    'scene.yaxis.tickvals': compact ? [8,24,48] : [8,16,24,32,40,48],
+    'scene.zaxis.nticks': compact ? 4 : 6,
+    'margin.r': compact ? 4 : 12
+  });
+  Plotly.restyle(plot, {showscale: !compact}, [0]);
+}
+function view(top) {
+  Plotly.Fx.unhover(plot);
+  Plotly.relayout(plot, {
+    'scene.camera': {eye: top ? {x: 0, y: 0, z: 2} : {x: 1.32, y: -1.5, z: 1.02},
+      up: top ? {x: 0, y: 1, z: 0} : {x: 0, y: 0, z: 1}, projection: {type: 'orthographic'}},
+    'scene.zaxis.visible': !top, 'scene.dragmode': top ? 'pan' : 'orbit',
+    'scene.xaxis.tickangle': top ? 0 : 'auto'
+  });
+}
+function staticView() {
+  document.body.classList.remove('ready');
+  document.getElementById('fallback').hidden = false;
+}
+async function draw() {
+  if (!window.Plotly) return staticView();
+  document.body.classList.add('ready');
+  await Plotly.newPlot(plot, figure.data, figure.layout, {displayModeBar: false, responsive: true});
+  if (!plot.querySelector('canvas') || plot.querySelector('.no-webgl')) return staticView();
+  plot.on('plotly_webglcontextlost', staticView);
+  document.getElementById('top').onclick = () => view(true);
+  document.getElementById('reset').onclick = () => view(false);
+  narrow.addEventListener('change', resize);
+  if (narrow.matches) resize();
+}
+draw().catch(staticView);
+</script>
+</body>
+</html>

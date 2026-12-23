@@ -3,38 +3,6 @@
 \name{evaluate_sequential_design}
 \alias{evaluate_sequential_design}
 \title{Plan and evaluate cumulative analyses of a single crossed study}
-\arguments{
-\item{spec}{A \code{\link[=specify_target]{specify_target()}} specification with criterion \code{"power"},
-\code{"ci_width"} or \code{"joint"}.}
-
-\item{looks}{Nondecreasing cumulative numbers of participants.}
-
-\item{n_item}{Common item count or a nondecreasing cumulative item count
-per look. Expanding banks require complete presentation without run
-limits or transition balancing. Previous
-participants return to answer the new items, with no extra session
-effects. Trial positions run across sessions. Use the returned schedule.}
-
-\item{nsim}{Number of independent maximum studies per condition.}
-
-\item{seed}{Simulation seed for planning, or the analysis seed for observed
-data. Keep it fixed before observing outcomes. Simulated studies have a
-separate \code{analysis_seed} and reproducible per-look \code{look_seed} values.}
-
-\item{spending}{\code{"obrien_fleming"} or \code{"pocock"} uses the corresponding
-spending shape. \code{"equal"} splits alpha equally across looks.}
-
-\item{timing}{Optional increasing spending fractions ending at one.
-The default uses the cumulative fraction of scheduled trials.}
-
-\item{futility_z}{Optional nonnegative cutoff. Stop without success when
-the absolute z statistic falls below this value at an interim look.
-Only available for detection and joint designs.}
-
-\item{drift_action}{Use \code{"defer"} to withhold stopping at looks with changed
-probability targets. Use \code{"warn"} to evaluate the original stopping rule
-despite drift. Detection in that case has no nominal alpha guarantee.}
-}
 \value{
 A plan with \code{boundaries}, maximum \code{schedule} (including the first
 look for each trial), cumulative \code{analyses}, stopping probabilities
@@ -49,6 +17,7 @@ the observed decision history. \code{replay_sequential_study()} regenerates
 the simulated responses, analysis seed and history of one saved attempt.
 }
 \description{
+Use \code{\link[=evaluate_design]{evaluate_design()}} with \code{type = "sequential"} to plan interim analyses.
 Each replication generates one maximum study, retaining responses, missing
 trials and both random effects across looks. At each prespecified look the
 original analysis is refitted to the cumulative observations. Both arms of
@@ -76,13 +45,37 @@ A stable contrast under these scenarios alone cannot establish error control.
 Logit targets are attentive coefficients. Omitted position and lapse effects
 can bias fitted coefficients even when the generating coefficients are stable.
 }
-\section{Sequential arguments}{
+\section{Planning with evaluate_design()}{
 
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{evaluate_design(type = "sequential", spec, looks, n_item, nsim = 200L,
   seed = 2026L, spending = c("obrien_fleming","pocock","equal"),
   timing = NULL, futility_z = NULL, drift_action = c("defer","warn"))
 }\if{html}{\out{</div>}}
+\itemize{
+\item \code{spec}  A \code{\link[=specify_target]{specify_target()}} specification with criterion \code{"power"},
+\code{"ci_width"} or \code{"joint"}.
+\item \code{looks}  Nondecreasing cumulative numbers of participants.
+\item \code{n_item}  Common item count or a nondecreasing cumulative item count
+per look. Expanding banks require complete presentation without run
+limits or transition balancing. Previous
+participants return to answer the new items, with no extra session
+effects. Trial positions run across sessions. Use the returned schedule.
+\item \code{spending}  \code{"obrien_fleming"} or \code{"pocock"} uses the corresponding
+spending shape. \code{"equal"} splits alpha equally across looks.
+\item \code{timing}  Optional increasing spending fractions ending at one.
+The default uses the cumulative fraction of scheduled trials.
+\item \code{futility_z}  Optional nonnegative cutoff. Stop without success when
+the absolute z statistic falls below this value at an interim look.
+Only available for detection and joint designs.
+\item \code{nsim}  Number of independent maximum studies per condition.
+\item \code{seed}  Simulation seed for planning, or the analysis seed for observed
+data. Keep it fixed before observing outcomes. Simulated studies have a
+separate \code{analysis_seed} and reproducible per-look \code{look_seed} values.
+\item \code{drift_action}  Use \code{"defer"} to withhold stopping at looks with changed
+probability targets. Use \code{"warn"} to evaluate the original stopping rule
+despite drift. Detection in that case has no nominal alpha guarantee.
+}
 }
 
 \examples{
