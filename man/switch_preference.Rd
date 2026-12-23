@@ -22,6 +22,10 @@ cleared because the selected candidate changed (default \code{FALSE}).}
 Updated \code{"glmmplanr_result"} object.
 }
 \description{
+The saved target must still be valid in every evaluated scenario.
+Revise incompatible targets and rerun \code{\link[=optimize_sample_size]{optimize_sample_size()}} first.
+}
+\details{
 Re-ranks already verified Pareto-optimal \verb{(N_subj, N_item)} candidates under
 a different \code{prefer} rule (\code{"balanced"}, \code{"fewer_subj"}, \code{"fewer_items"}, or
 \code{"fewer_trials"}).

@@ -708,7 +708,7 @@ of 1.84 additional learners relative to detection alone, at a cost of
 | Change from reference | Null exclusion under joint rule | Planned joint success (95% MC interval) | Mean N | Adjusted coverage |
 |---|---:|---:|---:|---:|
 | 10% dropout and 10% independent trial loss | 3.17% | 85.45% (83.85–86.95) | 47.98 | 96.68% |
-| Independent random condition slopes, both SD ratios .25 | 1.81% | 86.38% (84.81–87.83) | 48.00 | 98.19% |
+| Independent condition slopes, participant and item SDs both 0.25 logits | 1.81% | 86.38% (84.81–87.83) | 48.00 | 98.19% |
 | 48 learners, 8 then 16 then 24 words | 3.03% | 91.89% (90.63–93.04) | 48.00 | 96.34% |
 
 Loss and slope variation largely removed the enrollment saving. In the

@@ -73,7 +73,9 @@ calibrate_control <- function(
 #'   effects).
 #' @param contrast_weights Optional custom numeric vector of cell contrast
 #'   weights of length `dgp$design$n_cells` (defaults to
-#'   [cell_contrast_weights()]).
+#'   [cell_contrast_weights()]). These weights apply to probability summaries.
+#'   Use `scale = "pp"` or `"prob"` to target that contrast. A logit target
+#'   always uses the conditional coefficient selected by `effect`.
 #' @param ci_assurance Target probability \eqn{\Pr(W \le w_{\max})} for AIPE
 #'   interval width assurance (default `0.80`).
 #' @param rope Numeric vector `c(low, high)` defining the Region of Practical

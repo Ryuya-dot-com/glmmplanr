@@ -34,6 +34,8 @@ examinee sample sizes (\eqn{\ge 2}).}
 
 \item{max_error}{Named vector of nonnegative tolerances from
 \code{c("ability", "difficulty", "difficulty_max_abs_error", "person_sd", "person_variance")}.
+\code{ability} is the within-study RMSE across all recruited examinees.
+\code{person_sd} and \code{person_variance} are absolute errors on their respective scales.
 \code{difficulty} is the bank-wide RMSE across all \code{length(item_difficulties)}
 items; \code{difficulty_max_abs_error} is the worst-item absolute error across
 the bank.}
@@ -48,7 +50,7 @@ crossing).}
 \item{item_seed}{Positive integer seed governing deterministic incomplete
 item-block assignment (default \code{1L}).}
 
-\item{attrition}{Trial-level random missingness rate in \verb{[0, 1)} (default \code{0}).}
+\item{attrition}{Trial-level random missingness rate in \verb{[0, 0.9)} (default \code{0}).}
 
 \item{participant_dropout}{Participant-level dropout rate in \verb{[0, 1)} (default \code{0}).}
 
@@ -74,7 +76,7 @@ Shrinkage toward the bank mean can be substantial for extreme items.
 
 \item{engine}{Estimation engine: \code{"auto"} (default; selects \code{"mml"} for
 \code{method = "fixed_item"} and \code{"cpp_laplace"} for \code{method = "random_item"}),
-\code{"mml"} (built-in 21-point Gauss-Hermite MML-EM solver with safeguarded
+\code{"mml"} (built-in MML-EM with quadrature refinement, safeguarded
 acceleration and variance-boundary checks after slow EM iterations), \code{"tam"}
 (\code{TAM::tam.mml(..., constraint = "cases")}), \code{"cpp_laplace"}, or \code{"lme4"}.}
 
@@ -106,6 +108,9 @@ A \code{glmmplanr_rasch} list (see \link{rasch_plan_methods}) with:
 \itemize{
 \item \code{summary}: Per-target and \code{joint} attainment, \code{n_extreme_item_reps},
 \code{n_evaluable}, \code{rmse}, Wilson bounds (\code{mc_lo}, \code{mc_hi}), and \code{decision}.
+A fit without an error (\code{n_valid_fit}) can lack some item estimates.
+The joint row counts studies meeting all limits (\code{n_met}) out of
+all simulated studies (\code{nsim}), including unevaluable studies as misses.
 \item \code{recommended_n_subj}: Smallest candidate \code{n_subj} achieving \code{PASS} on
 \code{target == "joint"} (\code{NA_integer_} if none pass).
 \item \code{item_summary}: Per-item \code{item_id}, \code{item_name} (preserving names from
@@ -135,6 +140,20 @@ with both response categories. Their ability is scored by the posterior mean
 responses has missing ability. A constant item has missing difficulty, and
 an item with no responses has missing difficulty under either method.
 A missing estimate counts as a miss for each target that requires it.
+With \code{ability}, all recruited examinees must be scored. At independent
+dropout probability d, the chance of meeting that target is at most
+(1 - d)^N. At 5\% dropout and N = 100 this is about 0.59\%. Omit \code{ability}
+if the study only aims to calibrate the items. If this upper bound is below
+\code{assurance}, the ability and joint decisions fail even if the simulated
+counts meet the target. The Wilson intervals still describe those counts.
+
+The built-in MML fit compares 21- and 61-point Gauss-Hermite integration.
+If needed, it refits on progressively finer, wider standard-normal grids
+(up to 1,281 points). Two successive fits must agree on the variance
+boundary and within 0.00001 logits on estimable item difficulties, ability
+SD and individual posterior means. This is a numerical stability check.
+An unresolved fit is recorded in \code{replications$fit_error} and counts as a miss.
+
 If the entire dataset contains fewer than two observed response categories,
 the replication fails under both methods. All planned replications remain
 in the assurance denominator.

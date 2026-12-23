@@ -28,7 +28,7 @@
 #'   attainment via [validate_design_point()] or [evaluate_design_point()]
 #'   (no zero-difference null applies). Variance components and individual
 #'   scores require a separate analysis.
-#' @param scale Scale on which detection, precision (`ci_width`) and equivalence (`rope`)
+#' @param scale Scale on which detection, precision (`ci_width`) and ROPE exclusion (`rope`)
 #'   targets are expressed and evaluated:
 #'   * `"logit"` (default): Conditional log-odds scale.
 #'   * `"pp"` (or `"percentage_point"`): Response accuracy difference in
@@ -49,11 +49,12 @@
 #'     is \eqn{\ge} `power_min`.
 #'   Probability-scale targets with weights of only one sign do not define a
 #'   zero-difference null; use `"ci_width"` or an explicit `"rope"` for these
-#'   targets. `"power"`, `"both"` and `"joint"` require both signs.
+#'   targets. The region must overlap the attainable range of the target.
+#'   Excluding a region does not establish equivalence. `"power"`, `"both"` and `"joint"` require both signs.
 #' @param power_min Minimum target power (or ROPE exclusion probability),
 #'   default `0.80`.
 #' @param ci_width Maximum target `(1 - alpha)` confidence/credible interval
-#'   width \eqn{w_{\max}} in units matching `scale` (`logit` when
+#'   width \eqn{w_{\max}}. Supply one finite positive number in units matching `scale` (`logit` when
 #'   `scale = "logit"`, percentage points `0..100` when `scale = "pp"`, or
 #'   probability `0..1` when `scale = "prob"`).
 #' @param alpha Two-sided significance level / `1 - conf_level` (default `0.05`).
@@ -77,7 +78,8 @@
 #'   `"match_dgp"` (default; automatically fits `"intercept_only"` if `dgp` has
 #'   no non-zero random slopes, `"uncorrelated"` if slopes have zero
 #'   correlations, or `"maximal"` otherwise), `"maximal"`, `"uncorrelated"`, or
-#'   `"intercept_only"`.
+#'   `"intercept_only"`. Automatic selection applies one structure across groups.
+#'   Check `formula(spec)` when only some eligible slopes have positive SDs.
 #' @param prob_se_method Standard-error method for marginal probability-scale
 #'   contrasts during verification.
 #'   * `"bootstrap"` (default): Parametric bootstrap refits (`prob_boot` draws
@@ -85,6 +87,10 @@
 #'   * `"joint_delta"`: Analytical Gauss-Hermite delta method propagating joint
 #'     uncertainty in fixed effects \eqn{\beta} and random-effect log-SDs
 #'     \eqn{\theta = \log \tau} (also used automatically during initial screening).
+#'     For `lme4`, `lme4_fast` and `glmmTMB`, missing log-SD variances are
+#'     approximated by `1 / max(1, 0.8 * G)` for G observed groups, without
+#'     fixed-effect/log-SD cross terms. Check coverage at the intended design.
+#'     Stan intervals use a normal approximation from posterior means and SDs.
 #' @param control Control list created by [target_control()] holding advanced
 #'   settings (`prob_estimand`, `contrast_weights`, `ci_assurance`, `rope`,
 #'   `failure_policy`, `min_valid_rate`, `mc_conf_level`, `stage1_engine`,
@@ -157,6 +163,13 @@ specify_target <- function(
   effect_col <- resolve_effect_column(dgp$design, effect)
   true_beta <- unname(dgp$beta[[effect_col]])
   c_weights <- cell_contrast_weights(dgp$design, effect_col, custom_weights = contrast_weights)
+  if (scale == "logit" && !is.null(contrast_weights) &&
+      any(c_weights != cell_contrast_weights(dgp$design, effect_col))) {
+    cli::cli_warn(c(
+      "The logit target is the conditional coefficient for {.val {effect_col}}.",
+      "i" = "{.arg contrast_weights} applies only to probability summaries. Use {.code scale = 'pp'} or {.code scale = 'prob'} to target that contrast."
+    ))
+  }
   null_st <- probability_contrast_null_status(dgp, c_weights, scale, prob_estimand)
   if (!null_st$ok && criterion %in% c("power", "both", "joint")) {
     is_abs <- all(is.finite(c_weights)) && all(c_weights >= -1e-12) && abs(sum(c_weights) - 1.0) <= 1e-8
@@ -186,23 +199,24 @@ specify_target <- function(
   )
 
   if (is.null(rope)) {
-    rope <- switch(
-      scale,
-      logit = c(-0.18, 0.18),
-      prob = c(-0.03, 0.03),
-      pp = c(-3.0, 3.0)
-    )
+    if (criterion == "rope" && !null_st$ok) {
+      cli::cli_abort(c(
+        "This probability target has no usable zero-difference null.",
+        "i" = "Specify an explicit region on the target scale with {.code target_control(rope = ...)} or use {.code criterion = 'ci_width'} for precision."
+      ))
+    }
+    rope <- default_rope(scale)
   }
 
   if (!is.numeric(power_min) || length(power_min) != 1L || is.na(power_min) ||
       power_min <= 0 || power_min >= 1) {
     cli::cli_abort("{.arg power_min} must be a probability strictly in (0, 1).")
   }
-  if (criterion %in% c("ci_width", "both", "joint")) {
+  if (!is.null(ci_width) || criterion %in% c("ci_width", "both", "joint")) {
     if (is.null(ci_width) || !is.numeric(ci_width) || length(ci_width) != 1L ||
-        is.na(ci_width) || ci_width <= 0) {
+        !is.null(dim(ci_width)) || !is.finite(ci_width) || ci_width <= 0) {
       cli::cli_abort(
-        "{.arg ci_width} must be a positive scalar (on {.val {scale}} scale) when {.arg criterion} is {.val {criterion}}."
+        "{.arg ci_width} must be a finite positive scalar (on {.val {scale}} scale) when {.arg criterion} is {.val {criterion}}."
       )
     }
     if (scale == "prob" && ci_width >= 2.0) {
@@ -218,6 +232,7 @@ specify_target <- function(
   if (!is.numeric(rope) || length(rope) != 2L || anyNA(rope) || rope[1L] >= rope[2L]) {
     cli::cli_abort("{.arg rope} must be a numeric vector c(low, high) with low < high.")
   }
+  check_rope_range(rope, dgp, c_weights, scale, criterion)
   if (!is.numeric(alpha) || length(alpha) != 1L || is.na(alpha) || alpha <= 0 || alpha >= 0.5) {
     cli::cli_abort("{.arg alpha} must be a significance level strictly in (0, 0.5).")
   }
@@ -264,6 +279,7 @@ specify_target <- function(
       ci_width = ci_width,
       ci_assurance = ci_assurance,
       rope = rope,
+      rope_explicit = !is.null(control$rope),
       alpha = alpha,
       failure_policy = failure_policy,
       min_valid_rate = min_valid_rate,
@@ -397,7 +413,7 @@ print.glmmplanr_spec <- function(x, ...) {
     )
   )
   re_lbl <- if (identical(x$requested_analysis_re, "match_dgp")) {
-    sprintf("%s (matched to DGP)", x$analysis_re)
+    sprintf("%s (automatic selection, possibly including slopes with zero generating SD)", x$analysis_re)
   } else {
     x$analysis_re
   }
@@ -418,7 +434,8 @@ print.glmmplanr_spec <- function(x, ...) {
     sprintf("%+.2f pp", x$true_prob_diff_pp)
   }
   cli::cli_ul(c(
-    "Focal effect: {.val {x$effect_input}} (true beta = {round(x$true_beta, 4)} logit | {x$prob_estimand} {probability_label} = {probability_value})",
+    "Conditional coefficient for {.val {x$effect_col}}: {round(x$true_beta, 4)} logit",
+    "Probability summary: {x$prob_estimand} {probability_label} = {probability_value}",
     "Target scale: {.val {x$scale}} | Criterion ({.val {x$criterion}}): {crit_desc}",
     "Failure accounting: {.val {x$failure_policy}} | MC confidence level: {round(x$mc_conf_level * 100, 1)}%",
     "Engine: Screening = {.val {x$stage1_engine}} -> Final = {.val {x$engine}} | Analysis RE: {.val {re_lbl}}"
@@ -426,4 +443,23 @@ print.glmmplanr_spec <- function(x, ...) {
   cli::cli_text("{analysis_description(x)}")
   cli::cli_text("Model: {.code {deparse1(stats::formula(x))}}")
   invisible(x)
+}
+
+default_rope <- function(scale) {
+  switch(scale, logit = c(-0.18, 0.18), prob = c(-0.03, 0.03), pp = c(-3, 3))
+}
+
+# Probability targets can have different attainable ranges across scenarios.
+check_rope_range <- function(rope, dgp, weights, scale, criterion, context = "") {
+  if (scale == "logit") return(TRUE)
+  units <- if (scale == "pp") 100 else 1
+  pos <- sum(weights[weights > 0])
+  neg <- sum(weights[weights < 0])
+  lower <- (dgp$chance * pos + neg) * units
+  upper <- (pos + dgp$chance * neg) * units
+  overlap <- rope[2L] > lower && rope[1L] < upper
+  if (!overlap && criterion == "rope") {
+    cli::cli_abort("{context}The ROPE must overlap the attainable target range ({lower} to {upper} on the {.val {scale}} scale).")
+  }
+  overlap
 }

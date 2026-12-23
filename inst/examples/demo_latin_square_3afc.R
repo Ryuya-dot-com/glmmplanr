@@ -1,7 +1,7 @@
 # End-to-End Demo: 2x2 Latin-Square 3AFC GLMM Sample Size Plan (Pareto & pp Scale)
 # Note: This script uses full-scale settings (3 scenarios, nsim_final = 1000).
-# For a quick exploratory run, set prob_se_method = "joint_delta", reduce nsim_final,
-# and adjust `workers` to match your available CPU cores.
+# This example uses one worker. For a quick exploratory run, reduce nsim_final
+# and set prob_se_method = "joint_delta" in specify_target().
 library(glmmplanr)
 
 # 1. 2x2 Latin-square design (within-subject x within-item, 4-list balance, 5% trial attrition)
@@ -39,12 +39,11 @@ spec <- dgp |>
   specify_target(
     effect         = "exposure",
     scale          = "pp",
-    prob_estimand  = "marginal",
     criterion      = "both",
     power_min      = 0.80,
     ci_width       = 12,
-    failure_policy = "effective",
-    engine         = "bayes_laplace"
+    engine         = "bayes_laplace",
+    control        = target_control(prob_estimand = "marginal", failure_policy = "effective")
   )
 
 # 4. Multi-scenario robust planning (5 / 8 / 10 pp) + Pareto frontier exploration
@@ -62,11 +61,10 @@ plan_res <- spec |>
     scenarios         = scens,
     standard_scenario = "diff_8pp",
     method            = "surrogate_gp",
-    n_eval_init       = 16,
     nsim_final        = 1000,
-    nsim_topup        = 500,
-    workers           = 8,
-    seed              = 20261119
+    workers           = 1L,
+    seed              = 20261119,
+    control           = optimize_control(n_eval_init = 16L, nsim_topup = 500L)
   )
 
 # 5. Summary, Pareto switching, gt table, 2D/3D plots, and the sample size report

@@ -15,6 +15,26 @@ vignette: >
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+
+# Count figures as they render, so omitting an optional analysis leaves no gap.
+if (knitr::is_html_output()) {
+  knitr::knit_hooks$set(plot = local({
+    original <- knitr::knit_hooks$get("plot")
+    number <- 0L
+    function(x, options) {
+      image <- original(x, options)
+      if (is.null(options$figure_title)) return(image)
+      number <<- number + 1L
+      paste0(
+        '\n\n<figure lang="en" id="fig-', options$label, '">\n',
+        '<figcaption><strong>Figure ', number, '</strong><em>',
+        options$figure_title, '</em></figcaption>\n',
+        '<div class="plot-window" tabindex="0">\n\n', image, '\n\n</div>\n',
+        '<p><em>Note.</em> ', options$figure_note, '</p>\n</figure>\n\n'
+      )
+    }
+  }))
+}
 ```
 
 ```{=html}
@@ -41,7 +61,7 @@ Short simulation runs illustrate the workflow. [Verify your chosen design indepe
 
 ## How many people should classify how many images? {#allocation-choice}
 
-The first code block uses **glmmplanr 0.1.3**. It previews the work required without fitting any models.
+The first code block uses **glmmplanr 0.1.4**. It previews the work required without fitting any models.
 
 Suppose you are comparing two display layouts in a three-choice image
 classification task. A participant sees each image once, with half the
@@ -333,11 +353,14 @@ For a precision (AIPE) goal instead, use `criterion = "ci_width", ci_width = 10`
 (and optionally `control = target_control(ci_assurance = .80)`) on the `"pp"`
 scale: a full 95% interval no wider than 10 percentage points in at least 80%
 of simulated studies. `alpha = .05` controls the 95% interval; `power_min = .80`
-controls power.
+controls power. If you supply `contrast_weights` for a difference at a
+specific time, use `scale = "pp"` or `"prob"`. On the logit scale the target
+remains the conditional coefficient selected by `effect`. A main effect can
+be zero even when the delayed difference is large.
 
 The default `engine = "bayes_laplace"` is built in (always available for both
 `chance = 0` and `chance > 0`), and `analysis_re = "match_dgp"` automatically
-matches `model`'s random-effects structure (`"intercept_only"` here). If your
+selects a fitted structure (`"intercept_only"` here). If your
 final analysis will use unpenalized `lme4::glmer()` or `glmmTMB`, specify
 `engine = "lme4"` or `engine = "glmmTMB"` explicitly (optional engines abort
 rather than silently falling back if unavailable or incompatible with
@@ -356,7 +379,12 @@ empirical Type I error rate. In the `planned` row, `detection` is empirical
 power. `coverage` is the fraction of valid 95% intervals containing the true
 percentage-point difference (`0` under null, `8.0` under planned).
 
-```{r validate}
+Figure 1 compares false positives under the null, power under the planned effect and coverage in both conditions.
+
+```{r validate, fig.width=6.5, fig.height=4.4}
+#| figure_title: "Simulated Performance With 54 Learners and 30 Words"
+#| fig.alt: "Power, Type I error and interval coverage for the planned and null conditions."
+#| figure_note: "Horizontal bars show 95% Wilson intervals for simulation rates. Detection uses all 16 replications per condition. Coverage uses only valid intervals."
 check <- validate_design_point(target, n_subj = 54L, n_item = 30L,
                                nsim = 16L, seed = 731L, keep_estimates = TRUE,
                                limits = c(min_valid_rate = .90, min_coverage = .925,
@@ -404,7 +432,7 @@ hidden. Keep these descriptions in your manuscript's figure caption, or use
 `plot(check, show_annotations = TRUE)` to restore them. To add custom text:
 
 ```{r plot-labels, eval=FALSE}
-plot(check) + ggplot2::labs(title = "Replication plan", caption = "My caption")
+plot(check) + ggplot2::labs(x = "Proportion of Simulated Studies")
 ```
 
 The points, Monte Carlo intervals, reference lines, panel labels and
@@ -458,7 +486,12 @@ Evaluate a `3 x 3` grid of learner counts and word-bank sizes to see the
 two-dimensional trade-off. `n_subj_range` contains **total learners**, not
 learners per list; `n_item_range` contains distinct words in the stimulus bank
 (both must be multiples of 2 for a two-condition Latin square). `nsim_final` is
-the number of simulated studies per candidate, not the number of participants.
+the number of simulated studies per candidate.
+
+If 47 learners and 23 words are hard limits, specify ranges such as
+`c(24, 47)` and `c(12, 23)`. With two lists these stop at 46 and 22. Single
+counts can round up to 48 and 24. Check the evaluated pairs before making
+a recruitment commitment. A strict schedule requires balanced counts.
 
 ```{r plan}
 plan <- optimize_sample_size(
@@ -471,6 +504,12 @@ plan <- optimize_sample_size(
 as.data.frame(plan)[c("n_subj", "n_item", "nsim", "n_valid", "power",
                       "power_mc_lo", "power_mc_hi", "decision_status")]
 ```
+
+The colours in `plot(plan)` show predictions for the chosen criterion.
+With `"both"` the panels show separate rates. With `"joint"` the surface
+shows the probability of success in the same study. Check `plan$verified`
+for decisions. If `plan$feasible` is false, the candidate in `plan$optimal`
+is diagnostic and no diamond marks a passing design.
 
 Under the default failure policy (`target_control(failure_policy = "effective")`), non-converged
 or separated fits count as missed detections:
@@ -682,8 +721,10 @@ brackets for sensitivity analysis, not universal field-wide recommendations**
   large (`1.0-1.2`) heterogeneity, or supply expected 95% accuracy ranges
   directly via `subj_prob_range` and `item_prob_range`.
 - **Random slopes (`slope_sd_ratio`)**: When condition varies within learners or
-  words, an illustrative sensitivity bracket is `0.25-0.35` (use `0` only if
-  you plan an intercept-only model and accept the mismatch risk).
+  words, multiply each intercept SD by the specified ratio. With intercept
+  SDs of 0.8 and 0.6, a ratio of 0.30 implies slope SDs of 0.24 and 0.18
+  logits. Use prior estimates to choose the ratio and examine sensitivity
+  to plausible alternatives. A zero ratio assumes no slope variation.
 - **3-scenario effect-size bracket**: Wrap your baseline `dgp` in
   `scenario_dgps(model, effect = "study_method", effect_diffs_pp = c(conservative = 5, standard = 8, optimistic = 12))`
   and pass `scenarios = ...` to `optimize_sample_size()` to see how many extra
@@ -716,15 +757,17 @@ selects particular verified designs.
 ### Confirming a candidate and analysing collected data
 
 Before pre-registering a candidate such as `54` learners x `30` words, confirm
-it on a fresh seed with the exact interval method you plan to report. Check the
-computational budget first: `prob_se_method = "bootstrap"` runs 99 parametric
+it on a fresh seed with the exact interval method you plan to report. Here
+we keep the 80% power target and change the analytical screen to a bootstrap
+interval. To confirm the original screen unchanged, use `target` directly.
+Check the computational budget first. `prob_se_method = "bootstrap"` runs 99 parametric
 refits per valid simulated study in both `null` and `planned` conditions (at
 `nsim = 1000L`, up to `2 * 1000 * 99 = 198,000` inner refits). Time a 10-rep
 pilot first and scale by `nsim / 10`:
 
 ```{r final-check, eval=FALSE}
-final <- specify_target(model, "study_method", scale = "pp", criterion = "joint",
-                        ci_width = 10, engine = "bayes_laplace",
+final <- specify_target(model, "study_method", scale = "pp", criterion = "power",
+                        power_min = .80, engine = "bayes_laplace",
                         analysis_re = "intercept_only", prob_se_method = "bootstrap")
 # 1. Time a 10-rep pilot to estimate wall-clock time
 system.time(validate_design_point(final, n_subj = 54L, n_item = 30L, nsim = 10L, seed = 8200L))
@@ -736,8 +779,6 @@ val <- validate_design_point(final, n_subj = 54L, n_item = 30L, nsim = 1024L,
 summary(val)
 val[c("condition", "n_valid", "decision_status",
       "detection", "detection_lo", "detection_hi",
-      "width_attainment", "width_attainment_lo", "width_attainment_hi",
-      "joint_attainment", "joint_attainment_lo", "joint_attainment_hi",
       "coverage", "coverage_lo", "coverage_hi")]
 ```
 
@@ -752,7 +793,7 @@ for `detection`, `width_attainment`, `joint_attainment`, and `coverage`:
   `width_attainment_lo`, and/or `joint_attainment_lo` clear your pre-specified
   planning target under the chosen `failure_policy`), `n_valid / nsim` in **each** condition meets your
   validity floor (e.g., `>= 0.90`), `coverage_lo` meets your pre-specified
-  coverage floor (e.g., `>= 0.90` or `>= 0.925`), and `null$detection_hi` stays
+  coverage floor (e.g., `>= 0.90` or `>= 0.925`), and `detection_hi` in the null row stays
   below your pre-specified Type I error ceiling (e.g., `<= 0.075` with
   sufficiently large `nsim`).
 - **Hold** if an interval straddles the threshold or required evidence is
@@ -770,7 +811,9 @@ When analysing collected data, keep one row per trial with binary `y` and the
 learner (`subj`) and word (`item`) IDs. Match both the estimator and the
 interval method used during planning: if `lme4::glmer()` with parametric
 bootstrap (`prob_se_method = "bootstrap"`) is your planned final analysis, set
-`engine = "lme4"` during planning as well. These calls show the exact formula,
+`engine = "lme4"` during planning as well. The following analysis uses a
+different estimator from the built-in example above. Repeat the search and
+confirmation with that estimator before relying on the results. These calls show the exact formula,
 family, marginal percentage-point point estimate, and matching `(1 - alpha)`
 parametric-bootstrap Wald interval:
 
@@ -1214,7 +1257,10 @@ Keep two separate choices aligned:
   has no random slopes, `"uncorrelated"` when slope correlations are zero, and
   `"maximal"` otherwise), or explicitly `"intercept_only"`, `"uncorrelated"`,
   or `"maximal"`. Setting `analysis_re = "intercept_only"` alone does not remove
-  random slopes from the data-generating model.
+  random slopes from the data-generating model. Automatic selection uses a
+  common preset. When the learner slope SD is positive and the word slope SD
+  is zero, the fitted model can still include both slopes. Compare the SDs
+  with `formula(target)` in each scenario.
 
 `glmmplanr` determines eligible slopes automatically from `allocation` (for
 example, a between-participant factor cannot have a participant random slope,
@@ -1646,6 +1692,13 @@ subset(calibration$item_summary, n_subj == 40L,
 ```
 
 Item-level RMSE summarizes replications with a finite estimate for that item.
+If you also require `ability`, every recruit must have a score. With 5% independent
+dropout, the chance that all 100 recruits remain is only about 0.59%.
+If this upper bound is below the required assurance, the ability and joint
+decisions fail even when the simulation happened to retain everyone.
+This bound does not apply when only item difficulties are of interest.
+Check `calibration$replications$fit_error` for numerical failures. The built-in
+solver refines the integral until item estimates, ability SD and scores stabilize.
 Respondents who endorse every item or none still contribute through their
 marginal posterior distribution over estimable items (unless all items they
 answered were constant). For random-item calibration (`method = "random_item"`),
@@ -1655,17 +1708,22 @@ check shrinkage bias at the extremes of the bank.
 For a study sampling **new items** from a population on every replication
 (rather than calibrating one fixed operational bank), use
 `plan_rasch_precision()`, whose default is the built-in `cpp_laplace` engine.
-Fixed-item banks use the built-in `mml` engine by default. To reproduce older
-random-item runs made with the previous default, specify `engine = "lme4"`.
+Fixed-item banks use the built-in `mml` engine by default. To reproduce random-item
+analyses originally fitted with lme4, set `engine = "lme4"`.
 For external comparisons against `TAM` and `mirt`, larger
 simulation runs, and Monte Carlo intervals, see the
 [validation and scope vignette](validation-and-scope.html).
 
+Figure 2 shows where high error or missing item estimates limit calibration.
+
 ```{r rasch-plot, fig.width=6.5, fig.height=4.5, fig.alt="Item RMSE and finite-estimate counts by true item difficulty and examinee count."}
+#| figure_title: "Recovery of Eight Fixed Item Difficulties With 40 or 150 Examinees"
+#| figure_note: "RMSE = root mean squared error. Each point represents one item. The upper panels count the studies with a finite estimate out of 16. The lower panels use only those estimates."
 plot(calibration, type = "items", metric = "rmse")
 ```
 
-Use `plot(calibration)` for joint attainment with Monte Carlo bounds, or
+Use `plot(calibration, type = "items", metric = "rmse")` for Figure 2,
+`plot(calibration)` for joint attainment with Monte Carlo bounds, or
 `metric = "bias"` in the item plot to check error direction.
 `report_plan(calibration, print_output = FALSE)` generates a draft English
 methods paragraph. The scale origin is the examinee population mean of zero;
@@ -1759,8 +1817,11 @@ lapply(comparisons, function(x) x$summary[
 cat(report_plan(comparisons$twelve_sites, print_output = FALSE))
 ```
 
-```{r plot-meta-candidates, eval=requireNamespace("metafor", quietly=TRUE), fig.width=9, fig.height=3.4, fig.alt="Two pooled designs compared by usable intervals, detection, width, joint attainment and coverage"}
-plot_meta_designs(comparisons)
+```{r plot-meta-candidates, eval=requireNamespace("metafor", quietly=TRUE), fig.width=7, fig.height=4.4}
+#| figure_title: "Simulated Performance of Eight- and Twelve-Site Designs"
+#| fig.alt: "Rates of interval availability, detection, width attainment, joint attainment and coverage for two designs with 720 participants."
+#| figure_note: "Each design was simulated three times. Fractions give events divided by eligible replications. Coverage requires a usable pooled interval. Bars show 95% Wilson intervals. Width is measured in percentage points (pp)."
+plot_meta_designs(setNames(comparisons, c("Twelve Sites", "Eight Sites")))
 ```
 
 Use `plot(comparisons$twelve_sites, condition = "null")` for one candidate's
@@ -1896,14 +1957,17 @@ direct$summary[c("design_id", "condition", "truth_pp", "valid", "attempted",
 synthesis_effect(direct)$handoff[c("design_id", "comparison", "assumed_value", "yi", "sei")]
 ```
 
-```{r plot-direct-candidates, fig.width=9, fig.height=3.4, fig.alt="Two fixed-word designs compared using their saved simulation rates and eligible counts"}
+```{r plot-direct-candidates, fig.width=7, fig.height=4.4}
+#| figure_title: "Performance of the Pilot and Classroom Designs With Fixed Words"
+#| fig.alt: "Interval availability, detection, width attainment, joint attainment and coverage for the pilot and classroom designs."
+#| figure_note: "Gap filling is assumed to improve accuracy on list B by 5 percentage points (pp) relative to paired association. Each design was simulated eight times. Bars show 95% Wilson intervals. Coverage is undefined when no interval is usable."
 plot(direct)
 ```
 
 `plot(direct, condition = "null")` shows the false-positive rate and coverage
 under zero effect. When no intervals are usable, conditional coverage is
 marked as not estimable. The horizontal bars quantify Monte Carlo uncertainty.
-To customize a figure, add e.g. `ggplot2::labs(title = "Planned vocabulary study")`.
+Include the comparison, the interval level and the eligible replication counts in the figure note.
 
 Eight replications illustrate the output. Use the Monte Carlo intervals in
 `report_plan(direct)` to judge the precision of a real comparison. The

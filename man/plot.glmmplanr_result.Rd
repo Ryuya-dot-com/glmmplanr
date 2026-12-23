@@ -19,24 +19,29 @@
 
 \item{type}{Visualization type:
 \itemize{
-\item \code{"contour"} (default): 2D \verb{(N_subj x N_item)} response surface with
-iso-power/precision contours, non-dominated Pareto step frontier, and
-recommended design.
-\item \code{"pareto"}: Non-dominated \verb{(N_subj vs N_item)} Pareto trade-off curve
-showing the exact minimum participants required at each item count.
-\item \code{"surface3d"}: Interactive \code{plotly} 3D response surface.
-\item \code{"scenarios"}: Compare verified designs across the scenarios supplied to
-\code{\link[=optimize_sample_size]{optimize_sample_size()}}, showing detection with its stored Monte Carlo
-interval and mean interval width in separate panels. Absolute probability
-targets show width attainment in place of detection. Shapes give the
-stored decision under the plan's criterion.
+\item \code{"contour"} (default) shows the predicted rate for the chosen
+criterion. For \code{"both"}, read power and width attainment separately.
+For \code{"joint"}, the two events must occur in the same study.
+ROPE exclusion counts intervals entirely outside the region.
+Dashed lines indicate targets where they cross the surface.
+\item \code{"pareto"} shows trade-offs among confirmed candidates.
+Unevaluated pairs may also be feasible.
+\item \code{"surface3d"} shows an interactive \code{plotly} surface. For \code{"both"},
+height shows power and hover text also gives width attainment.
+\item \code{"scenarios"} compares verified rates, Monte Carlo intervals and
+mean interval widths across the supplied scenarios.
 }}
 
-\item{metric}{Surface metric for \code{"contour"} and \code{"surface3d"}: \code{"power"}
-(default for contrasts and logit targets), \code{"ci_width"} (default for
-absolute probability targets; on \code{x$spec$scale}), \code{"prob_ci_width_pp"}
-(95\% CI width in percentage points), or \code{"aipe_prob"} (width-attainment
-probability when \code{ci_width} is set).}
+\item{metric}{Optional override for \code{"contour"} and \code{"surface3d"}.
+Choose \code{"power"} for detection, \code{"ci_width"} for mean interval width
+on the target scale, \code{"prob_ci_width_pp"} for mean interval width in
+percentage points, or \code{"aipe_prob"} for the probability of meeting
+the width limit. Changing the displayed metric leaves decisions unchanged.
+At zero effect, \code{"power"} displays Type I error. When scenarios mix zero
+and nonzero effects, examine detection separately in \code{as_gt(x, "robust")}.
+Predicted values alone cannot establish that a design passed.
+Check \code{x$verified} for decisions. Only a selected design meeting
+the target receives a diamond. Confirm it with \code{\link[=validate_design_point]{validate_design_point()}}.}
 
 \item{show_pareto_frontier}{Logical; overlay the non-dominated \verb{(N_subj, N_item)}
 Pareto frontier on \code{"contour"} plots (default \code{TRUE}).}

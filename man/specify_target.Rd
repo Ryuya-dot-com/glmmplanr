@@ -34,7 +34,7 @@ attainment via \code{\link[=validate_design_point]{validate_design_point()}} or 
 (no zero-difference null applies). Variance components and individual
 scores require a separate analysis.}
 
-\item{scale}{Scale on which detection, precision (\code{ci_width}) and equivalence (\code{rope})
+\item{scale}{Scale on which detection, precision (\code{ci_width}) and ROPE exclusion (\code{rope})
 targets are expressed and evaluated:
 \itemize{
 \item \code{"logit"} (default): Conditional log-odds scale.
@@ -59,14 +59,15 @@ in the same replication must reach \code{power_min}.
 is \eqn{\ge} \code{power_min}.
 Probability-scale targets with weights of only one sign do not define a
 zero-difference null; use \code{"ci_width"} or an explicit \code{"rope"} for these
-targets. \code{"power"}, \code{"both"} and \code{"joint"} require both signs.
+targets. The region must overlap the attainable range of the target.
+Excluding a region does not establish equivalence. \code{"power"}, \code{"both"} and \code{"joint"} require both signs.
 }}
 
 \item{power_min}{Minimum target power (or ROPE exclusion probability),
 default \code{0.80}.}
 
 \item{ci_width}{Maximum target \code{(1 - alpha)} confidence/credible interval
-width \eqn{w_{\max}} in units matching \code{scale} (\code{logit} when
+width \eqn{w_{\max}}. Supply one finite positive number in units matching \code{scale} (\code{logit} when
 \code{scale = "logit"}, percentage points \verb{0..100} when \code{scale = "pp"}, or
 probability \verb{0..1} when \code{scale = "prob"}).}
 
@@ -93,7 +94,8 @@ covariance objective or exact joint Half-t/LKJ MAP estimation.}
 \code{"match_dgp"} (default; automatically fits \code{"intercept_only"} if \code{dgp} has
 no non-zero random slopes, \code{"uncorrelated"} if slopes have zero
 correlations, or \code{"maximal"} otherwise), \code{"maximal"}, \code{"uncorrelated"}, or
-\code{"intercept_only"}.}
+\code{"intercept_only"}. Automatic selection applies one structure across groups.
+Check \code{formula(spec)} when only some eligible slopes have positive SDs.}
 
 \item{prob_se_method}{Standard-error method for marginal probability-scale
 contrasts during verification.
@@ -103,6 +105,10 @@ in \code{\link[=target_control]{target_control()}}) for each simulated study.
 \item \code{"joint_delta"}: Analytical Gauss-Hermite delta method propagating joint
 uncertainty in fixed effects \eqn{\beta} and random-effect log-SDs
 \eqn{\theta = \log \tau} (also used automatically during initial screening).
+For \code{lme4}, \code{lme4_fast} and \code{glmmTMB}, missing log-SD variances are
+approximated by \code{1 / max(1, 0.8 * G)} for G observed groups, without
+fixed-effect/log-SD cross terms. Check coverage at the intended design.
+Stan intervals use a normal approximation from posterior means and SDs.
 }}
 
 \item{control}{Control list created by \code{\link[=target_control]{target_control()}} holding advanced

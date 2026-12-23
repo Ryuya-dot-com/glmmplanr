@@ -12,7 +12,7 @@ Tutorials and interactive examples are available on the [companion website](http
 
 ## Installation
 
-Install `glmmplanr` from R-universe and check the installed version. The grid search below works with versions 0.1.1 and 0.1.3. The independent check with explicit limits, planning from published coefficients or pilot fits, and the sequential tutorial require 0.1.3 or later.
+Install `glmmplanr` from R-universe and check the installed version. The grid search below uses the same inputs in versions 0.1.3 and 0.1.4. The independent check with explicit limits, planning from published coefficients or pilot fits, and the sequential tutorial require 0.1.3 or later.
 
 ```r
 install.packages("glmmplanr", repos = c(
@@ -24,6 +24,8 @@ packageVersion("glmmplanr")
 # Optional, for multi-study synthesis planning
 install.packages("metafor")
 ```
+
+Version 0.1.4 corrects how `calibrate_dgp()` applies a single `slope_sd_ratio`. A ratio of 0.30 with participant and item intercept SDs of 0.8 and 0.6 gives slope SDs of **0.24 and 0.18 logits**. Earlier versions used 0.30 for both. If you used a nonzero scalar ratio, check the stored SDs and rerun planning and validation under your intended assumptions. To retain the previous slopes in a two-condition design, supply `subj_sd = c(0.8, 0.30)` and `item_sd = c(0.6, 0.30)`.
 
 Version 0.1.3 also resolves a line-search rounding issue on Linux ARM64 that could cause Laplace fits to fail under version 0.1.1 when almost all trials were answered correctly. When errors are rare, inspect valid-fit counts and interval coverage alongside convergence status.
 
@@ -76,7 +78,7 @@ as.data.frame(plan)[c("n_subj", "n_item", "power", "power_mc_lo", "power_mc_hi",
 
 Because this illustration uses only 40 replications per candidate, Monte Carlo intervals are wide. An allocation is marked `pass` when the lower confidence bound reaches 80%, `fail` when the upper bound falls below 80%, and `indeterminate` when the interval straddles the target. By default, failed fits remain in the denominator of `power` as non-detections rather than being discarded (`conditional_power` reports detection among converged fits only).
 
-### Confirm a candidate with glmmplanr 0.1.3
+### Confirm a candidate with glmmplanr 0.1.3 or later
 
 Use a fresh seed and more simulations under both the null and the planned effect. This example checks 48 participants and 24 items against explicit limits on valid fits, coverage and false positives.
 
@@ -96,7 +98,7 @@ If random slopes may vary across participants or items, set nonzero `slope_sd_ra
 
 ## Workflows and documentation
 
-Version 0.1.3 includes three tutorials and an offline gallery. Open them from R with the following commands.
+Version 0.1.4 includes three tutorials and an offline gallery. Open them from R with the following commands.
 
 ```r
 vignette("planning-workflows", package = "glmmplanr")
@@ -115,7 +117,7 @@ browseURL(system.file("gallery", "index.html", package = "glmmplanr"))
 
 To cite `glmmplanr` in publications, run `citation("glmmplanr")`:
 
-> Komuro, R. (2026). *glmmplanr: Two-Dimensional Sample Size Planning for Crossed Binary GLMMs*. R package version 0.1.3. <https://github.com/Ryuya-dot-com/glmmplanr>
+> Komuro, R. (2026). *glmmplanr: Two-Dimensional Sample Size Planning for Crossed Binary GLMMs*. R package version 0.1.4. <https://github.com/Ryuya-dot-com/glmmplanr>
 
 Key methodological references implemented in the package include Westfall, Kenny, and Judd (2014, <https://doi.org/10.1037/xge0000014>), De Boeck et al. (2011, <https://doi.org/10.18637/jss.v039.i12>), and Morris, White, and Crowther (2019, <https://doi.org/10.1002/sim.8086>).
 

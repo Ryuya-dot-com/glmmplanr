@@ -28,7 +28,10 @@ Review the evidence for a participant and item allocation
 }
 \details{
 For \code{both}, detection and width have separate minimum rates.
-For \code{joint}, both events must occur in the same replication. The displayed
+For \code{joint}, both events must occur in the same replication. At a zero
+planned effect, detection estimates Type I error. A power-dependent
+target has no decision at zero or when the true effect is unknown.
+The displayed
 comparisons use unrounded bounds. Conditional rates use valid fits and
 also require the minimum valid fraction. The original object retains
 all full-precision estimates, including \code{joint_attainment} and its bounds.

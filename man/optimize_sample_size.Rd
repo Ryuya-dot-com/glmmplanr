@@ -22,15 +22,14 @@ optimize_sample_size(
 \arguments{
 \item{spec}{A \code{"glmmplanr_spec"} object produced by \code{\link[=specify_target]{specify_target()}}.}
 
-\item{n_subj_range}{Numeric length-2 range \code{c(min, max)} (or explicit vector)
-of candidate subject sample sizes, automatically snapped to multiples of
-\code{spec$dgp$design$k_subj}. Single fixed value (e.g., \code{n_subj_range = 48}) is
-also supported.}
+\item{n_subj_range}{Candidate participant counts. Use \code{c(min, max)} for
+inclusive bounds. With two lists, \code{c(24, 47)} allows at most 46 people.
+A single value or three or more values are rounded to the nearest valid
+multiples and can exceed your budget. For example, 47 can become 48.}
 
-\item{n_item_range}{Numeric length-2 range \code{c(min, max)} (or explicit vector)
-of candidate item sample sizes, automatically snapped to multiples of
-\code{spec$dgp$design$k_item}. Single fixed value (e.g., \code{n_item_range = 32}) is
-also supported.}
+\item{n_item_range}{Candidate item counts. The same length and rounding
+rules apply. With two lists, \code{c(12, 23)} allows at most 22 items.
+Check the actual pairs in \code{verified} before choosing a design.}
 
 \item{prefer}{Selection rule for choosing the primary recommended design from
 among non-dominated Pareto-optimal \verb{(N_subj, N_item)} pairs:
@@ -40,6 +39,8 @@ normalized distance from \verb{(min_subj, min_item)}.
 \item \code{"fewer_subj"}: Minimizes participant count \code{N_subj} first, then \code{N_item}.
 \item \code{"fewer_items"}: Minimizes stimulus/item count \code{N_item} first, then \code{N_subj}.
 \item \code{"fewer_trials"}: Minimizes scheduled total trials (\code{N_trials_scheduled}).
+Ties favor a more balanced allocation of participants and items after
+comparing maximum and mean trial counts across scenarios.
 }}
 
 \item{scenarios}{Optional named list of \code{"glmmplanr_dgp"} objects (e.g., from
@@ -47,8 +48,15 @@ normalized distance from \verb{(min_subj, min_item)}.
 planning}. When supplied, identifies both the standard-scenario design and
 the all-scenario robust design along with the sample-size increments
 (\code{+delta_subj}, \code{+delta_item}, \code{+delta_trials}).
+Only the supplied scenarios constrain list balance and bank size. The
+search uses their common multiples and the largest required bank minimum.
+On \code{surface}, scheduled and expected trial counts are the respective maxima
+across scenarios. See \code{robust$scenario_evaluations} for individual counts.
 Exploratory searches first select a common candidate set. Fresh verification
-streams then evaluate every candidate-by-scenario pair before any top-up.}
+streams then evaluate every candidate-by-scenario pair before any top-up.
+For nonzero effects, the comparison reports the lowest power. For all-zero
+effects it reports the highest Type I error rate. With both kinds of effect,
+use \code{as_gt(plan, "robust")} to inspect rates separately.}
 
 \item{standard_scenario}{Optional character name selecting the reference
 \code{"standard"} scenario inside \code{scenarios}.}
@@ -63,7 +71,8 @@ design during verification (default \code{1000L}).}
 \item{seed}{Integer seed (default \code{20261119L}). Each stage and candidate
 uses a separate L'Ecuyer-CMRG stream with one substream per replication.}
 
-\item{verbose}{Logical; print concise stage progress updates (default \code{TRUE}).}
+\item{verbose}{Show stage updates and a progress bar for multi-task
+simulations (default \code{TRUE}). Short runs may finish before the bar appears.}
 
 \item{control}{Control list created by \code{\link[=optimize_control]{optimize_control()}} holding
 screening, top-up, multiplicity, early-stopping, sensitivity, and parallel
@@ -98,6 +107,9 @@ When a design limits consecutive runs, candidates infeasible in any required
 schedule are excluded before search and listed in \code{search_meta$excluded_max_run}.
 For person abilities, item difficulties, or population variance components
 in a random-item Rasch model, use \code{\link[=plan_rasch_precision]{plan_rasch_precision()}}.
+Power-based searches require a nonzero planned effect in every scenario.
+Use \code{\link[=validate_design_point]{validate_design_point()}} to evaluate false positives at zero. For
+ROPE exclusion each scenario must admit values in the proposed region.
 }
 \examples{
 des <- design_crossed(list(condition = c("a", "b")))

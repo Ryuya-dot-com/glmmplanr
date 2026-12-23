@@ -85,6 +85,10 @@ variance per cell and \code{nleqslv}, correcting both non-collapsibility
 (random-effect attenuation toward the midpoint) and lower guessing
 asymptotes (\eqn{g = 1/m} in forced-choice tasks).
 }
+\details{
+The reduction to a single normal variance per cell is exact. The integral
+is evaluated numerically and checked against adaptive integration.
+}
 \examples{
 des <- design_crossed(
   factors = list(

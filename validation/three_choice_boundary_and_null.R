@@ -22,9 +22,8 @@ dgp_planned <- calibrate_dgp(
     intentional_distributed = 0.84
   ),
   chance = 1 / 3,
-  subj_prob_range = c(0.42, 0.84),
-  item_prob_range = c(0.45, 0.86),
-  slope_sd_ratio = 0.30,
+  subj_sd = c(prob_range_to_sd(c(0.42, 0.84), chance = 1 / 3), rep(0.30, 3L)),
+  item_sd = c(prob_range_to_sd(c(0.45, 0.86), chance = 1 / 3), rep(0.30, 3L)),
   corr_structure = 0.15
 )
 sp_planned <- specify_target(

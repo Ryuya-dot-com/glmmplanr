@@ -49,6 +49,10 @@
 #'   assurance denominator. Converged singular fits are included. Joint success
 #'   requires every selected tolerance to be met in the same replication.
 #'   A pass requires the lower Monte Carlo bound to reach `assurance`.
+#'   When `ability` is required, all recruits must be scored. If the probability
+#'   of retaining everyone, `(1 - participant_dropout)^n_subj`, is below
+#'   `assurance`, the ability and joint decisions fail regardless of the
+#'   simulated counts. The reported Wilson intervals still describe those counts.
 #' @examples
 #' design <- design_crossed(list(), allocation = "crossed")
 #' dgp <- calibrate_dgp(design, 0.65, subj_sd = 0.8, item_sd = 0.6)
@@ -184,23 +188,12 @@ plan_rasch_precision <- function(
     runs <- do.call(rbind, by_pt[[i]])
     rownames(runs) <- NULL
     losses <- runs[names(max_error)]
-    meets <- sweep(as.matrix(losses), 2L, max_error, FUN = "<=")
-    evaluable <- is.finite(as.matrix(losses))
-    meets[!evaluable] <- FALSE
-    meets <- cbind(meets, joint = rowSums(meets) == ncol(losses))
-    hits <- colSums(meets)
-    intervals <- vapply(hits, wilson_mc_ci, numeric(2), n = nsim, conf_level = mc_conf_level)
-    rmse <- vapply(losses, function(x) {
-      if (any(is.finite(x))) sqrt(mean(x[is.finite(x)]^2)) else NA_real_
-    }, numeric(1))
+    attainment <- rasch_attainment(losses, max_error, size$n_subj, dropout_rate(dgp$design), assurance, mc_conf_level)
     summaries[[i]] <- data.frame(
       n_subj = size$n_subj, n_item = size$n_item,
-      target = names(hits), max_error = unname(c(max_error, NA_real_)), nsim = nsim,
+      target = c(names(max_error), "joint"), max_error = unname(c(max_error, NA_real_)), nsim = nsim,
       n_valid_fit = sum(is.na(runs$fit_error)), n_singular = sum(runs$singular, na.rm = TRUE),
-      n_evaluable = c(colSums(evaluable), sum(rowSums(evaluable) == ncol(losses))),
-      rmse = c(rmse, NA_real_), n_met = hits, attainment = hits / nsim,
-      mc_lo = intervals[1L, ], mc_hi = intervals[2L, ],
-      decision = mapply(classify_mc_threshold, intervals[1L, ], intervals[2L, ], assurance),
+      attainment,
       row.names = NULL
     )
     samples[[i]] <- data.frame(
@@ -225,6 +218,28 @@ plan_rasch_precision <- function(
     seed = seed,
     mc_conf_level = mc_conf_level, scale_link = scale_link
   ), class = "glmmplanr_rasch")
+}
+
+rasch_attainment <- function(losses, max_error, n_subj, dropout, assurance, mc_conf_level) {
+  nsim <- nrow(losses)
+  meets <- sweep(as.matrix(losses), 2L, max_error, FUN = "<=")
+  evaluable <- is.finite(as.matrix(losses))
+  meets[!evaluable] <- FALSE
+  meets <- cbind(meets, joint = rowSums(meets) == ncol(losses))
+  hits <- colSums(meets)
+  intervals <- vapply(hits, wilson_mc_ci, numeric(2), n = nsim, conf_level = mc_conf_level)
+  rmse <- vapply(losses, function(x) {
+    if (any(is.finite(x))) sqrt(mean(x[is.finite(x)]^2)) else NA_real_
+  }, numeric(1))
+  decision <- mapply(classify_mc_threshold, intervals[1L, ], intervals[2L, ], assurance)
+  # Scoring every recruit requires that nobody drops out, even with perfect estimation.
+  if ("ability" %in% names(losses) && (1 - dropout)^n_subj < assurance) {
+    decision[names(hits) %in% c("ability", "joint")] <- "fail"
+  }
+  data.frame(n_evaluable = c(colSums(evaluable), sum(rowSums(evaluable) == ncol(losses))),
+             rmse = c(rmse, NA_real_), n_met = hits, attainment = hits / nsim,
+             mc_lo = intervals[1L, ], mc_hi = intervals[2L, ], decision = decision,
+             row.names = NULL, stringsAsFactors = FALSE)
 }
 
 build_rasch_cpp_ctx <- function(schedule, n_subj, n_item, design) {
@@ -466,6 +481,20 @@ rasch_recovery_errors <- function(draw, dgp, control = NULL, engine = "cpp_lapla
 #' responses has missing ability. A constant item has missing difficulty, and
 #' an item with no responses has missing difficulty under either method.
 #' A missing estimate counts as a miss for each target that requires it.
+#' With `ability`, all recruited examinees must be scored. At independent
+#' dropout probability d, the chance of meeting that target is at most
+#' (1 - d)^N. At 5% dropout and N = 100 this is about 0.59%. Omit `ability`
+#' if the study only aims to calibrate the items. If this upper bound is below
+#' `assurance`, the ability and joint decisions fail even if the simulated
+#' counts meet the target. The Wilson intervals still describe those counts.
+#'
+#' The built-in MML fit compares 21- and 61-point Gauss-Hermite integration.
+#' If needed, it refits on progressively finer, wider standard-normal grids
+#' (up to 1,281 points). Two successive fits must agree on the variance
+#' boundary and within 0.00001 logits on estimable item difficulties, ability
+#' SD and individual posterior means. This is a numerical stability check.
+#' An unresolved fit is recorded in `replications$fit_error` and counts as a miss.
+#'
 #' If the entire dataset contains fewer than two observed response categories,
 #' the replication fails under both methods. All planned replications remain
 #' in the assurance denominator.
@@ -480,6 +509,8 @@ rasch_recovery_errors <- function(draw, dgp, control = NULL, engine = "cpp_lapla
 #'   examinee sample sizes (\eqn{\ge 2}).
 #' @param max_error Named vector of nonnegative tolerances from
 #'   `c("ability", "difficulty", "difficulty_max_abs_error", "person_sd", "person_variance")`.
+#'   `ability` is the within-study RMSE across all recruited examinees.
+#'   `person_sd` and `person_variance` are absolute errors on their respective scales.
 #'   `difficulty` is the bank-wide RMSE across all `length(item_difficulties)`
 #'   items; `difficulty_max_abs_error` is the worst-item absolute error across
 #'   the bank.
@@ -490,7 +521,7 @@ rasch_recovery_errors <- function(draw, dgp, control = NULL, engine = "cpp_lapla
 #'   crossing).
 #' @param item_seed Positive integer seed governing deterministic incomplete
 #'   item-block assignment (default `1L`).
-#' @param attrition Trial-level random missingness rate in `[0, 1)` (default `0`).
+#' @param attrition Trial-level random missingness rate in `[0, 0.9)` (default `0`).
 #' @param participant_dropout Participant-level dropout rate in `[0, 1)` (default `0`).
 #' @param method Calibration model:
 #'   * `"fixed_item"` (default): Marginal Maximum Likelihood with fixed item
@@ -511,7 +542,7 @@ rasch_recovery_errors <- function(draw, dgp, control = NULL, engine = "cpp_lapla
 #'     Shrinkage toward the bank mean can be substantial for extreme items.
 #' @param engine Estimation engine: `"auto"` (default; selects `"mml"` for
 #'   `method = "fixed_item"` and `"cpp_laplace"` for `method = "random_item"`),
-#'   `"mml"` (built-in 21-point Gauss-Hermite MML-EM solver with safeguarded
+#'   `"mml"` (built-in MML-EM with quadrature refinement, safeguarded
 #'   acceleration and variance-boundary checks after slow EM iterations), `"tam"`
 #'   (`TAM::tam.mml(..., constraint = "cases")`), `"cpp_laplace"`, or `"lme4"`.
 #' @param assurance Required probability that a calibration study meets its
@@ -532,6 +563,9 @@ rasch_recovery_errors <- function(draw, dgp, control = NULL, engine = "cpp_lapla
 #' @return A `glmmplanr_rasch` list (see [rasch_plan_methods]) with:
 #'   * `summary`: Per-target and `joint` attainment, `n_extreme_item_reps`,
 #'     `n_evaluable`, `rmse`, Wilson bounds (`mc_lo`, `mc_hi`), and `decision`.
+#'     A fit without an error (`n_valid_fit`) can lack some item estimates.
+#'     The joint row counts studies meeting all limits (`n_met`) out of
+#'     all simulated studies (`nsim`), including unevaluable studies as misses.
 #'   * `recommended_n_subj`: Smallest candidate `n_subj` achieving `PASS` on
 #'     `target == "joint"` (`NA_integer_` if none pass).
 #'   * `item_summary`: Per-item `item_id`, `item_name` (preserving names from
@@ -757,34 +791,20 @@ plan_rasch_fixed_bank <- function(
     runs <- do.call(rbind, by_pt_rows[[i]])
     rownames(runs) <- NULL
     losses <- runs[names(max_error)]
-    meets <- sweep(as.matrix(losses), 2L, max_error, FUN = "<=")
-    evaluable <- is.finite(as.matrix(losses))
-    meets[!evaluable] <- FALSE
-    meets <- cbind(meets, joint = rowSums(meets) == ncol(losses))
-    hits <- colSums(meets)
-    intervals <- vapply(hits, wilson_mc_ci, numeric(2), n = nsim, conf_level = mc_conf_level)
-    rmse <- vapply(losses, function(x) {
-      if (any(is.finite(x))) sqrt(mean(x[is.finite(x)]^2)) else NA_real_
-    }, numeric(1))
+    attainment <- rasch_attainment(losses, max_error, ns, dropout_rate(des), assurance, mc_conf_level)
 
     summaries[[i]] <- data.frame(
       n_subj = ns,
       n_item = n_item,
       method = method,
       engine = engine,
-      target = names(hits),
+      target = c(names(max_error), "joint"),
       max_error = unname(c(max_error, NA_real_)),
       nsim = nsim,
       n_valid_fit = sum(is.na(runs$fit_error)),
       n_extreme_item_reps = sum(runs$extreme_item),
       n_singular = if (all(is.na(runs$singular))) NA_integer_ else sum(runs$singular, na.rm = TRUE),
-      n_evaluable = c(colSums(evaluable), sum(rowSums(evaluable) == ncol(losses))),
-      rmse = c(rmse, NA_real_),
-      n_met = hits,
-      attainment = hits / nsim,
-      mc_lo = intervals[1L, ],
-      mc_hi = intervals[2L, ],
-      decision = mapply(classify_mc_threshold, intervals[1L, ], intervals[2L, ], assurance),
+      attainment,
       row.names = NULL,
       stringsAsFactors = FALSE
     )
@@ -995,17 +1015,47 @@ eval_fixed_bank_replication <- function(sim, b_true, person_sd, method, engine, 
 }
 
 fit_rasch_fixed_mml <- function(trials, n_subj, n_item, estimable, max_iter = 200L, tol = 1e-6) {
-  q1 <- gh_quad_1d(21L)
-  cpp_fit_rasch_fixed_mml(
-    subj_id = as.integer(trials$subj_id),
-    item_id = as.integer(trials$item_id),
-    y = as.integer(trials$y),
-    n_subj = as.integer(n_subj),
-    n_item = as.integer(n_item),
-    estimable = as.logical(estimable),
-    gh_nodes = q1$nodes,
-    gh_weights = q1$weights,
-    max_iter = as.integer(max_iter),
-    tol = as.numeric(tol)
-  )
+  # EM convergence at one order does not establish accuracy of posterior scores.
+  previous <- NULL
+  for (level in 0:6) {
+    if (level < 2L) {
+      q <- gh_quad_1d(if (level == 0L) 21L else 61L)
+      nodes <- q$nodes[q$weights > 0]
+      weights <- q$weights[q$weights > 0]
+    } else {
+      # Refine the standard normal integral without a dense high-order eigensolve.
+      # Expand the tails as the mesh shrinks so truncation is checked too.
+      limit <- 8 + level
+      nodes <- seq(-limit, limit, length.out = 20L * 2^level + 1L)
+      weights <- stats::dnorm(nodes)
+      weights[c(1L, length(nodes))] <- weights[c(1L, length(nodes))] / 2
+      weights <- weights / sum(weights)
+    }
+    fit <- cpp_fit_rasch_fixed_mml(
+      subj_id = as.integer(trials$subj_id),
+      item_id = as.integer(trials$item_id),
+      y = as.integer(trials$y),
+      n_subj = as.integer(n_subj),
+      n_item = as.integer(n_item),
+      estimable = as.logical(estimable),
+      gh_nodes = nodes,
+      gh_weights = weights,
+      max_iter = as.integer(max_iter),
+      tol = as.numeric(tol)
+    )
+    if (!is.na(fit$error)) {
+      if (!identical(fit$error, "MML-EM reached iteration limit")) return(fit)
+      previous <- NULL
+      next
+    }
+    scores <- c(fit$b_est[estimable], sqrt(fit$person_var), fit$ability)
+    if (!is.null(previous) && identical(fit$singular, previous$singular) &&
+        identical(is.na(scores), is.na(previous$scores))) {
+      change <- abs(scores - previous$scores)
+      if (isTRUE(max(change[!is.na(scores)]) <= 1e-5)) return(fit)
+    }
+    previous <- list(scores = scores, singular = fit$singular)
+  }
+  if (!is.na(fit$error)) return(fit)
+  list(error = "Fixed-bank MML quadrature did not stabilize item estimates, ability SD and EAP scores")
 }

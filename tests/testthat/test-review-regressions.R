@@ -1236,14 +1236,14 @@ test_that("pooled top-up rejects pre-v4 plans affected by unnormalized weight SE
   plan_legacy$search_meta$simulation_version <- 3L
   expect_error(
     topup_verification(plan_legacy, nsim_extra = 9L, topup_policy = "pooled", verbose = FALSE),
-    "unnormalized contrast weights"
+    "unnormalized[[:space:]]+contrast[[:space:]]+weights"
   )
 
   # Both pooled and independent top-up reject incompatible pre-v4 plans so stale
   # pass/fail candidate rows from unnormalized SEs can never mix with new rows
   expect_error(
     topup_verification(plan_legacy, nsim_extra = 9L, topup_policy = "independent", verbose = FALSE),
-    "unnormalized contrast weights"
+    "unnormalized[[:space:]]+contrast[[:space:]]+weights"
   )
 
   # Multi-candidate pre-v4 plan with both a stale fail row and an indeterminate row is also rejected
@@ -1265,7 +1265,7 @@ test_that("pooled top-up rejects pre-v4 plans affected by unnormalized weight SE
   legacy_multi$verified$decision_status[legacy_multi$verified$n_subj == 12L] <- "indeterminate"
   expect_error(
     topup_verification(legacy_multi, nsim_extra = 24L, topup_policy = "independent", verbose = FALSE),
-    "unnormalized contrast weights"
+    "unnormalized[[:space:]]+contrast[[:space:]]+weights"
   )
 
   # Current v4 plan pools cleanly (with standard adaptive-pooling warning)
@@ -1961,7 +1961,7 @@ test_that("switch_preference warns on legacy pre-v4 saved plans, Rasch plans ret
   plan_old$search_meta$simulation_version <- 3L
   expect_warning(
     switch_preference(plan_old, "fewer_subj"),
-    "earlier.*simulation_version = 3|unnormalized contrast weights"
+    "unnormalized[[:space:]]+contrast[[:space:]]+weights"
   )
 
   # Rasch plans retain generating/allocation/missingness parameters
@@ -2050,14 +2050,13 @@ test_that("v4 positive-chance plans warn in switch_preference, crossed duplicate
   saved_v4_hi$verified$decision_status <- "fail"
   saved_v4_hi$decision_status <- "fail"
   saved_v4_hi$feasible <- FALSE
-  expect_warning(
-    switch_preference(saved_v4_hi, "fewer_subj"),
-    "simulation_version = 4.*positive-chance|simulation_version < 5"
-  )
-  expect_error(
-    topup_verification(saved_v4_hi, nsim_extra = 8L, verbose = FALSE),
-    "simulation_version < 5"
-  )
+  warning <- rlang::catch_cnd(switch_preference(saved_v4_hi, "fewer_subj"), "warning")
+  error <- rlang::catch_cnd(topup_verification(saved_v4_hi, nsim_extra = 8L, verbose = FALSE), "error")
+  for (msg in list(warning, error)) {
+    expect_match(conditionMessage(msg), "guessing[[:space:]]+floor")
+    expect_match(conditionMessage(msg), "optimize_sample_size")
+    expect_false(grepl("simulation_version", conditionMessage(msg), fixed = TRUE))
+  }
 
   # 2. Crossed 8x6x2 schedule where one (subj_id, item_id) pair has A,B replaced by A,A aborts
   des_cr <- design_crossed(list(condition = c("A", "B")), allocation = "crossed")

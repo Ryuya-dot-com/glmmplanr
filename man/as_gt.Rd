@@ -36,7 +36,10 @@ Formats verified Pareto-frontier sample sizes, scheduled vs. post-attrition
 trial counts, effective and conditional power with Monte Carlo uncertainty
 intervals, percentage-point and logit 95\% interval widths, convergence /
 singularity rates, multi-scenario robustness increments, and random-slope
-sensitivity analyses into a clean \code{gt} table.
+sensitivity analyses. At zero effect the detection column gives Type I
+error. Tables mixing zero and nonzero effects identify the quantity per row.
+Conditional decisions require the minimum valid-fit rate even when the
+interval alone would pass.
 }
 \examples{
 # Create the five-replication demonstration plan from the optimizer help.

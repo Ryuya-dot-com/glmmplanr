@@ -1,3 +1,26 @@
+# glmmplanr 0.1.4
+
+* `calibrate_dgp()` now multiplies a single `slope_sd_ratio` by each
+  intercept SD. Recheck plans made with nonzero scalar ratios. Archived
+  examples specify their original slope SDs directly.
+* Validation and search now use separate random streams. Repeating an
+  earlier validation seed can change the results. Duplicate states are
+  rejected, and states generated with the binomial RNG code in R-devel
+  are supported on R versions that recognize it.
+* Power searches reject zero effects. Plots and reports distinguish
+  power from false positives and show which targets were checked.
+  Only confirmed designs receive a selection marker. Re-ranking and
+  additional simulations check the targets in saved plans first.
+* Multi-scenario searches use the balance requirements and trial counts
+  of the scenarios being evaluated. Interval widths and exclusion regions
+  are checked on the requested scale. Custom data generators warn when
+  a response occurs more often than scheduled.
+* Fixed-bank Rasch estimates use refined numerical integration. An
+  all-recruit scoring target fails when the probability of retaining
+  everyone is below the requested assurance.
+* The examples and gallery use one worker. Longer searches show progress
+  when `verbose = TRUE`.
+
 # glmmplanr 0.1.3
 
 ## Choosing participants and items

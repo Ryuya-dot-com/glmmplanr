@@ -52,6 +52,7 @@ or \code{"sequential"}).}
 Updated \code{"glmmplanr_result"} object with refined candidate diagnostics.
 }
 \description{
+All evaluated scenarios are checked for valid targets before any simulation.
 Runs \code{nsim_extra} new simulations for each \code{"indeterminate"} design in a
 previous search. Each round uses an independent random number stream.
 }
