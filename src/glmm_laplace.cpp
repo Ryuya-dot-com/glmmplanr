@@ -11,6 +11,11 @@
 
 // [[Rcpp::depends(RcppEigen)]]
 
+// [[Rcpp::init]]
+void glmmplanr_require_registered_symbols(DllInfo* dll) {
+    R_forceSymbols(dll, TRUE);
+}
+
 namespace {
 
 // The Laplace determinant is first-order sensitive to error in the conditional mode.
