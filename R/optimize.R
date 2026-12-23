@@ -18,7 +18,9 @@
 #' @param n_item_range Numeric length-2 range `c(min, max)` (or explicit vector)
 #'   of candidate item sample sizes, automatically snapped to multiples of
 #'   `spec$dgp$design$k_item`. Single fixed value (e.g., `n_item_range = 32`) is
-#'   also supported.
+#'   also supported. For both dimensions, two values specify inclusive bounds.
+#'   A single value or three or more values are rounded to the nearest valid
+#'   multiples, which may exceed the requested counts.
 #' @param prefer Selection rule for choosing the primary recommended design from
 #'   among non-dominated Pareto-optimal `(N_subj, N_item)` pairs:
 #'   * `"balanced"` (default): Knee/elbow of the feasible contour minimizing
@@ -131,6 +133,13 @@ optimize_sample_size <- function(
   des <- spec$dgp$design
   s_grid <- valid_multiples(n_subj_range, des$k_subj, "n_subj_range")
   i_grid <- valid_multiples(n_item_range, des$k_item, "n_item_range")
+  for (arg in c("n_subj_range", "n_item_range")) {
+    requested <- if (arg == "n_subj_range") n_subj_range else n_item_range
+    grid <- if (arg == "n_subj_range") s_grid else i_grid
+    if (length(requested) != 2L && any(!requested %in% grid)) {
+      cli::cli_warn("List balance adjusted {.arg {arg}} from {.val {requested}} to {.val {grid}}. Check the available sample size.")
+    }
+  }
   if (!is.null(des$items_per_subject)) {
     i_grid <- i_grid[i_grid >= des$items_per_subject]
     if (!length(i_grid)) cli::cli_abort("No candidate item bank can supply {.arg items_per_subject}.")
@@ -2072,7 +2081,7 @@ print.glmmplanr_result <- function(x, ...) {
     }
   )
 
-  role <- if (isTRUE(x$feasible)) "Recommended design" else "Unconfirmed candidate"
+  role <- if (identical(opt$decision_status[1L], "pass")) "Design meeting the target" else "Unconfirmed candidate"
   cov_show <- if (sp_opt$scale == "logit") opt$coverage else opt$prob_coverage
   has_null <- can_define_null_target(sp_opt)
   val_info <- assess_inferential_validity(cov_show, opt$n_valid, sp_opt$alpha, has_null = has_null)
@@ -2080,16 +2089,16 @@ print.glmmplanr_result <- function(x, ...) {
   acc_line <- switch(
     p_kind,
     absolute = sprintf(
-      "Target accuracy (%s): true = %.1f%% | Mean CI width = {.strong %.2f pp} (%.3f logit)",
-      sp_opt$prob_estimand, opt$prob_diff_true_pp, opt$prob_ci_width_mean_pp, opt$logit_ci_width_mean
+      "Target accuracy (%s): true = %.1f%% | Mean CI width = {.strong %.2f pp}",
+      sp_opt$prob_estimand, opt$prob_diff_true_pp, opt$prob_ci_width_mean_pp
     ),
     difference = sprintf(
-      "Accuracy diff (%s): true = %+.1f pp | Mean CI width = {.strong %.2f pp} (%.3f logit)",
-      sp_opt$prob_estimand, opt$prob_diff_true_pp, opt$prob_ci_width_mean_pp, opt$logit_ci_width_mean
+      "Accuracy diff (%s): true = %+.1f pp | Mean CI width = {.strong %.2f pp}",
+      sp_opt$prob_estimand, opt$prob_diff_true_pp, opt$prob_ci_width_mean_pp
     ),
     weighted_contrast = sprintf(
-      "Weighted contrast (%s): true = %+.1f pp | Mean CI width = {.strong %.2f pp} (%.3f logit)",
-      sp_opt$prob_estimand, opt$prob_diff_true_pp, opt$prob_ci_width_mean_pp, opt$logit_ci_width_mean
+      "Weighted contrast (%s): true = %+.1f pp | Mean CI width = {.strong %.2f pp}",
+      sp_opt$prob_estimand, opt$prob_diff_true_pp, opt$prob_ci_width_mean_pp
     )
   )
 
@@ -2114,7 +2123,9 @@ print.glmmplanr_result <- function(x, ...) {
     "Inferential validity: {val_info$detail}",
     "{role} ({.code prefer = '{x$prefer}'}): N_subj = {.strong {opt$n_subj}}, N_item = {.strong {opt$n_item}} ({sched_txt} | {exp_txt})",
     if (has_null) "Power ({sp_opt$failure_policy}) = {.strong {pow_str}} | Conditional Power = {ifelse(is.na(opt$conditional_power), 'NA', sprintf('%.1f%%', opt$conditional_power * 100))} (Valid fits: {sprintf('%.1f%%', opt$valid_rate * 100)})",
-    acc_line
+    acc_line,
+    "Conditional coefficient {.val {sp_opt$effect_col}}: mean CI width = {sprintf('%.3f', opt$logit_ci_width_mean)} logit",
+    "Decision scale: {.val {sp_opt$scale}}"
   )
   exp_regimes <- detect_exploratory_regimes(x$spec)
   if (length(exp_regimes) > 0L) {

@@ -51,9 +51,8 @@ dgp1 <- calibrate_dgp(
   des1,
   cell_probs      = probs1,
   chance          = 1 / 3,
-  subj_prob_range = c(0.45, 0.84),
-  item_prob_range = c(0.46, 0.85),
-  slope_sd_ratio  = 0.25,
+  subj_sd = c(prob_range_to_sd(c(0.45, 0.84), chance = 1 / 3), rep(0.25, 3L)),
+  item_sd = c(prob_range_to_sd(c(0.46, 0.85), chance = 1 / 3), rep(0.25, 3L)),
   corr_structure  = 0.15
 )
 
@@ -77,7 +76,7 @@ res1 <- optimize_sample_size(
   prefer       = "balanced",
   method       = "grid",
   nsim_final   = 180,
-  workers      = 4,
+  workers      = 1L,
   seed         = 810101,
   control      = optimize_control(nsim_topup = 80L)
 )
@@ -170,12 +169,11 @@ dgp3 <- calibrate_dgp(
   des3,
   cell_probs     = probs3,
   chance         = 0.25,
-  subj_sd        = 0.75,
-  item_sd        = 0.50,
-  slope_sd_ratio = 0.20,
+  subj_sd        = c(0.75, 0.20),
+  item_sd        = c(0.50, 0.20),
   corr_structure = 0.10,
   control        = calibrate_control(
-    testlet_sd             = 0.45,
+    testlet_sd             = c(0.45, 0.20),
     participant_testlet_sd = 0.30 # Reader-by-passage local dependence stress test
   )
 )
@@ -198,7 +196,7 @@ res3 <- optimize_sample_size(
   standard_scenario = "standard_8pp",
   method            = "grid",
   nsim_final        = 150,
-  workers           = 4,
+  workers           = 1L,
   seed              = 830303,
   control           = optimize_control(nsim_topup = 60L)
 )
@@ -238,7 +236,7 @@ rasch_rand4 <- plan_rasch_precision(
   assurance = 0.80,
   nsim      = 120,
   engine    = "cpp_laplace",
-  workers   = 4,
+  workers   = 1L,
   seed      = 850501
 )
 
@@ -254,7 +252,7 @@ bank_mml4 <- plan_rasch_fixed_bank(
   engine            = "mml",
   assurance         = 0.80,
   nsim              = 120,
-  workers           = 4,
+  workers           = 1L,
   seed              = 850502
 )
 subset(as.data.frame(bank_mml4), target == "joint")

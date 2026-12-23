@@ -1398,6 +1398,13 @@ report_plan <- function(x, print_output = TRUE) {
     verified <- x$search_meta$n_grid_verified
     details <- sprintf("Final verification covered %d of %d lattice points.", verified, total)
   }
+  details <- c(details, sprintf("The selected model-matrix column was `%s`.", sp$effect_col))
+  if (any(sp$contrast_weights != cell_contrast_weights(des, sp$effect_col))) {
+    w <- sp$contrast_weights[sp$contrast_weights != 0]
+    details <- c(details, sprintf(
+      "The probability summary uses custom cell weights (%s). The logit estimate and width refer to the conditional coefficient for `%s`. The decision is based on %s.",
+      paste(names(w), w, sep = " = ", collapse = ", "), sp$effect_col, if (sp$scale == "logit") "the conditional coefficient" else "the weighted probability summary"))
+  }
   if (sp$criterion %in% c("both", "joint") && !is.null(opt$joint_prob)) {
     rule <- if (sp$criterion == "both") {
       sprintf("Separate thresholds are %.0f%% for detection and %.0f%% for width attainment.", 100 * sp$power_min, 100 * sp$ci_assurance)
@@ -1569,7 +1576,7 @@ report_plan <- function(x, print_output = TRUE) {
     }
     txt <- sprintf(paste0("### Sample Size Justification\n\nNo evaluated design has confirmed attainment within constraints. ",
       "The candidate is %d participants x %d items (%s, %d replications). ",
-      "%s, and mean %s interval width was %.2f percentage points (%.3f logit)."),
+      "%s, and mean %s interval width was %.2f percentage points. Mean interval width for the conditional coefficient was %.3f logit."),
       opt$n_subj, opt$n_item, opt$decision_status, opt$nsim, infeas_att, prob_label, opt$prob_ci_width_mean_pp, opt$logit_ci_width_mean)
     if (!is.null(x$robust)) {
       if (isTRUE(x$robust$schedules_differ)) {
@@ -1744,15 +1751,15 @@ report_plan <- function(x, print_output = TRUE) {
       des$k_subj, des$k_item, des$attrition * 100
     ),
     sprintf(
-      "Expected marginal cell accuracies (%s) corresponded to a focal `%s` %s %s of %s (calibrated conditional beta = %.3f logit via %d-node Gauss-Hermite quadrature%s). Random-effect SDs were %s for participants and %s for items.\n\n",
-      cell_str, sp$effect_input, sp$prob_estimand, prob_label,
+      "Expected marginal cell accuracies (%s) implied a %s %s of %s. The conditional coefficient for `%s` was %.3f logit (%d-node Gauss-Hermite quadrature%s). Random-effect SDs were %s for participants and %s for items.\n\n",
+      cell_str, sp$prob_estimand, prob_label,
       if (is_abs_prob) sprintf("%.2f%%", sp$true_prob_diff_pp) else sprintf("%+.2f percentage points", sp$true_prob_diff_pp),
-      sp$true_beta, dgp$n_quad, chance,
+      sp$effect_input, sp$true_beta, dgp$n_quad, chance,
       fmt_re_sds(dgp$tau_subj),
       fmt_re_sds(dgp$tau_item)
     ),
     sprintf(
-      "Targeting %s under `%s` failure accounting (`%s` engine, `%s` search, `prefer = \"%s\"`, %d Stage-2 replications), the recommended balanced design was N_subj = %d participants and N_item = %d items (%s; %s). %s Mean interval width for the %s %s was %.2f percentage points (%.3f logit; %s = %s).%s%s%s\n",
+      "Targeting %s under `%s` failure accounting (`%s` engine, `%s` search, `prefer = \"%s\"`, %d Stage-2 replications), the balanced design meeting the target was N_subj = %d participants and N_item = %d items (%s; %s). %s Mean interval width for the %s %s was %.2f percentage points. Mean interval width for the conditional coefficient was %.3f logit. %s = %s.%s%s%s\n",
       crit, sp$failure_policy, sp$engine, x$search_meta$method, x$prefer, opt$nsim,
       opt$n_subj, opt$n_item,
       sched_clause,

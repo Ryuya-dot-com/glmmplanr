@@ -266,11 +266,14 @@ For a precision (AIPE) goal instead, use `criterion = "ci_width", ci_width = 10`
 (and optionally `control = target_control(ci_assurance = .80)`) on the `"pp"`
 scale: a full 95% interval no wider than 10 percentage points in at least 80%
 of simulated studies. `alpha = .05` controls the 95% interval; `power_min = .80`
-controls power.
+controls power. If you supply `contrast_weights` for a difference at a
+specific time, use `scale = "pp"` or `"prob"`. On the logit scale the target
+remains the conditional coefficient selected by `effect`. A main effect can
+be zero even when the delayed difference is large.
 
 The default `engine = "bayes_laplace"` is built in (always available for both
 `chance = 0` and `chance > 0`), and `analysis_re = "match_dgp"` automatically
-matches `model`'s random-effects structure (`"intercept_only"` here). If your
+selects a fitted structure (`"intercept_only"` here). If your
 final analysis will use unpenalized `lme4::glmer()` or `glmmTMB`, specify
 `engine = "lme4"` or `engine = "glmmTMB"` explicitly (optional engines abort
 rather than silently falling back if unavailable or incompatible with
@@ -409,15 +412,18 @@ selects particular verified designs.
 ### Confirming a candidate and analysing collected data
 
 Before pre-registering a candidate such as `54` learners x `30` words, confirm
-it on a fresh seed with the exact interval method you plan to report. Check the
+it on a fresh seed with the exact interval method you plan to report. Here
+we keep the 80% power target and change the analytical screen to a bootstrap
+interval. To confirm the original screen unchanged, use `target` directly.
+Check the
 computational budget first: `prob_se_method = "bootstrap"` runs 99 parametric
 refits per valid simulated study in both `null` and `planned` conditions (at
 `nsim = 1000L`, up to `2 * 1000 * 99 = 198,000` inner refits). Time a 10-rep
 pilot first and scale by `nsim / 10`:
 
 ```{r final-check, eval=FALSE}
-final <- specify_target(model, "study_method", scale = "pp", criterion = "joint",
-                        ci_width = 10, engine = "bayes_laplace",
+final <- specify_target(model, "study_method", scale = "pp", criterion = "power",
+                        power_min = .80, engine = "bayes_laplace",
                         analysis_re = "intercept_only", prob_se_method = "bootstrap")
 # 1. Time a 10-rep pilot to estimate wall-clock time
 system.time(validate_design_point(final, n_subj = 54L, n_item = 30L, nsim = 10L, seed = 8200L))
@@ -426,8 +432,6 @@ system.time(validate_design_point(final, n_subj = 54L, n_item = 30L, nsim = 10L,
 val <- validate_design_point(final, n_subj = 54L, n_item = 30L, nsim = 200L, seed = 8201L)
 val[c("condition", "n_valid", "decision_status",
       "detection", "detection_lo", "detection_hi",
-      "width_attainment", "width_attainment_lo", "width_attainment_hi",
-      "joint_attainment", "joint_attainment_lo", "joint_attainment_hi",
       "coverage", "coverage_lo", "coverage_hi")]
 ```
 
@@ -436,19 +440,21 @@ val[c("condition", "n_valid", "decision_status",
 `validate_design_point()` evaluates `planned` under the exact same failure-policy
 denominator, target criterion, and Wilson Monte Carlo confidence level as
 `optimize_sample_size()`, returning `decision_status` alongside Wilson intervals
-for `detection`, `width_attainment`, `joint_attainment`, and `coverage`:
+for detection and coverage. Width and joint attainment require a width limit.
+With `criterion = "both"` the two rates are assessed separately. With
+`"joint"` both events must occur in the same simulated study. For example,
+two 85% rates can coincide in only 70% of studies.
 
-- **Adopt** when `planned$decision_status == "pass"` (meaning `detection_lo`,
-  `width_attainment_lo`, and/or `joint_attainment_lo` clear your pre-specified
-  planning target under the chosen `failure_policy`), `n_valid / nsim` meets your
+- **Adopt** when the planned row has `decision_status == "pass"` (here
+  `detection_lo` reaches 80% under the chosen `failure_policy`), `n_valid / nsim` meets your
   validity floor (e.g., `>= 0.90`), `coverage_lo` meets your pre-specified
-  coverage floor (e.g., `>= 0.90` or `>= 0.925`), and `null$detection_hi` stays
+  coverage floor (e.g., `>= 0.90` or `>= 0.925`), and `detection_hi` in the null row stays
   below your pre-specified Type I error ceiling (e.g., `<= 0.075` with
   sufficiently large `nsim`).
-- **Hold / revise** if `planned$decision_status == "indeterminate"` (e.g., an
+- **Hold / revise** if the planned row has `decision_status == "indeterminate"` (e.g., an
   analytical `joint_delta` screen passed, but the confirmed bootstrap interval
   straddles the 80% target: increase `nsim` or sample size), if `coverage_lo`
-  falls below your floor, or if `null$detection_hi` exceeds your Type I error
+  falls below your floor, or if `detection_hi` in the null row exceeds your Type I error
   ceiling (increase `nsim` if merely uncertain, or revise the estimator /
   random-slope specification if truly miscalibrated).
 
@@ -456,12 +462,14 @@ When analysing collected data, keep one row per trial with binary `y` and the
 learner (`subj`) and word (`item`) IDs. Match both the estimator and the
 interval method used during planning: if `lme4::glmer()` with parametric
 bootstrap (`prob_se_method = "bootstrap"`) is your planned final analysis, set
-`engine = "lme4"` during planning as well. These calls show the exact formula,
+`engine = "lme4"` during planning as well. The following analysis uses a
+different estimator from the built-in example above. Repeat the search and
+confirmation with that estimator before relying on the results. These calls show the exact formula,
 family, marginal percentage-point point estimate, and matching `(1 - alpha)`
 parametric-bootstrap Wald interval:
 
 ```{r analysis-model}
-formula(target)
+print(formula(target), showEnv = FALSE)
 family(target)
 ```
 
@@ -732,7 +740,7 @@ va_target <- specify_target(
   engine = "bayes_laplace",     # use engine = "lme4" to match unpenalized ML exactly
   analysis_re = "intercept_only"
 )
-formula(va_target)
+print(formula(va_target), showEnv = FALSE)
 
 va_plan <- optimize_sample_size(
   va_target,
@@ -809,7 +817,7 @@ slope_target <- specify_target(
   engine = "bayes_laplace", analysis_re = "maximal",
   prob_se_method = "joint_delta"
 )
-formula(slope_target)
+print(formula(slope_target), showEnv = FALSE)
 ```
 
 The returned formula includes `(study_method | subj)` and
@@ -830,7 +838,10 @@ Keep two separate choices aligned:
   has no random slopes, `"uncorrelated"` when slope correlations are zero, and
   `"maximal"` otherwise), or explicitly `"intercept_only"`, `"uncorrelated"`,
   or `"maximal"`. Setting `analysis_re = "intercept_only"` alone does not remove
-  random slopes from the data-generating model.
+  random slopes from the data-generating model. Automatic selection uses a
+  common preset. When the learner slope SD is positive and the word slope SD
+  is zero, the fitted model can still include both slopes. Compare the SDs
+  with `formula(target)` in each scenario.
 
 `glmmplanr` determines eligible slopes automatically from `allocation` (for
 example, a between-participant factor cannot have a participant random slope,

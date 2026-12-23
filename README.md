@@ -11,13 +11,7 @@
 
 ## Which Function Should I Use?
 
-Most workflows follow four steps: **1. Declare design** → **2. Calibrate probabilities** → **3. Specify target** → **4. Search or verify sample sizes**.
-
-Planning uses built-in estimators by default: `bayes_laplace` for crossed
-GLMM effects, `cpp_laplace` for random-item Rasch recovery, and `mml` for
-fixed-item Rasch banks. External engines can be selected explicitly for
-comparison or to reproduce earlier analyses. Each recommendation applies
-to its specified model, estimator, and success criterion.
+For a condition difference, start with the **four steps** in the [quickstart](#quickstart-runs-in-seconds). Then check the chosen sample size on fresh simulations. For item calibration, choose the row that describes how your items are sampled.
 
 | Your planning goal | Start here |
 |---|---|
@@ -41,11 +35,9 @@ whole bank, and known-bank scoring precision from item recalibration.
 `glmmplanr` compiles C++ code via `RcppEigen`, so you need a standard C++ toolchain (Rtools on Windows, Xcode Command Line Tools on macOS, or `g++`/`clang++` on Linux).
 
 ```r
-# install.packages("remotes")
-remotes::install_github("Ryuya-dot-com/glmmplanr")
-
-# Optional: also build local vignettes (requires knitr, rmarkdown, and pandoc)
-remotes::install_github("Ryuya-dot-com/glmmplanr", build_vignettes = TRUE)
+# From the directory containing the 0.1.0 source archive, with dependencies installed
+install.packages("glmmplanr_0.1.0.tar.gz", repos = NULL, type = "source")
+stopifnot(packageVersion("glmmplanr") == "0.1.0")
 ```
 
 Start with the [Planning Workflows Tutorial](vignettes/planning-workflows.Rmd) to map a paper's mean accuracies, odds ratios or logit coefficients, random-effect SDs, and model formula to the package arguments. It includes separate routes for condition means and GLMM tables, with checks on the resulting inputs. You can also run `vignette("planning-workflows", package = "glmmplanr")` if you built vignettes. For statistical benchmarks and a comparison with 19 related R packages, see [Scope, Validation & Related Packages](inst/validation-guide.md#related-packages).
@@ -74,7 +66,6 @@ dgp <- calibrate_dgp(
   item_sd        = 0.6,
   slope_sd_ratio = 0
 )
-check_dgp(dgp, plot = FALSE)$cell_diagnostics[c("cell", "target_prob", "quad_prob")]
 
 # 3. Define the target: >= 80% power on the marginal percentage-point scale
 spec <- specify_target(
@@ -97,19 +88,31 @@ plan <- optimize_sample_size(
   nsim_final   = 40L,
   workers      = 1L,
   seed         = 417L,
-  verbose      = FALSE,
-  control      = optimize_control(nsim_sensitivity = 0L)
+  verbose      = FALSE
 )
 
-plan                                    # Recommended design and decision status
+plan                                    # Candidate and decision status
 plan$verified_pareto[c("n_subj", "n_item", "power", "power_mc_lo", "decision_status")]
 plot(plan, type = "contour")            # 2D power surface + Pareto frontier
 ```
 
+### Check the chosen sample size independently
+
+Forty simulations per pair illustrate the search. To check **48 learners and 24 words** with the same model and interval method, use a fresh seed. This example uses 1,000 simulations per condition. Choose the number for your study based on the Monte Carlo precision you need.
+
+```r
+check <- validate_design_point(spec, n_subj = 48L, n_item = 24L,
+                               nsim = 1000L, seed = 87421L)
+check[c("condition", "n_valid", "nsim", "detection", "detection_lo",
+        "detection_hi", "coverage", "coverage_lo", "coverage_hi", "decision_status")]
+```
+
+Read `detection` under `null` as the false-positive rate and under `planned` as power. Check both intervals, the valid-fit counts and coverage against your study's requirements. Changing the estimator or interval method requires a fresh check.
+
 ### How to Read the Result
 
 - **`decision_status` (Target attainment only)**: Uses a Wilson Monte Carlo confidence interval (default 95%) for attainment of your power, width, or ROPE target.
-  - **`pass`**: Even the lower Monte Carlo bound (`power_mc_lo`) reaches your target (e.g., $\ge 80\%$). Only `pass` designs are confirmed recommendations.
+  - **`pass`**: Even the lower Monte Carlo bound (`power_mc_lo`) reaches your target (e.g., $\ge 80\%$). This confirms target attainment only.
   - **`indeterminate`**: The Monte Carlo interval straddles the target; increase `nsim_final`, use `topup_verification()` (which applies geometric sequential alpha-spending across independent rounds by default), or confirm a chosen design once via `validate_design_point()`.
   - **`fail`**: The upper Monte Carlo bound falls below the target.
 - **Target attainment vs. inferential validity**: A `pass` status confirms only your specified power/precision target—it does **not** guarantee nominal interval coverage or null Type I error, because an estimator that underestimates standard errors can produce narrow intervals and high detection. Console summaries, `as_gt()`, and `report_plan()` report **Inferential validity** separately (flagging low Stage-2 coverage and pointing to `validate_design_point()`).
@@ -120,7 +123,7 @@ plot(plan, type = "contour")            # 2D power surface + Pareto frontier
 ### Adapting the Quickstart Assumptions to Your Own Study
 
 - **Translating `subj_sd` and `item_sd` without prior GLMM tables**: Printing `dgp` shows the 95% participant and item accuracy spans implied by your SDs. If a prior paper does not report `VarCorr()`, pass expected 95% accuracy ranges directly via `subj_prob_range = c(0.42, 0.85)` and `item_prob_range = c(0.45, 0.86)` (or convert with `prob_range_to_sd()`), and compare low/moderate/high variance brackets via `scenarios`—see [Choosing starting inputs when the source paper omits `VarCorr`](vignettes/planning-workflows.Rmd).
-- **Do not keep `slope_sd_ratio = 0` uncritically**: Setting `slope_sd_ratio = 0` assumes the condition effect is *identical* for every learner and every word, which can yield optimistic sample sizes in within-participant or within-item designs. Unless you intentionally plan an intercept-only approximation and accept mismatch risk, test `slope_sd_ratio = 0.25`–`0.35` with `analysis_re = "match_dgp"` (or run `stress_test_models()`).
+- **Check the slope assumption.** With scalar SDs, `slope_sd_ratio = 0` gives learners and words a common conditional logit effect. Differences in percentage points can still vary with baseline accuracy. Try plausible nonzero ratios and check the fitted formula. For example, a ratio of 0.30 gives slope SDs of 0.24 and 0.18 for intercept SDs of 0.8 and 0.6. Inspect the assumed means with `check_dgp(dgp, plot = FALSE)`.
 
 ---
 
@@ -171,6 +174,8 @@ plot(bank, type = "items", metric = "bias")  # Per-item bias and finite-estimate
 report_plan(bank)
 ```
 
+For a fixed word list, check how often **all** words had finite estimates and how often the largest absolute error met your limit. A low average error can hide an extreme word. These item checks do not establish the accuracy of individual scores or pass/fail decisions.
+
 ### Example B: Random-Item Generalization (`plan_rasch_precision()`)
 
 ```r
@@ -198,7 +203,7 @@ Unobserved items and constant (0% or 100% correct) items in fixed-item MML remai
 
 ## Full Workflow: 2×2 3AFC Precision, Multi-Scenario Robustness & Pareto Switching
 
-For a realistic study plan—combining a $2 \times 2$ Latin square, 3AFC guessing, simultaneous power + CI-width targets, and robustness across conservative/standard/optimistic effect sizes—adjust `workers` to your CPU cores. Note that `prob_se_method = "bootstrap"` (default for `scale = "pp"`) runs 99 refits per simulated study and takes substantially longer than `prob_se_method = "joint_delta"`; use `"joint_delta"` for rapid screening and `"bootstrap"` for final confirmation.
+This example uses one worker to compare three effect sizes in a $2 \times 2$ Latin square. It uses `prob_se_method = "joint_delta"` for screening. The default for `scale = "pp"`, `"bootstrap"`, runs 99 refits per simulated study and takes longer. Use it for final confirmation.
 
 ```r
 library(glmmplanr)
@@ -259,7 +264,7 @@ plan_res <- spec |>
     standard_scenario = "diff_8pp",
     method            = "surrogate_gp",
     nsim_final        = 400,
-    workers           = 4,            # Match to your available CPU cores
+    workers           = 1L,
     seed              = 20261119,
     control           = optimize_control(n_eval_init = 16L)
   )

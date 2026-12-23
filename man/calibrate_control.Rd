@@ -76,7 +76,9 @@ effects).}
 
 \item{contrast_weights}{Optional custom numeric vector of cell contrast
 weights of length \code{dgp$design$n_cells} (defaults to
-\code{\link[=cell_contrast_weights]{cell_contrast_weights()}}).}
+\code{\link[=cell_contrast_weights]{cell_contrast_weights()}}). These weights apply to probability summaries.
+Use \code{scale = "pp"} or \code{"prob"} to target that contrast. A logit target
+always uses the conditional coefficient selected by \code{effect}.}
 
 \item{ci_assurance}{Target probability \eqn{\Pr(W \le w_{\max})} for AIPE
 interval width assurance (default \code{0.80}).}

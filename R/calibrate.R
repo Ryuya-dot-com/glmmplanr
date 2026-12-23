@@ -479,7 +479,7 @@ build_tau_from_ratio <- function(tau0, n_re, slope_sd_ratio, re_names = NULL, re
         slope_sd_ratio, re_names[-1L], re_map, "`slope_sd_ratio`"
       )
     }
-    c(tau0, rep(unname(as.numeric(slope_sd_ratio)), n_re - 1L))
+    c(tau0, rep(tau0 * unname(as.numeric(slope_sd_ratio)), n_re - 1L))
   } else if (length(slope_sd_ratio) == n_re - 1L) {
     ratios <- if (!is.null(re_names)) {
       align_re_named_vector(slope_sd_ratio, re_names[-1L], re_map, "`slope_sd_ratio`")
@@ -1266,7 +1266,7 @@ print.glmmplanr_dgp <- function(x, ...) {
       100 * s_span[1L], 100 * s_span[2L], 100 * i_span[1L], 100 * i_span[2L]
     ),
     if (has_within_factors && no_slopes) {
-      "Random-slope assumption: 0 (assumes identical condition effects across all participants and items; set slope_sd_ratio = 0.25-0.35 to allow heterogeneity)"
+      "Random-slope assumption: 0 (common conditional logit effects across participants and items, with probability differences that can still vary)"
     },
     if (x$design$has_testlet) {
       "Testlet RE SDs: {paste(sprintf('%s=%.3f', names(x$tau_testlet), x$tau_testlet), collapse = ', ')}"

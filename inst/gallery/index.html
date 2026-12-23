@@ -221,8 +221,9 @@ probs1 &lt;- cell_probs_from_diffs(
 )
 dgp1 &lt;- calibrate_dgp(
   des1, cell_probs = probs1, chance = 1/3,
-  subj_prob_range = c(0.45, 0.84), item_prob_range = c(0.46, 0.85),
-  slope_sd_ratio = 0.25, corr_structure = 0.15
+  subj_sd = c(prob_range_to_sd(c(0.45, 0.84), chance = 1 / 3), rep(0.25, 3L)),
+  item_sd = c(prob_range_to_sd(c(0.46, 0.85), chance = 1 / 3), rep(0.25, 3L)),
+  corr_structure = 0.15
 )
 spec1 &lt;- specify_target(
   dgp1, effect = "exposure", scale = "pp", criterion = "both",
@@ -231,7 +232,7 @@ spec1 &lt;- specify_target(
 res1 &lt;- optimize_sample_size(
   spec1, n_subj_range = c(24, 80), n_item_range = c(16, 48),
   prefer = "balanced", method = "grid", nsim_final = 180,
-  workers = 2, seed = 810101,
+  workers = 1L, seed = 810101,
   control = optimize_control(nsim_init = 60L, nsim_topup = 80L)
 )</pre>
         </div>
@@ -359,12 +360,11 @@ dgp3 &lt;- calibrate_dgp(
   des3,
   cell_probs     = probs3,
   chance         = 0.25,
-  subj_sd        = 0.75,
-  item_sd        = 0.50,
-  slope_sd_ratio = 0.20,
+  subj_sd        = c(0.75, 0.20),
+  item_sd        = c(0.50, 0.20),
   corr_structure = 0.10,
   control        = calibrate_control(
-    testlet_sd             = 0.45,
+    testlet_sd             = c(0.45, 0.20),
     participant_testlet_sd = 0.30
   )
 )
@@ -391,7 +391,7 @@ res3 &lt;- optimize_sample_size(
   standard_scenario = "standard_8pp",
   method            = "grid",
   nsim_final        = 150,
-  workers           = 2L,
+  workers           = 1L,
   seed              = 830303,
   verbose           = FALSE,
   control           = optimize_control(nsim_init = 50L, nsim_topup = 60L)
@@ -438,7 +438,7 @@ bank_mml &lt;- plan_rasch_fixed_bank(
   engine            = "mml",
   assurance         = 0.80,
   nsim              = 120,
-  workers           = 4,
+  workers           = 1L,
   seed              = 850502
 )</pre>
         </div>

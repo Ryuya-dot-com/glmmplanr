@@ -1,6 +1,12 @@
 # glmmplanr 0.1.0
 
-* Initial CRAN release.
+* Initial submission. Examples now use one worker.
+* Apply scalar slope ratios to each intercept SD and preserve the original
+  SDs of archived examples explicitly. Improve numerical stability near
+  high guessing floors.
+* Check supplied interval widths and require a meaningful region for ROPE
+  exclusion. Clarify list balancing, logit coefficients, probability contrasts,
+  and independent checks after sample size selection.
 * Declarative two-dimensional experimental and assessment design specifications
   for crossed participant-by-item (`design_crossed()`) and passage/testlet-nested
   (`design_testlet()`) binary response studies, including Latin-square,

@@ -30,7 +30,9 @@ also supported.}
 \item{n_item_range}{Numeric length-2 range \code{c(min, max)} (or explicit vector)
 of candidate item sample sizes, automatically snapped to multiples of
 \code{spec$dgp$design$k_item}. Single fixed value (e.g., \code{n_item_range = 32}) is
-also supported.}
+also supported. For both dimensions, two values specify inclusive bounds.
+A single value or three or more values are rounded to the nearest valid
+multiples, which may exceed the requested counts.}
 
 \item{prefer}{Selection rule for choosing the primary recommended design from
 among non-dominated Pareto-optimal \verb{(N_subj, N_item)} pairs:
