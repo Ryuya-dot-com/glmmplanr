@@ -3,22 +3,6 @@
 \name{plan_rasch_precision}
 \alias{plan_rasch_precision}
 \title{Plan Sample Sizes for Random-Item Rasch Parameter Recovery}
-\usage{
-plan_rasch_precision(
-  dgp,
-  designs,
-  max_error,
-  assurance = 0.8,
-  nsim = 200L,
-  seed = 2026L,
-  mc_conf_level = 0.95,
-  engine = c("cpp_laplace", "lme4"),
-  workers = 1L,
-  parallel_backend = c("auto", "mirai", "multicore", "sequential"),
-  verbose = FALSE,
-  scale_link = NULL
-)
-}
 \arguments{
 \item{dgp}{A \code{\link[=calibrate_dgp]{calibrate_dgp()}} model with \code{chance = 0}, no experimental
 factors, and participant and item intercepts. Each replication draws a
@@ -76,6 +60,10 @@ unevaluable. Failed fits and unevaluable errors count as misses in the
 assurance denominator. Converged singular fits are included. Joint success
 requires every selected tolerance to be met in the same replication.
 A pass requires the lower Monte Carlo bound to reach \code{assurance}.
+When \code{ability} is required, all recruits must be scored. If the probability
+of retaining everyone, \code{(1 - participant_dropout)^n_subj}, is below
+\code{assurance}, the ability and joint decisions fail regardless of the
+simulated counts. The reported Wilson intervals still describe those counts.
 }
 \description{
 Evaluates each proposed allocation of people and items with the same set of
@@ -84,10 +72,22 @@ simulated study using the native C++ Laplace engine (\code{"cpp_laplace"},
 default) or explicitly selected \code{lme4::glmer()}. Person ability has population mean
 zero. Item difficulty is the negative sum of the fixed and item intercepts.
 }
+\section{Sampled arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{plan_rasch(bank = "sampled", dgp, designs, max_error, assurance = 0.80,
+  nsim = 200L, seed = 2026L, mc_conf_level = 0.95,
+  engine = c("cpp_laplace", "lme4"), workers = 1L,
+  parallel_backend = c("auto", "mirai", "multicore", "sequential"),
+  verbose = FALSE, scale_link = NULL)
+}\if{html}{\out{</div>}}
+}
+
 \examples{
 design <- design_crossed(list(), allocation = "crossed")
 dgp <- calibrate_dgp(design, 0.65, subj_sd = 0.8, item_sd = 0.6)
-plan <- plan_rasch_precision(dgp, data.frame(n_subj = 48, n_item = 12),
+plan <- plan_rasch(bank = "sampled", dgp, data.frame(n_subj = 48, n_item = 12),
                              c(difficulty = 0.30), nsim = 4)
 as.data.frame(plan)
 }
+\keyword{internal}

@@ -7,8 +7,8 @@
 report_plan(x, print_output = TRUE)
 }
 \arguments{
-\item{x}{A result from \code{\link[=optimize_sample_size]{optimize_sample_size()}}, \code{\link[=plan_effect_range]{plan_effect_range()}}, \code{\link[=validate_design_point]{validate_design_point()}}, \code{\link[=evaluate_sequential_design]{evaluate_sequential_design()}}, \code{\link[=evaluate_meta_design]{evaluate_meta_design()}}, \code{\link[=evaluate_prepost_meta_design]{evaluate_prepost_meta_design()}}, \code{\link[=evaluate_prepost_design]{evaluate_prepost_design()}},
-\code{\link[=evaluate_fixed_word_design]{evaluate_fixed_word_design()}}, \code{\link[=plan_rasch_fixed_bank]{plan_rasch_fixed_bank()}}, or \code{\link[=plan_rasch_precision]{plan_rasch_precision()}}.}
+\item{x}{A result from \code{\link[=optimize_sample_size]{optimize_sample_size()}}, \code{\link[=plan_effect_range]{plan_effect_range()}}, \code{\link[=validate_design_point]{validate_design_point()}}, \code{evaluate_design(type = "sequential")}, \code{evaluate_design(type = "meta")}, \code{evaluate_design(type = "prepost_meta")}, \code{evaluate_design(type = "prepost")},
+\code{evaluate_design(type = "fixed_words")}, \code{plan_rasch(bank = "fixed")}, or \code{plan_rasch(bank = "sampled")}.}
 
 \item{print_output}{Logical; if \code{TRUE} (default), prints the formatted text
 to the console and returns it invisibly.}

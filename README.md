@@ -4,28 +4,39 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-0284c7.svg)](https://github.com/Ryuya-dot-com/glmmplanr/blob/main/LICENSE.md)
 [![R >= 4.1.0](https://img.shields.io/badge/R-%3E%3D%204.1.0-276DC3.svg)](https://www.r-project.org/)
 
-In studies with binary trial responses—such as yes/no judgments or forced-choice accuracy—statistical power and estimation precision depend separately on the number of participants and the number of items. Two designs with the same total trial count can differ substantially in recruitment effort, session length, and how well the estimated effect generalizes to new stimuli.
+How many people should you recruit, and how many items should each person
+answer? In a vocabulary study, 48 learners answering 24 words and 72 learners
+answering 16 words both give 1,152 responses. They can differ in power,
+precision and the time each learner needs.
 
-`glmmplanr` plans two-dimensional `(N_subj, N_item)` sample sizes for crossed generalized linear mixed models (GLMMs) and Rasch models. It translates expected marginal cell probabilities, published mixed-model coefficients, or pilot data into data-generating parameters while accounting for logistic non-collapsibility and fixed guessing asymptotes (`chance = 1/m`). Candidate allocations are compared by power, confidence-interval width, coverage, false-positive rate, and estimation failures, each reported with Monte Carlo uncertainty bounds.
+`glmmplanr` compares participant and item counts for binary responses using
+crossed generalized linear mixed models (GLMMs) and Rasch models. You can
+start with expected probabilities, published coefficients or pilot data.
 
-Tutorials and interactive examples are available on the [companion website](https://ryuya-dot-com.github.io/glmmplanr/) and in the package vignettes.
+## Choose a starting point
+
+| What you have | Where to start |
+|---|---|
+| Assumed accuracy in each condition | Define the allocation with `design_crossed()`, then use `calibrate_dgp()`. |
+| Published coefficients, binary pilot responses or a fitted model | Use `dgp_from()` with `from = "parameters"`, `"pilot"` or `"fit"`. The pilot route fits a new model. |
+| Candidate participant and item counts | Define the comparison with `specify_target()`, compare candidates with `optimize_sample_size()` and check one with `validate_design_point()`. |
+| A Rasch calibration study | Use `plan_rasch()` with `bank = "fixed"` for the same items or `"sampled"` for new items. |
 
 ## Installation
 
-Install `glmmplanr` from R-universe and check the installed version. The grid search below works with versions 0.1.1 and 0.1.3. The independent check with explicit limits, planning from published coefficients or pilot fits, and the sequential tutorial require 0.1.3 or later.
+These examples use **glmmplanr 0.2.0**. To install from a downloaded
+source archive, start R in its directory. You will need the package
+dependencies and a C++ compiler.
 
 ```r
-install.packages("glmmplanr", repos = c(
-  "https://ryuya-dot-com.r-universe.dev",
-  "https://cloud.r-project.org"
-))
+install.packages("glmmplanr_0.2.0.tar.gz", repos = NULL, type = "source")
 packageVersion("glmmplanr")
-
-# Optional, for multi-study synthesis planning
-install.packages("metafor")
 ```
 
-Version 0.1.3 also resolves a line-search rounding issue on Linux ARM64 that could cause Laplace fits to fail under version 0.1.1 when almost all trials were answered correctly. When errors are rare, inspect valid-fit counts and interval coverage alongside convergence status.
+**Upgrading from 0.1.3 or earlier?** Check the [migration guide](inst/migration.md)
+before reusing a plan. A scalar slope ratio now scales each intercept SD,
+and independent checks use separate random streams. The installed guide
+is available with `file.show(system.file("migration.md", package = "glmmplanr"))`.
 
 ## Getting started
 
@@ -52,31 +63,38 @@ spec <- specify_target(
   dgp,
   effect         = "learning",
   scale          = "pp",
-  criterion      = "power",
-  power_min      = 0.80,
+  minimum        = c(detection = 0.80),
   prob_se_method = "joint_delta",
   engine         = "bayes_laplace",
   analysis_re    = "intercept_only"
 )
 
+print(spec)
+schedule <- generate_design_schedule(des, n_subj = 48, n_item = 24)
+print(schedule)
+
+pairs <- data.frame(n_subj = c(48, 72), n_item = c(24, 16))
+summary(des, allocations = pairs)
 plan <- optimize_sample_size(
   spec,
-  n_subj_range = c(24, 32, 48),
-  n_item_range = c(12, 16, 24),
-  method       = "grid",
+  allocations  = pairs,
   nsim_final   = 40L,
   workers      = 1L,
   seed         = 417L,
   verbose      = FALSE,
-  control      = optimize_control(nsim_sensitivity = 0L)
+  control      = plan_control(stage = "search", nsim_sensitivity = 0L)
 )
 
 as.data.frame(plan)[c("n_subj", "n_item", "power", "power_mc_lo", "power_mc_hi", "decision_status")]
 ```
 
-Because this illustration uses only 40 replications per candidate, Monte Carlo intervals are wide. An allocation is marked `pass` when the lower confidence bound reaches 80%, `fail` when the upper bound falls below 80%, and `indeterminate` when the interval straddles the target. By default, failed fits remain in the denominator of `power` as non-detections rather than being discarded (`conditional_power` reports detection among converged fits only).
+Both pairs require 1,152 responses. With only 40 replications per pair,
+Monte Carlo intervals can be wide. The lower bound must reach 80% for a
+power target to pass. An upper bound below 80% indicates a failure.
+An interval straddling 80% leaves the decision open. Failed fits count
+as non-detections by default.
 
-### Confirm a candidate with glmmplanr 0.1.3
+### Confirm a candidate
 
 Use a fresh seed and more simulations under both the null and the planned effect. This example checks 48 participants and 24 items against explicit limits on valid fits, coverage and false positives.
 
@@ -89,14 +107,32 @@ check <- validate_design_point(
   seed   = 1301L,
   limits = c(min_valid_rate = 0.90, min_coverage = 0.925, max_null_detection = 0.075)
 )
-summary(check)
+print(check)
+summary(check)[c("decision", "reason", "next_step")]
 ```
 
-If random slopes may vary across participants or items, set nonzero `slope_sd_ratio` values with `analysis_re = "match_dgp"`, or compare misspecified analysis models with `stress_test_models()`. When random-effect standard deviations are not reported in prior work, `prob_range_to_sd()` converts plausible 95% accuracy ranges into logit-scale standard deviations.
+Read the **overall decision** first. Even when power passes, the
+false-positive rate or coverage can still be uncertain. If the result is
+`hold`, read the reason before changing the sample size. If you change the
+selected design, use a fresh seed for the next independent check.
+
+These probabilities and decision limits are illustrative. The example
+assumes equal treatment effects across participants and items on the logit
+scale. To assess variation in the effect, specify nonzero slope SDs during
+calibration and choose `analysis_re = "match_dgp"` when setting the target.
+
+### Explore a range of sample sizes
+
+For a search over `n_subj_range` and `n_item_range`, use
+`plot(range_plan, type = "surface3d")` with **plotly** installed.
+The surface predicts values between simulated designs. Hover over a grid
+point to check whether it was simulated. The black line marks the predicted
+target crossing. Confirm a candidate independently before choosing it.
+For the two specific pairs above, use `plot(plan)` to compare their intervals.
 
 ## Workflows and documentation
 
-Version 0.1.3 includes three tutorials and an offline gallery. Open them from R with the following commands.
+Open the tutorials bundled with your installed version.
 
 ```r
 vignette("planning-workflows", package = "glmmplanr")
@@ -105,17 +141,18 @@ vignette("validation-and-scope", package = "glmmplanr")
 browseURL(system.file("gallery", "index.html", package = "glmmplanr"))
 ```
 
-* [Plan a study from published estimates or pilot data](https://ryuya-dot-com.github.io/glmmplanr/doc/planning-workflows.html). Start with reported means, GLMM coefficients or pilot responses. Compare allocations and verify a candidate independently.
-* [Choose items and plan a set of studies](https://ryuya-dot-com.github.io/glmmplanr/doc/planning-workflows.html#item-pool). Explore short forms, fixed Rasch banks and analyses of independent studies.
-* [Schedule trials and evaluate interim decisions](https://ryuya-dot-com.github.io/glmmplanr/doc/sequential-word-learning.html). Balance trial order, export files for jsPsych, PsychoPy or PCIbex, and assess stopping rules.
-* **After data collection**, use `?check_influence` to examine the effect of omitting one participant or item, and `?check_robustness` to compare prespecified analyses of the same responses.
-* [Review statistical validation and scope](https://ryuya-dot-com.github.io/glmmplanr/doc/validation-and-scope.html). Compare the estimators with other R implementations and check when results may be unreliable.
+* **Planning workflows** covers reported estimates, pilot data, item banks and independent studies.
+* **Sequential study** covers trial order, schedule export and interim decisions.
+* **Validation and scope** explains the numerical checks and limits of the estimators.
+
+For observed responses, use `?check_influence` to assess the impact of
+omitting a participant or item and `?check_robustness` to compare analyses.
 
 ## Citation
 
-To cite `glmmplanr` in publications, run `citation("glmmplanr")`:
-
-> Komuro, R. (2026). *glmmplanr: Two-Dimensional Sample Size Planning for Crossed Binary GLMMs*. R package version 0.1.3. <https://github.com/Ryuya-dot-com/glmmplanr>
+Run `citation("glmmplanr")` in the environment used for the analysis.
+Report the version, design assumptions, seeds and decision criteria
+alongside the planned numbers of participants and items.
 
 Key methodological references implemented in the package include Westfall, Kenny, and Judd (2014, <https://doi.org/10.1037/xge0000014>), De Boeck et al. (2011, <https://doi.org/10.18637/jss.v039.i12>), and Morris, White, and Crowther (2019, <https://doi.org/10.1002/sim.8086>).
 

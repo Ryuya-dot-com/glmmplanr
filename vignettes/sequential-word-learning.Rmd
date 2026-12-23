@@ -37,12 +37,12 @@ The walkthrough below uses synthetic stimuli and borrows only random-effect stan
 
 ## Assumptions and trial-order balance
 
-The [reference dataset](https://doi.org/10.1017/S1366728926101059) provides random-intercept estimates from a day-one three-choice task with 45 participants and 32 items. Because the item standard deviation carries substantial estimation uncertainty, treat it as a baseline for sensitivity checks rather than a fixed constant (when pilot data are available, `dgp_from_fit()` can extract variance components directly).
+The [reference dataset](https://doi.org/10.1017/S1366728926101059) provides random-intercept estimates from a day-one three-choice task with 45 participants and 32 items. Because the item standard deviation carries substantial estimation uncertainty, treat it as a baseline for sensitivity checks rather than a fixed constant (when pilot data are available, `dgp_from(from = "fit")` can extract variance components directly).
 
 ```{r design}
 library(glmmplanr)
 
-ref <- parameter_reference("3afc")
+ref <- reference_data(kind = "task", "3afc")
 ref[c("participants", "items", "chance", "subj_sd", "subj_sd_se", "item_sd", "item_sd_se")]
 d <- design_crossed(
   list(method = c("restudy", "retrieval")),
@@ -102,8 +102,8 @@ history_model <- calibrate_dgp(
 )
 weights <- cell_contrast_weights(d, "method")
 c(
-  original  = 100 * true_prob_effect(g, weights, schedule = schedule),
-  carryover = 100 * true_prob_effect(history_model, weights, schedule = schedule)
+  original  = 100 * predict(g, weights = weights, schedule = schedule),
+  carryover = 100 * predict(history_model, weights = weights, schedule = schedule)
 )
 ```
 
@@ -119,10 +119,10 @@ The small runs below (`nsim_final = 6` and `nsim = 12`) illustrate the workflow.
 screen <- optimize_sample_size(
   sp, c(46, 48), c(22, 24), method = "grid",
   workers = 1, nsim_final = 6, verbose = FALSE,
-  control = optimize_control(nsim_sensitivity = 0)
+  control = plan_control(stage = "search", nsim_sensitivity = 0)
 )
 screen$verified[c("n_subj", "n_item", "joint_prob", "decision_status")]
-plan <- evaluate_sequential_design(
+plan <- evaluate_design(type = "sequential",
   sp, c(16, 32, 48), n_item = 24,
   nsim = 12, seed = 1202601
 )

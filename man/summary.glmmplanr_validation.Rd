@@ -28,7 +28,10 @@ Review the evidence for a participant and item allocation
 }
 \details{
 For \code{both}, detection and width have separate minimum rates.
-For \code{joint}, both events must occur in the same replication. The displayed
+For \code{joint}, both events must occur in the same replication. At a zero
+planned effect, detection estimates Type I error. A power-dependent
+target has no decision at zero or when the true effect is unknown.
+The displayed
 comparisons use unrounded bounds. Conditional rates use valid fits and
 also require the minimum valid fraction. The original object retains
 all full-precision estimates, including \code{joint_attainment} and its bounds.
@@ -40,7 +43,7 @@ summaries with \code{rbind(summary(first), summary(second))} so that each
 decision uses its own simulation counts and limits.
 }
 \examples{
-g <- dgp_from_parameters(study_reference("monaghan_2026"))
+g <- dgp_from(from = "parameters", reference_data(kind = "study", "monaghan_2026"))
 sp <- specify_target(g, "mapping:training", scale = "logit")
 v <- validate_design_point(sp, 24, 12, nsim = 5L, seed = 914L,
   limits = c(min_valid_rate = .9, min_coverage = .925, max_null_detection = .075))

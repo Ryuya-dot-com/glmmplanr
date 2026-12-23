@@ -2,11 +2,9 @@
 % Please edit documentation in R/effect_range.R
 \name{plan_effect_range}
 \alias{plan_effect_range}
-\alias{screen_effect_range}
-\alias{verify_effect_range}
 \alias{print.glmmplanr_range}
 \alias{summary.glmmplanr_range}
-\title{Plan participant and item counts across plausible true differences}
+\title{Plan participant and item counts for detection or equivalence (TOST)}
 \usage{
 plan_effect_range(
   dgp,
@@ -33,31 +31,19 @@ plan_effect_range(
   max_nsim = 1000000L
 )
 
-screen_effect_range(
-  x,
-  workers = 1L,
-  parallel_backend = c("auto", "mirai", "multicore", "sequential")
-)
-
-verify_effect_range(
-  x,
-  alpha = NULL,
-  equivalence_alpha = NULL,
-  max_error = NULL,
-  workers = 1L,
-  parallel_backend = c("auto", "mirai", "multicore", "sequential")
-)
-
 \method{print}{glmmplanr_range}(x, ...)
 
 \method{summary}{glmmplanr_range}(object, ..., details = FALSE)
 }
 \arguments{
-\item{dgp}{A calibrated \code{\link[=calibrate_dgp]{calibrate_dgp()}} or \code{\link[=dgp_from_parameters]{dgp_from_parameters()}} model
+\item{dgp}{A calibrated \code{\link[=calibrate_dgp]{calibrate_dgp()}} or \code{dgp_from(from = "parameters")} model
 for one assessment. Schedule-dependent \code{\link[=trial_process]{trial_process()}} effects are unsupported.}
 
-\item{effect}{One non-intercept contrast column or the corresponding term.
-Check the direction with \code{\link[=cell_contrast_weights]{cell_contrast_weights()}}.}
+\item{effect}{Named weights from \code{spec$contrast_weights} or
+\code{\link[=cell_contrast_weights]{cell_contrast_weights()}} for one non-intercept model contrast.
+For two cells only, a column or term is also accepted. A general
+custom contrast does not specify which cell probabilities to change.
+Use \code{\link[=validate_design_point]{validate_design_point()}} for each explicit set of probabilities.}
 
 \item{effect_range_pp}{Two ordered endpoints in percentage points (pp).
 Equal endpoints give a single target. A difference target must stay on
@@ -118,7 +104,7 @@ area and be below one. This is separate from study power.}
 consider when finding the first crossing. Does not change \code{nsim_verify}.}
 
 \item{x, object}{A result from this family. Supply a preview to
-\code{screen_effect_range()} and its unmodified screen to \code{verify_effect_range()}.}
+\code{update(x, action = "screen")} and its unmodified screen to \code{update(x, action = "verify")}.}
 
 \item{...}{Unused.}
 
@@ -171,7 +157,7 @@ The numerical recalibration is checked when screening begins.
 Specify \code{max_error} and the relevant test levels explicitly for verification.
 Detection requires \code{alpha}, equivalence requires \code{equivalence_alpha}, and a
 joint goal requires both. You may confirm omitted values by supplying
-the same numbers to \code{verify_effect_range()}. Changing thresholds or budgets
+the same numbers to \code{update(x, action = "verify")}. Changing thresholds or budgets
 requires a new plan. The screen is reused without repeating its fits.
 
 A preview considers one retained allocation and all allocations.
@@ -221,8 +207,8 @@ summary(preview)
 trial <- plan_effect_range(g, "method", c(-1, 1), pairs,
   stage = "preview", goal = "equivalence", margin_pp = 5, n_points = 3,
   equivalence_alpha = .04, max_error = .05, nsim = 2, nsim_verify = 3)
-screened <- screen_effect_range(trial)
-checked <- verify_effect_range(screened)
+screened <- update(trial, action = "screen")
+checked <- update(screened, action = "verify")
 summary(checked)
 summary(checked, details = TRUE)
 }

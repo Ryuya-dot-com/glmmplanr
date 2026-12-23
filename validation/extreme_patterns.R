@@ -5,8 +5,8 @@ design <- design_crossed(list(A = c("a0", "a1"), B = c("b0", "b1"), C = c("c0", 
                          between_subj = "A", between_item = "B", attrition = .05)
 dgp <- calibrate_dgp(design,
   cell_probs_from_diffs(design, .65, c(A = 8, B = 6, C = 4, "A:B" = 8, "A:B:C" = 8)),
-  chance = 1/3, subj_prob_range = c(.42, .85), item_prob_range = c(.45, .86),
-  slope_sd_ratio = .30, corr_structure = .20)
+  chance = 1/3, subj_sd = c(prob_range_to_sd(c(.42, .85), chance = 1/3), rep(.30, 3L)),
+  item_sd = c(prob_range_to_sd(c(.45, .86), chance = 1/3), rep(.30, 3L)), corr_structure = .20)
 planned <- specify_target(dgp, "A:B:C", scale = "pp", criterion = "joint", power_min = .80,
                           ci_width = 12, engine = "bayes_laplace",
                           control = target_control(prob_boot = 19, on_singular = "flag_only"))

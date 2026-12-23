@@ -8,11 +8,13 @@
 #' (random-effect attenuation toward the midpoint) and lower guessing
 #' asymptotes (\eqn{g = 1/m} in forced-choice tasks).
 #'
-#' @param design A `"glmmplanr_design"` object created by [design_crossed()] or
-#'   [design_testlet()].
+#' The reduction to a single normal variance per cell is exact. The integral
+#' is evaluated numerically and checked against adaptive integration.
+#'
+#' @param design A `"glmmplanr_design"` object created by [design_crossed()].
 #' @param trial_process Optional [trial_process()] for simulation. With this
 #'   option, inputs and prior checks describe attentive responses at position
-#'   one. Use [true_prob_effect()] with a schedule for the actual contrast.
+#'   one. Use [predict.glmmplanr_dgp()] with a schedule for the actual contrast.
 #' @param cell_probs Numeric vector of target marginal accuracy probabilities
 #'   (one per design cell), strictly inside `(chance, 1)`. Strongly recommended
 #'   to pass a named vector whose names match factor level combinations joined
@@ -43,12 +45,12 @@
 #'   equicorrelation scalar \eqn{\rho} (default `0.20`), `"zero"` (uncorrelated
 #'   random effects), a correlation matrix, or a named list
 #'   `list(subj = ..., item = ...)`.
-#' @param control Control list created by [calibrate_control()] holding optional
+#' @param control Control list created by `plan_control(stage = "calibration")` holding optional
 #'   testlet variance arguments (`testlet_sd`, `testlet_prob_range`,
 #'   `participant_testlet_sd`) and numerical settings (`n_quad`, `check_nsim`,
 #'   `seed`).
 #'
-#' @seealso [dgp_from_parameters()] for conditional logit coefficients.
+#' @seealso `dgp_from(from = "parameters")` for conditional logit coefficients.
 #' @return An S3 object of class `"glmmplanr_dgp"` containing the calibrated
 #'   conditional parameter vector `beta`, naive uncalibrated benchmarks,
 #'   random-effect covariance matrices (`Sigma_subj`, `Sigma_item`,
@@ -89,7 +91,7 @@ calibrate_dgp <- function(
   item_prob_range = NULL,
   slope_sd_ratio = 0,
   corr_structure = 0.20,
-  control = calibrate_control(),
+  control = plan_control(stage = "calibration"),
   trial_process = NULL
 ) {
   build_calibrated_dgp(
@@ -111,11 +113,11 @@ build_calibrated_dgp <- function(
   item_prob_range = NULL,
   slope_sd_ratio = 0,
   corr_structure = 0.20,
-  control = calibrate_control(),
+  control = plan_control(stage = "calibration"),
   trial_process = NULL
 ) {
   if (!inherits(control, "glmmplanr_calibrate_control")) {
-    cli::cli_abort("{.arg control} must be created by {.fn calibrate_control}.")
+    cli::cli_abort("{.arg control} must be created by {.code plan_control(stage = 'calibration')}.")
   }
   if (uses_box_muller()) {
     if (is.null(control$seed)) control$seed <- sample.int(.Machine$integer.max, 1L)
@@ -530,7 +532,7 @@ build_tau_from_ratio <- function(tau0, n_re, slope_sd_ratio, re_names = NULL, re
         slope_sd_ratio, re_names[-1L], re_map, "`slope_sd_ratio`"
       )
     }
-    c(tau0, rep(unname(as.numeric(slope_sd_ratio)), n_re - 1L))
+    c(tau0, rep(tau0 * unname(as.numeric(slope_sd_ratio)), n_re - 1L))
   } else if (length(slope_sd_ratio) == n_re - 1L) {
     ratios <- if (!is.null(re_names)) {
       align_re_named_vector(slope_sd_ratio, re_names[-1L], re_map, "`slope_sd_ratio`")
@@ -903,25 +905,6 @@ trial_testlet_effect <- function(dgp, ns, nt, sid, tid) {
   draw_testlet_intercepts(dgp, ns * nt)[sid + (tid - 1L) * ns]
 }
 
-#' Simulate Binary Trial Responses for a Planned Design
-#'
-#' Generates binary trial-level responses from the maximal crossed (and optional
-#' testlet-nested) data-generating process with optional random trial attrition.
-#'
-#' @param dgp A `"glmmplanr_dgp"` object.
-#' @param schedule Precomputed schedule from [generate_design_schedule()], or
-#'   `NULL` if `n_subj` and `n_item` are provided.
-#' @param n_subj Integer number of subjects (used when `schedule` is `NULL`).
-#' @param n_item Integer number of items (used when `schedule` is `NULL`).
-#' @return A `data.frame` of observed trials with binary response `y` (`0L`/`1L`),
-#'   cluster factors `subj` and `item` (plus `testlet` if present), experimental
-#'   factors with the selected contrasts attached, and cell index `cell_id`.
-#' @examples
-#' des <- design_crossed(list(condition = c("a", "b")))
-#' dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
-#' trials <- simulate_dgp_data(dgp, n_subj = 8, n_item = 4)
-#' head(trials[c("subj", "item", "condition", "y")])
-#' @export
 simulate_dgp_data <- function(dgp, schedule = NULL, n_subj = NULL, n_item = NULL) {
   if (!inherits(dgp, "glmmplanr_dgp")) {
     cli::cli_abort("{.arg dgp} must be a {.cls glmmplanr_dgp} object.")
@@ -1273,23 +1256,6 @@ draw_dgp_trials <- function(dgp, schedule, keep_person_item_effects = FALSE,
   tr
 }
 
-#' Vary Random Slopes While Keeping Marginal Probabilities Fixed
-#'
-#' Scales random slope SDs by multipliers (e.g., `0.7`, `1.0`, `1.4`) and
-#' recalibrates conditional fixed effects so marginal cell probabilities remain
-#' invariant across sensitivity levels.
-#'
-#' @param dgp A `"glmmplanr_dgp"` object.
-#' @param slope_multipliers Named numeric vector of multipliers applied to
-#'   `slope_sd_ratio` (default `c(optimistic = 0.70, standard = 1.00, conservative = 1.35)`).
-#' @return A named list of `"glmmplanr_dgp"` objects.
-#' @examples
-#' des <- design_crossed(list(condition = c("a", "b")))
-#' dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4,
-#'                      slope_sd_ratio = 0.35)
-#' models <- sensitivity_dgps(dgp)
-#' vapply(models, function(x) unname(x$tau_subj[2L]), numeric(1))
-#' @export
 sensitivity_dgps <- function(
   dgp,
   slope_multipliers = c(optimistic = 0.70, standard = 1.00, conservative = 1.35)
@@ -1331,7 +1297,7 @@ print.glmmplanr_dgp <- function(x, ...) {
       100 * s_span[1L], 100 * s_span[2L], 100 * i_span[1L], 100 * i_span[2L]
     ),
     if (has_within_factors && no_slopes) {
-      "Random-slope assumption: 0 (assumes identical condition effects across all participants and items; set slope_sd_ratio = 0.25-0.35 to allow heterogeneity)"
+      "Random-slope assumption: 0 (common conditional logit effects across participants and items, with probability differences that can still vary)"
     },
     if (x$design$has_testlet) {
       "Testlet RE SDs: {paste(sprintf('%s=%.3f', names(x$tau_testlet), x$tau_testlet), collapse = ', ')}"

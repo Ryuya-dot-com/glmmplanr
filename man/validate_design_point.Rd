@@ -26,16 +26,23 @@ validate_design_point(
 
 \item{nsim}{Number of Monte Carlo replications.}
 
-\item{seed}{Integer seed for this independent fixed-size validation.}
+\item{seed}{Integer seed for fixed-size validation. Use a fresh seed for
+each independent confirmation. Validation now uses alternating null and
+planned substreams of the initial stream, separate from search streams.
+Reusing a validation seed repeats the same simulation sequence.}
 
 \item{data_fn}{Optional custom data-generating function \verb{function(schedule, spec)}
 returning a trial \code{data.frame} (starting from \code{schedule$trials} or
-\code{\link[=simulate_dgp_data]{simulate_dgp_data()}} with binary \code{y}, \code{subj_id}, \code{item_id}, and \code{cell_id})
+\code{\link[=simulate.glmmplanr_dgp]{simulate.glmmplanr_dgp()}} with binary \code{y}, \code{subj_id}, \code{item_id}, and \code{cell_id})
 for evaluating structural misspecification such as ability-dependent
 dropout, item-specific guessing, or non-normal random effects. Default
 \code{NULL} uses the model in \code{spec$dgp}.
 IDs must be positive integers within the scheduled subject, item and cell
-ranges. For testlet designs, omitted \code{testlet_id} values are recovered from
+ranges. Rows may be omitted or reordered. Extra occurrences of a subject,
+item and cell combination trigger a warning on the first affected
+replication per condition. All rows are fitted. Check for duplicate
+responses before interpreting precision or detection rates.
+For testlet designs, omitted \code{testlet_id} values are recovered from
 the scheduled item-to-passage mapping; supplied \code{testlet_id} or \code{testlet}
 columns must agree with that mapping.}
 
@@ -68,11 +75,21 @@ or logit targets, or one \code{"planned"} row when no zero null exists on the
 probability scale (e.g., an absolute probability target or asymmetric
 weights under nonzero guessing), including the true target, planned
 \code{decision_status} under the same denominator and criterion as
-\code{\link[=optimize_sample_size]{optimize_sample_size()}}, detection (\code{power}), interval coverage, width
-attainment (\code{aipe_prob}), same-replication joint detection-and-width
-attainment (\code{joint_prob}), and ROPE exclusion (\code{rope_excl_prob}) with their
-Wilson Monte Carlo intervals, plus the valid-fit count. Null detection
-equals Type I error when \code{true_target == 0}.
+\code{\link[=optimize_sample_size]{optimize_sample_size()}}, and the valid-fit count (\code{n_valid}).
+Read \code{detection} as the false positive rate under a verified zero
+null and as power under a nonzero planned effect. Among valid fits,
+\code{coverage} measures how often the interval contains the true target.
+The other rates are \code{width_attainment} (interval within the width limit),
+\code{joint_attainment} (detection and width in the same study), and
+\code{rope_attainment} (interval entirely outside the specified region).
+ROPE rates are missing when the region is unattainable or a probability
+target without a zero null has no explicit region. A zero planned effect
+has no power-based decision. Read its detection rate as Type I error.
+If the planned truth is unknown, detection is descriptive and power-based
+decisions are missing.
+Each rate has Wilson Monte Carlo bounds ending in \verb{_lo} and \verb{_hi}.
+Without a width limit, width and joint attainment are unavailable.
+Coverage can still be evaluated when the true target is known.
 Response-pattern counts follow \code{\link[=evaluate_design_point]{evaluate_design_point()}}.
 Use \code{\link[=plot.glmmplanr_validation]{plot.glmmplanr_validation()}} to display these results. The
 \code{validation_settings} attribute includes the seed, target specification
@@ -98,6 +115,7 @@ spec <- specify_target(dgp, "condition", criterion = "power", engine = "bayes_la
 # Illustrative limits and too few replications for a recommendation.
 r <- validate_design_point(spec, 16, 8, nsim = 5L,
   limits = c(min_valid_rate = .9, min_coverage = .925, max_null_detection = .075))
-r[c("condition", "nsim", "n_valid", "decision_status", "detection", "coverage")]
+print(r)
+as.data.frame(r)[c("condition", "nsim", "n_valid", "detection", "coverage")]
 summary(r)
 }

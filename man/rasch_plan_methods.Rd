@@ -24,7 +24,7 @@
 )
 }
 \arguments{
-\item{x, object}{A result from \code{\link[=plan_rasch_fixed_bank]{plan_rasch_fixed_bank()}} or \code{\link[=plan_rasch_precision]{plan_rasch_precision()}}.}
+\item{x, object}{A result from \code{plan_rasch(bank = "fixed")} or \code{plan_rasch(bank = "sampled")}.}
 
 \item{row.names, optional}{Arguments to the data frame method.}
 
@@ -55,7 +55,7 @@ own title or caption.
 Inspect and plot Rasch planning results
 }
 \examples{
-bank <- plan_rasch_fixed_bank(c(-1, 0, 1), 20L, c(difficulty = .5), nsim = 4L)
+bank <- plan_rasch(bank = "fixed", c(-1, 0, 1), 20L, c(difficulty = .5), nsim = 4L)
 subset(as.data.frame(bank), target == "joint")
 plot(bank, type = "items", metric = "bias")
 }

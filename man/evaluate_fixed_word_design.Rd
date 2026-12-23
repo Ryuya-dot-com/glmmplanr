@@ -3,17 +3,6 @@
 \name{evaluate_fixed_word_design}
 \alias{evaluate_fixed_word_design}
 \title{Plan a Randomized Direct Comparison on a Fixed Word List}
-\usage{
-evaluate_fixed_word_design(
-  designs,
-  post_prob = c(reference = 0.62, comparison = 0.67),
-  learner_sd = 0.8,
-  word_sd = 0.6,
-  width_pp = 8,
-  nsim = 100L,
-  seed = 1L
-)
-}
 \arguments{
 \item{designs}{Data frame with one row per candidate and integer columns
 \code{n_reference}, \code{n_comparison} (learners assigned to each method, at least
@@ -76,10 +65,20 @@ Generation assumes a common method shift on the logit scale across B
 words and no carryover from A. Changing a B difficulty changes both
 arms. A method-by-word interaction requires a different generator.
 }
+\section{Fixed words arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{evaluate_design(type = "fixed_words", designs, post_prob = c(reference = .62,
+  comparison = .67), learner_sd = .8, word_sd = .6, width_pp = 8, nsim = 100L,
+  seed = 1L)
+}\if{html}{\out{</div>}}
+}
+
 \examples{
 layouts <- data.frame(n_reference = c(5, 24), n_comparison = c(5, 24),
                       words_a = c(3, 10), words_b = c(2, 10))
-direct <- evaluate_fixed_word_design(layouts,
+direct <- evaluate_design(type = "fixed_words", layouts,
   post_prob = c(paired_association = .62, gap_filling = .67), nsim = 4)
 direct$summary[c("design_id", "condition", "valid", "attempted", "detected")]
 }
+\keyword{internal}

@@ -3,32 +3,37 @@
 \name{switch_preference}
 \alias{switch_preference}
 \title{Switch the Preferred Trade-Off Rule Without Re-Running Simulations}
-\usage{
-switch_preference(
-  result,
-  prefer = c("balanced", "fewer_subj", "fewer_items", "fewer_trials"),
-  verbose = FALSE
-)
-}
 \arguments{
-\item{result}{A \code{"glmmplanr_result"} object.}
-
-\item{prefer}{New preference rule.}
+\item{prefer}{Required. Choose one preference rule.}
 
 \item{verbose}{Logical; notify if stored random-slope sensitivity table is
 cleared because the selected candidate changed (default \code{FALSE}).}
+
+\item{object}{The saved result from \code{\link[=optimize_sample_size]{optimize_sample_size()}}.}
 }
 \value{
 Updated \code{"glmmplanr_result"} object.
 }
 \description{
+The saved target must still be valid in every evaluated scenario.
+Revise incompatible targets and rerun \code{\link[=optimize_sample_size]{optimize_sample_size()}} first.
+}
+\details{
 Re-ranks already verified Pareto-optimal \verb{(N_subj, N_item)} candidates under
 a different \code{prefer} rule (\code{"balanced"}, \code{"fewer_subj"}, \code{"fewer_items"}, or
 \code{"fewer_trials"}).
 }
+\section{Select a different candidate}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{update(plan, action = "rerank", prefer = "fewer_items", verbose = FALSE)
+}\if{html}{\out{</div>}}
+}
+
 \examples{
 # Create the five-replication demonstration plan from the optimizer help.
 example("optimize_sample_size", package = "glmmplanr", local = environment(), echo = FALSE)
-reordered <- switch_preference(plan, "fewer_items", verbose = FALSE)
+reordered <- update(plan, action = "rerank", prefer = "fewer_items", verbose = FALSE)
 reordered$optimal[c("n_subj", "n_item", "decision_status")]
 }
+\keyword{internal}

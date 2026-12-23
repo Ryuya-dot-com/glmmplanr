@@ -19,9 +19,11 @@ generate <- function(profile) {
   design <- design_crossed(list(method = c("restudy", "retrieval")),
     participant_dropout = loss, attrition = loss, order_seed = 2026,
     position_balance = TRUE, max_run = if (!grow) 2, block_size = 8)
+  # The saved paths used an absolute slope SD of 0.25 logits for both groups.
+  slope_sd <- if (profile == "slopes") .25 else 0
   g <- calibrate_dgp(design, c(.60,.70), chance = ref$chance,
-    subj_sd = ref$subj_sd, item_sd = ref$item_sd,
-    slope_sd_ratio = if (profile == "slopes") .25 else 0, corr_structure = 0,
+    subj_sd = c(ref$subj_sd, slope_sd), item_sd = c(ref$item_sd, slope_sd),
+    corr_structure = 0,
     trial_process = trial_process(linear = -.4, lapse = c(.01,.08)))
   make_spec <- function(rule, w) specify_target(g, "method", "pp",
     criterion = rule, ci_width = w, prob_se_method = "joint_delta")

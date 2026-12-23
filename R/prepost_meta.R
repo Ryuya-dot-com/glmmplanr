@@ -3,7 +3,7 @@
 #' For each simulated meta-analysis, generate fresh learner and item samples in
 #' each study, fit both primary GLMMs, and pool each estimand separately by REML
 #' with a Knapp-Hartung t interval. Every study measures its items at both times.
-#' @param x A plan from [evaluate_prepost_design()]. Its population, model and
+#' @param x A plan from `evaluate_design(type = "prepost")`. Its population, model and
 #'   fixed standardization weights apply to every study. Its saved draws and
 #'   original sample sizes are not used to generate new studies.
 #' @param studies Data frame with one row per independent study, integer
@@ -37,16 +37,22 @@
 #'   joint inference for both targets require a different dependence model.
 #' @examples
 #' if (requireNamespace("metafor", quietly = TRUE)) {
-#'   p <- evaluate_prepost_design(24, 20, .4, c(.30, .42), c(.80, .82), nsim = 1)
+#'   p <- evaluate_design(type = "prepost", 24, 20, .4, c(.30, .42), c(.80, .82), nsim = 1)
 #'   studies <- data.frame(n_per_arm = c(24, 32, 24), n_item = c(16, 20, 20))
-#'   evaluate_prepost_meta_design(p, studies, pre0_sd_pp = 6, nsim = 1)$summary
+#'   evaluate_design(type = "prepost_meta", p, studies, pre0_sd_pp = 6, nsim = 1)$summary
 #' }
-#' @export
+#' @keywords internal
+#' @usage NULL
+#' @section Prepost meta arguments:
+#' ```r
+#' evaluate_design(type = "prepost_meta", x, studies, pre0_sd_pp = 0,
+#'   width_pp = 8, min_studies = nrow(studies), nsim = 100L, seed = 1L)
+#' ```
 evaluate_prepost_meta_design <- function(x, studies, pre0_sd_pp = 0, width_pp = 8,
                                          min_studies = nrow(studies), nsim = 100L, seed = 1L) {
   if (uses_box_muller()) return(isolated_seeded_call("evaluate_prepost_meta_design", environment(), match.call()))
   if (!requireNamespace("metafor", quietly = TRUE)) cli::cli_abort("Install metafor to evaluate a meta-analysis design.")
-  if (!inherits(x, "glmmplanr_prepost")) cli::cli_abort("Supply a plan from evaluate_prepost_design().")
+  if (!inherits(x, "glmmplanr_prepost")) cli::cli_abort("Supply a plan from evaluate_design(type = 'prepost').")
   if (any(x$handoff$item_sampling %in% c("fixed_bank", "shared_bank")) ||
       any(x$handoff$participant_sampling %in% "overlapping"))
     cli::cli_abort("Each study requires independent samples of learners and items.")

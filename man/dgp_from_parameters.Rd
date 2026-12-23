@@ -3,22 +3,9 @@
 \name{dgp_from_parameters}
 \alias{dgp_from_parameters}
 \title{Use conditional coefficients from a binary mixed model}
-\usage{
-dgp_from_parameters(
-  design,
-  beta = NULL,
-  subj_sd = NULL,
-  item_sd = NULL,
-  source = NULL,
-  chance = 0,
-  corr_structure = 0,
-  control = calibrate_control(),
-  trial_process = NULL
-)
-}
 \arguments{
-\item{design}{A \code{\link[=design_crossed]{design_crossed()}} or \code{\link[=design_testlet]{design_testlet()}} design. Alternatively,
-pass one \code{\link[=study_reference]{study_reference()}} object as the sole source of coefficients,
+\item{design}{A \code{\link[=design_crossed]{design_crossed()}} design. Alternatively,
+pass one \code{reference_data(kind = "study")} object as the sole source of coefficients,
 SDs, link and citation.}
 
 \item{beta}{Named finite conditional logits, one per column of
@@ -47,21 +34,21 @@ fixed lower guessing asymptote \eqn{g + (1 - g)\,\mathrm{logit}^{-1}(\eta)}.}
 Defaults to zero. Use the same coding for slopes and intercepts as in
 the source model, including any centering.}
 
-\item{control}{Control list created by \code{\link[=calibrate_control]{calibrate_control()}} holding optional
+\item{control}{Control list created by \code{plan_control(stage = "calibration")} holding optional
 testlet variance arguments (\code{testlet_sd}, \code{testlet_prob_range},
 \code{participant_testlet_sd}) and numerical settings (\code{n_quad}, \code{check_nsim},
 \code{seed}).}
 
 \item{trial_process}{Optional \code{\link[=trial_process]{trial_process()}} for simulation. With this
 option, inputs and prior checks describe attentive responses at position
-one. Use \code{\link[=true_prob_effect]{true_prob_effect()}} with a schedule for the actual contrast.}
+one. Use \code{\link[=predict.glmmplanr_dgp]{predict.glmmplanr_dgp()}} with a schedule for the actual contrast.}
 }
 \value{
 A \code{glmmplanr_dgp} with the supplied coefficients, integrated
 cell probabilities and optional \code{source} for \code{\link[=report_plan]{report_plan()}}.
 Scalar SDs specify intercepts only. With positive slopes, the
 default correlation is zero. For testlets, specify the testlet SD
-explicitly via \code{\link[=calibrate_control]{calibrate_control()}}.
+explicitly via \code{plan_control(stage = "calibration")}.
 }
 \description{
 Supply the model matrix coding used in the source study. Log-transform
@@ -70,13 +57,23 @@ the intercept. A fixed-effect SE is not a random-effect SD. The ordinary
 binomial logit already specifies the response variation. Do not add the
 latent logistic variance as another random effect.
 }
+\section{Parameters arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{dgp_from(from = "parameters", design, beta = NULL, subj_sd = NULL,
+  item_sd = NULL, source = NULL, chance = 0, corr_structure = 0,
+  control = plan_control(stage = "calibration"), trial_process = NULL)
+}\if{html}{\out{</div>}}
+}
+
 \examples{
 des <- design_crossed(list(mapping = c("one", "two")),
   between_item = "mapping", contrast = "treatment")
-g <- dgp_from_parameters(des,
+g <- dgp_from(from = "parameters", des,
   beta = c("(Intercept)" = log(8.50) + log(1.21), mapping2 = log(.57)),
   subj_sd = sqrt(1), item_sd = sqrt(.27),
   source = list(doi = "10.1017/S136672892510059X", table = "Table 5",
                 profile = "Global training, bilingual participants"))
 g$target_cell_probs
 }
+\keyword{internal}

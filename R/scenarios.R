@@ -1,5 +1,21 @@
 # Multi-Scenario Robustness and Random-Slope Sensitivity Helpers
 
+# Use a common list size before rounding counts or expanding the search grid.
+common_balance <- function(designs, field) {
+  Reduce(function(a, b) {
+    x <- a
+    y <- b
+    while (y > 0) {
+      remainder <- x %% y
+      x <- y
+      y <- remainder
+    }
+    step <- (a / x) * b
+    if (step > .Machine$integer.max) cli::cli_abort("The common list size exceeds the integer range.")
+    as.integer(step)
+  }, unique(vapply(designs, `[[`, integer(1L), field)))
+}
+
 dgp_is_equivalent <- function(dgp1, dgp2, tol = 1e-9) {
   if (!inherits(dgp1, "glmmplanr_dgp") || !inherits(dgp2, "glmmplanr_dgp")) return(FALSE)
   # Formula environments can differ between otherwise identical designs.
@@ -68,7 +84,7 @@ rebuild_multi_scenario_surface <- function(grid_df, all_scen_df, scen_specs, exp
     }
     build_surrogate_surface(grid_df, eval_s, sp, prefer = prefer)
   })
-  combined <- robust_surface(grid_df, surfaces)
+  combined <- robust_surface(grid_df, surfaces, scen_specs)
   cand_keys <- unique(paste(all_scen_df$n_subj, all_scen_df$n_item))
   combined$evaluated <- paste(combined$n_subj, combined$n_item) %in% cand_keys
   combined
@@ -119,7 +135,9 @@ run_multi_scenario_analysis <- function(
     cli::cli_abort("{.arg standard_scenario} ({.val {standard_scenario}}) not found in {.val {scen_names}}.")
   }
 
-  make_scen_spec <- function(dgp_s) {
+  make_scen_spec <- function(name) {
+    dgp_s <- scenarios[[name]]
+    context <- paste0("Scenario '", name, "'. ")
     sp_s <- base_spec
     sp_s$dgp <- dgp_s
     sp_s$effect_col <- resolve_effect_column(dgp_s$design, base_spec$effect_input)
@@ -148,11 +166,6 @@ run_multi_scenario_analysis <- function(
         base_spec$requested_stage1_engine, chance = chance_s, notify = FALSE
       )
     }
-    null_st <- probability_contrast_null_status(dgp_s, sp_s$contrast_weights, sp_s$scale, sp_s$prob_estimand)
-    sp_s$has_null_target <- null_st$ok
-    if (!null_st$ok && sp_s$criterion %in% c("power", "both", "joint")) {
-      cli::cli_abort(null_st$reason)
-    }
     sp_s$true_beta <- unname(dgp_s$beta[[sp_s$effect_col]])
     sp_s$true_prob_diff <- true_prob_effect(
       dgp_s, weights = sp_s$contrast_weights, estimand = base_spec$prob_estimand
@@ -164,20 +177,11 @@ run_multi_scenario_analysis <- function(
       prob = sp_s$true_prob_diff,
       pp = sp_s$true_prob_diff_pp
     )
+    sp_s$has_null_target <- check_search_target(sp_s, context)
     sp_s
   }
 
-  scen_specs <- lapply(scenarios, make_scen_spec)
-
-  scen_sched_mat <- vapply(scen_specs, function(sp) {
-    compute_scheduled_trials(sp$dgp$design, grid_df$n_subj, grid_df$n_item)
-  }, integer(nrow(grid_df)))
-  if (is.null(dim(scen_sched_mat))) {
-    scen_sched_mat <- matrix(scen_sched_mat, nrow = nrow(grid_df))
-  }
-  grid_df$n_trials_scheduled_max <- as.integer(apply(scen_sched_mat, 1L, max))
-  grid_df$n_trials_scheduled_mean <- rowMeans(scen_sched_mat)
-  grid_df$preference_score <- compute_preference_score(grid_df, prefer = prefer)
+  scen_specs <- lapply(stats::setNames(scen_names, scen_names), make_scen_spec)
 
   full_grid_confirm <- identical(method, "grid") || (nrow(grid_df) <= (n_eval_init + n_eval_adapt))
 
@@ -191,18 +195,19 @@ run_multi_scenario_analysis <- function(
     # predicted feasible regions, including compromises absent from individual fronts.
     searches <- lapply(seq_along(scen_specs), function(i) {
       sp <- scen_specs[[i]]
-      if (!is.null(core_res) && dgp_is_equivalent(base_spec$dgp, sp$dgp)) return(core_res)
+      # The first scenario keeps the same RNG slots whether or not it matches the template.
+      if (i == 1L && dgp_is_equivalent(base_spec$dgp, sp$dgp) && !is.null(core_res)) return(core_res)
       if (isTRUE(verbose)) {
         cli::cli_inform("Exploring scenario {i}/{length(scen_specs)} ({.val {scen_names[i]}})...")
       }
       run_single_spec_search(
         sp, grid_df, n_grid_stride, prefer, method, n_eval_init, n_eval_adapt,
         nsim_init, nsim_final, 0L, topup_policy, "none", n_verify, early_stop, workers,
-        parallel_backend, seed, stage_offset = 7L + 3L * (i - 1L), verbose = verbose)
+        parallel_backend, seed, stage_offset = if (i == 1L) 0L else 7L + 3L * (i - 1L), verbose = verbose)
     })
     names(searches) <- scen_names
     surfaces <- lapply(searches, `[[`, "surface")
-    combined_s1 <- robust_surface(grid_df, surfaces)
+    combined_s1 <- robust_surface(grid_df, surfaces, scen_specs)
     candidates <- lapply(searches, function(res) res$verified[c("n_subj", "n_item")])
     robust_idx <- select_stage2_candidates(combined_s1, base_spec, prefer, n_verify)
     cand_coords <- unique(rbind(do.call(rbind, candidates),
@@ -274,7 +279,7 @@ run_multi_scenario_analysis <- function(
 
   plans <- rank_scenarios(
     all_scen_df, standard_scenario, standard_scenario, base_spec,
-    prefer = prefer, scen_order = scen_names
+    prefer = prefer, scen_specs = scen_specs
   )
   plans$surface <- rebuild_multi_scenario_surface(
     grid_df, all_scen_df, scen_specs, exploratory_evals, prefer = prefer
@@ -284,9 +289,20 @@ run_multi_scenario_analysis <- function(
   plans
 }
 
-robust_surface <- function(grid, surfaces) {
+scenario_detection <- function(specs) {
+  if (!length(specs)) return("Power")
+  kinds <- unique(vapply(specs, detection_label, character(1L)))
+  if (length(kinds) == 1L) kinds[[1L]] else NA_character_
+}
+
+robust_surface <- function(grid, surfaces, scen_specs = NULL) {
   combine <- function(column, fun) Reduce(fun, lapply(surfaces, `[[`, column))
-  for (nm in c("pred_power", "pred_aipe_prob", "pred_joint_prob", "pred_rope_prob",
+  kind <- scenario_detection(scen_specs)
+  grid$pred_power <- switch(kind,
+    "Power" = combine("pred_power", pmin),
+    "Type I error" = combine("pred_power", pmax),
+    NA_real_)
+  for (nm in c("pred_aipe_prob", "pred_joint_prob", "pred_rope_prob",
                "pred_valid_rate", "obs_valid_rate", "obs_attainment", "prob_feasible")) {
     if (all(vapply(surfaces, function(s) nm %in% names(s), logical(1L)))) {
       grid[[nm]] <- combine(nm, pmin)
@@ -302,7 +318,8 @@ robust_surface <- function(grid, surfaces) {
 }
 
 rank_scenarios <- function(all_scen_df, standard_scenario, toughest_name, spec,
-                           prefer = NULL, scen_order = NULL) {
+                           prefer = NULL, scen_specs = NULL) {
+  scen_order <- names(scen_specs)
   ordered_names <- if (!is.null(scen_order)) {
     intersect(scen_order, unique(as.character(all_scen_df$scenario)))
   } else {
@@ -396,16 +413,23 @@ rank_scenarios <- function(all_scen_df, standard_scenario, toughest_name, spec,
     delta_subj = c(0L, delta_subj),
     delta_item = c(0L, delta_item),
     delta_trials = c(0L, delta_trials),
-    worst_case_power = c(
-      min(vapply(scen_evals, function(d) d$power[pick_s], numeric(1L))),
-      min(vapply(scen_evals, function(d) d$power[pick_r], numeric(1L)))
-    ),
     worst_case_ci_width = c(
       max(vapply(scen_evals, function(d) d$ci_width_mean[pick_s], numeric(1L))),
       max(vapply(scen_evals, function(d) d$ci_width_mean[pick_r], numeric(1L)))
     ),
     stringsAsFactors = FALSE
   )
+  kind <- scenario_detection(scen_specs)
+  # Mixing false positives and power gives neither a minimum power nor a maximum error.
+  comparison_df$worst_case_power <- NA_real_
+  if (kind %in% c("Power", "Type I error")) {
+    rates <- lapply(scen_evals, function(d) d$power[c(pick_s, pick_r)])
+    if (kind == "Power") {
+      comparison_df$worst_case_power <- Reduce(pmin, rates)
+    } else {
+      comparison_df$worst_case_type_I_error <- Reduce(pmax, rates)
+    }
+  }
   if (schedules_differ) {
     comparison_df$scheduled_trials_by_scenario <- c(
       sprintf("%s = %s", standard_scenario, format(as.integer(opt_std$n_trials_scheduled), big.mark = ",", trim = TRUE)),

@@ -32,7 +32,7 @@
 #' g <- calibrate_dgp(d, c(.60,.70), chance = 1/3, subj_sd = .6, item_sd = .5,
 #'   trial_process = trial_process(linear = -.4, lapse = c(.01,.08)))
 #' s <- generate_design_schedule(d, 24, 16)
-#' true_prob_effect(g, cell_contrast_weights(d, "condition"), schedule = s)
+#' predict(g, weights = cell_contrast_weights(d, "condition"), schedule = s)
 #' @export
 trial_process <- function(linear = 0, quadratic = 0, position = c("relative","absolute"),
                           lapse = 0, lapse_prob = NULL, carryover = NULL, reset_by_block = FALSE) {
@@ -88,7 +88,7 @@ previous_cell <- function(tr, reset_by_block) {
 #' Inspect position balance and first-order transitions
 #'
 #' @param schedule A complete [generate_design_schedule()] result or the
-#'   schedule stored by [evaluate_sequential_design()].
+#'   schedule stored by `evaluate_design(type = "sequential")`.
 #' @param reset_by_block If TRUE, count each block start as having no
 #'   predecessor. Match the assumption in [trial_process()].
 #' @return Scheduled counts by `position`, `transitions` from previous

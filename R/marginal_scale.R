@@ -104,8 +104,14 @@ align_cell_weights <- function(design, weights, arg = "weights", require_nonzero
 #' des <- design_crossed(list(condition = c("a", "b")))
 #' dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
 #' w <- cell_contrast_weights(des, "condition")
-#' c(marginal = true_prob_effect(dgp, w), conditional = true_prob_effect(dgp, w, "conditional"))
-#' @export
+#' c(marginal = predict(dgp, weights = w),
+#'   conditional = predict(dgp, weights = w, type = "conditional"))
+#' @keywords internal
+#' @usage NULL
+#' @section Contrast arguments:
+#' ```r
+#' predict(object, weights = w, type = "marginal", schedule = NULL)
+#' ```
 true_prob_effect <- function(
   dgp,
   weights,
@@ -369,8 +375,18 @@ cell_probs_from_diffs <- function(design, baseline_prob, effects_pp = numeric(0)
 #'
 #' @param base_dgp A calibrated `"glmmplanr_dgp"` object serving as the baseline
 #'   reference template.
+#' @param ... Unused. Name `cases` explicitly.
+#' @param cases Optional data frame with a unique character `scenario` name and
+#'   a nonnegative `slope_multiplier` in each row. Add `difference_pp` for a
+#'   marginal contrast or `coefficient_multiplier` for a conditional effect.
+#'   Omit both effect columns and `effect` to hold marginal probabilities fixed.
+#'   Omit the separate scenario vectors when using this table. For marginal
+#'   differences with more than two cells supply the named contrast weights
+#'   as `effect`. See [cell_contrast_weights()].
 #' @param effect Target column or term. Defaults to the study's focal effect
-#'   when set, or the only non-intercept coefficient.
+#'   when set, or the only non-intercept coefficient. With more than two
+#'   cells, a marginal change requires the named cell weights for one
+#'   model contrast, including when using `effect_diffs_pp`.
 #' @param effect_diffs_pp Numeric marginal differences in percentage points,
 #'   holding the other probability-scale coefficients fixed.
 #' @param slope_multipliers Optional nonnegative multipliers for random-slope
@@ -386,16 +402,50 @@ cell_probs_from_diffs <- function(design, baseline_prob, effects_pp = numeric(0)
 #' dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
 #' models <- scenario_dgps(dgp, "condition", c(smaller = 5, larger = 10))
 #' lapply(models, function(x) x$target_cell_probs)
+#' cases <- data.frame(scenario = c("small", "large"), difference_pp = c(5, 10),
+#'                     slope_multiplier = c(.5, 2))
+#' scenario_dgps(dgp, "condition", cases = cases)
 #' @export
 scenario_dgps <- function(
   base_dgp,
   effect = NULL,
   effect_diffs_pp = NULL,
   slope_multipliers = 1.0,
-  effect_multiplier = NULL
+  effect_multiplier = NULL,
+  ..., cases = NULL
 ) {
+  if (...length()) cli::cli_abort("Name {.arg cases} and remove unused arguments.")
   if (!inherits(base_dgp, "glmmplanr_dgp"))
     cli::cli_abort("{.arg base_dgp} must be a {.cls glmmplanr_dgp} object.")
+  if (!is.null(cases)) {
+    if (!missing(slope_multipliers) || !missing(effect_multiplier) || !missing(effect_diffs_pp))
+      cli::cli_abort("Use either {.arg cases} or separate scenario vectors.")
+    required <- c("scenario", "slope_multiplier")
+    options <- c("difference_pp", "coefficient_multiplier")
+    if (!is.data.frame(cases) || !nrow(cases) || anyDuplicated(names(cases)) ||
+        !all(required %in% names(cases)) || !all(names(cases) %in% c(required, options)) ||
+        all(options %in% names(cases)))
+      cli::cli_abort("Supply scenario, slope_multiplier and at most one effect scale.")
+    ids <- cases$scenario
+    if (!is.character(ids) || !is.null(dim(ids)) || anyNA(ids) ||
+        any(!nzchar(trimws(ids))) || anyDuplicated(trimws(ids)))
+      cli::cli_abort("Give each scenario a distinct name.")
+    for (nm in setdiff(names(cases), "scenario")) {
+      x <- cases[[nm]]
+      if (!is.numeric(x) || !is.null(dim(x)) || any(!is.finite(x)))
+        cli::cli_abort("Use finite numeric scenario values.")
+    }
+    slope_multipliers <- stats::setNames(cases$slope_multiplier, ids)
+    if (any(slope_multipliers < 0)) cli::cli_abort("Slope multipliers must be nonnegative.")
+    if (!any(options %in% names(cases))) {
+      if (!is.null(effect)) cli::cli_abort("Omit effect to hold marginal probabilities fixed.")
+      return(sensitivity_dgps(base_dgp, slope_multipliers))
+    }
+    if (is.null(effect)) cli::cli_abort("Identify the effect being changed.")
+    if ("difference_pp" %in% names(cases)) {
+      effect_diffs_pp <- stats::setNames(cases$difference_pp, ids)
+    } else effect_multiplier <- stats::setNames(cases$coefficient_multiplier, ids)
+  }
   conditional <- !is.null(effect_multiplier)
   if (is.null(effect_diffs_pp) == is.null(effect_multiplier))
     cli::cli_abort("Supply exactly one of {.arg effect_diffs_pp} or {.arg effect_multiplier}.")
@@ -411,6 +461,9 @@ scenario_dgps <- function(
       !length(slope_multipliers) %in% c(1L, length(values)) ||
       any(!is.finite(slope_multipliers)) || any(slope_multipliers < 0))
     cli::cli_abort("Supply one nonnegative {.arg slope_multipliers} value or one per scenario.")
+  if (!is.null(names(slope_multipliers)) && length(slope_multipliers) > 1L &&
+      !identical(names(values), names(slope_multipliers)))
+    cli::cli_abort("Use matching names in the same order or supply one row per scenario in {.arg cases}.")
   mult <- rep_len(slope_multipliers, length(values))
   des <- base_dgp$design
   if (is.null(effect)) effect <- base_dgp$focal_effect
@@ -418,7 +471,7 @@ scenario_dgps <- function(
     effect <- setdiff(names(base_dgp$beta), "(Intercept)")
     if (length(effect) != 1L) cli::cli_abort("Select one {.arg effect} explicitly.")
   }
-  col <- resolve_effect_column(des, effect)
+  col <- if (conditional) resolve_effect_column(des, effect) else marginal_column(des, effect)
   if (conditional && col == "(Intercept)")
     cli::cli_abort("Select a non-intercept {.arg effect} for scaling.")
   if (!conditional) prob_coefs <- qr.solve(des$X_cells, base_dgp$target_cell_probs)
@@ -438,6 +491,23 @@ scenario_dgps <- function(
     }
   }
   out
+}
+
+# A coefficient can be varied while holding all others constant. A general
+# linear combination would require a further assumption about what changes.
+marginal_column <- function(design, effect) {
+  if (is.character(effect) && design$n_cells <= 2L)
+    return(resolve_effect_column(design, effect))
+  if (!is.numeric(effect) || !is.null(dim(effect)) || is.null(names(effect)))
+    cli::cli_abort("Supply the named contrast weights, for example spec$contrast_weights. A term alone can change the comparison.")
+  w <- align_cell_weights(design, effect)
+  cols <- setdiff(colnames(design$X_cells), "(Intercept)")
+  matches <- cols[vapply(cols, function(col) {
+    identical(w, cell_contrast_weights(design, col))
+  }, logical(1))]
+  if (length(matches) != 1L)
+    cli::cli_abort("These weights do not match a single model contrast. Keep the original target and use validate_design_point() at explicit cell probabilities.")
+  matches[[1L]]
 }
 
 scenario_cell_probs <- function(g, coefs, col, pp, label) {

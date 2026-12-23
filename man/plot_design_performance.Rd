@@ -4,21 +4,21 @@
 \alias{plot_design_performance}
 \alias{plot.glmmplanr_fixed_word}
 \alias{plot.glmmplanr_meta_design}
-\alias{plot_meta_designs}
 \title{Plot Performance of Direct Comparisons and Independent-Study Syntheses}
 \usage{
 \method{plot}{glmmplanr_fixed_word}(x, condition = c("planned", "null"), ..., show_annotations = FALSE)
 
-\method{plot}{glmmplanr_meta_design}(x, condition = c("planned", "null"), ..., show_annotations = FALSE)
-
-plot_meta_designs(
-  plans,
+\method{plot}{glmmplanr_meta_design}(
+  x,
   condition = c("planned", "null"),
-  show_annotations = FALSE
+  ...,
+  show_annotations = FALSE,
+  compare = NULL,
+  label = "Synthesis"
 )
 }
 \arguments{
-\item{x}{A result of \code{\link[=evaluate_fixed_word_design]{evaluate_fixed_word_design()}} or \code{\link[=evaluate_meta_design]{evaluate_meta_design()}}.}
+\item{x}{A result of \code{evaluate_design(type = "fixed_words")} or \code{evaluate_design(type = "meta")}.}
 
 \item{condition}{\code{"planned"} shows interval availability, detection, width
 attainment, joint attainment and coverage, as applicable to the design.
@@ -31,8 +31,10 @@ Meta-analysis plans with a ROPE criterion also show ROPE exclusion.
 captions (default \code{FALSE}). Axis labels, legends, facets, and data labels
 remain visible.}
 
-\item{plans}{A named list of results from \code{\link[=evaluate_meta_design]{evaluate_meta_design()}}, one per
-candidate, or a single result. Also accepts early results saved as plain lists.}
+\item{compare}{Optional named list of additional independent-study
+plans to display next to \code{x}. Earlier saved lists are accepted here.}
+
+\item{label}{Panel name of the first independent-study plan.}
 }
 \value{
 A customizable \code{ggplot} object.
@@ -52,7 +54,7 @@ identified in the null view. Plotting reads saved summaries without refitting.
 \examples{
 d <- data.frame(n_reference = c(4, 24), n_comparison = c(4, 24),
                 words_a = c(3, 10), words_b = c(2, 10))
-direct <- evaluate_fixed_word_design(d, nsim = 3)
+direct <- evaluate_design(type = "fixed_words", d, nsim = 3)
 plot(direct)
 plot(direct, condition = "null")
 }

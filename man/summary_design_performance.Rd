@@ -29,9 +29,9 @@
 \method{print}{glmmplanr_prepost_meta}(x, digits = 4L, ...)
 }
 \arguments{
-\item{object, x}{A result from \code{\link[=evaluate_fixed_word_design]{evaluate_fixed_word_design()}},
-\code{\link[=evaluate_prepost_design]{evaluate_prepost_design()}}, \code{\link[=evaluate_meta_design]{evaluate_meta_design()}}, or
-\code{\link[=evaluate_prepost_meta_design]{evaluate_prepost_meta_design()}}.}
+\item{object, x}{A result from \code{evaluate_design(type = "fixed_words")},
+\code{evaluate_design(type = "prepost")}, \code{evaluate_design(type = "meta")}, or
+\code{evaluate_design(type = "prepost_meta")}.}
 
 \item{...}{Reserved for method extensions.}
 

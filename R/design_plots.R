@@ -14,9 +14,10 @@ decision_colours <- function() {
 #' Each panel describes one candidate design. Points show simulated rates,
 #' horizontal bars show pointwise Wilson Monte Carlo intervals, and counts
 #' give the number of events divided by the eligible replications.
-#' @param x A result of [evaluate_fixed_word_design()] or [evaluate_meta_design()].
-#' @param plans A named list of results from [evaluate_meta_design()], one per
-#'   candidate, or a single result. Also accepts early results saved as plain lists.
+#' @param x A result of `evaluate_design(type = "fixed_words")` or `evaluate_design(type = "meta")`.
+#' @param compare Optional named list of additional independent-study
+#'   plans to display next to `x`. Earlier saved lists are accepted here.
+#' @param label Panel name of the first independent-study plan.
 #' @param condition `"planned"` shows interval availability, detection, width
 #'   attainment, joint attainment and coverage, as applicable to the design.
 #'   Meta-analysis plans with a ROPE criterion also show ROPE exclusion.
@@ -33,7 +34,7 @@ decision_colours <- function() {
 #' @examples
 #' d <- data.frame(n_reference = c(4, 24), n_comparison = c(4, 24),
 #'                 words_a = c(3, 10), words_b = c(2, 10))
-#' direct <- evaluate_fixed_word_design(d, nsim = 3)
+#' direct <- evaluate_design(type = "fixed_words", d, nsim = 3)
 #' plot(direct)
 #' plot(direct, condition = "null")
 NULL
@@ -56,18 +57,23 @@ plot.glmmplanr_fixed_word <- function(x, condition = c("planned", "null"), ..., 
 
 #' @rdname plot_design_performance
 #' @export
-plot.glmmplanr_meta_design <- function(x, condition = c("planned", "null"), ..., show_annotations = FALSE) {
-  plot_meta_designs(x, condition = match.arg(condition), show_annotations = show_annotations)
+plot.glmmplanr_meta_design <- function(x, condition = c("planned", "null"), ...,
+                                        show_annotations = FALSE, compare = NULL, label = "Synthesis") {
+  if (...length()) cli::cli_abort("Name compare and label and remove unused arguments.")
+  if (!is.character(label) || length(label) != 1L || !is.null(dim(label)) ||
+      is.na(label) || !nzchar(trimws(label))) cli::cli_abort("Supply one panel label.")
+  if (!is.null(compare) && (!is.list(compare) || !length(compare) || is.null(names(compare))))
+    cli::cli_abort("Supply a named list of additional synthesis plans.")
+  plans <- c(stats::setNames(list(x), label), compare)
+  plot_meta_designs(plans, condition = match.arg(condition), show_annotations = show_annotations)
 }
 
-#' @rdname plot_design_performance
-#' @export
 plot_meta_designs <- function(plans, condition = c("planned", "null"), show_annotations = FALSE) {
   condition <- match.arg(condition)
   if (is_meta_design(plans)) plans <- list(Synthesis = plans)
   ids <- names(plans)
   if (!is.list(plans) || !length(plans) || is.null(ids) || anyNA(ids) ||
-      any(!nzchar(trimws(ids))) || anyDuplicated(ids) ||
+      any(!nzchar(trimws(ids))) || anyDuplicated(trimws(ids)) ||
       !all(vapply(plans, is_meta_design, logical(1)))) {
     cli::cli_abort("Supply an independent-study meta-analysis plan or a uniquely named list of such plans.")
   }

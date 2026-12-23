@@ -9,6 +9,14 @@ validation_key <- function(x, settings) {
   rlang::hash(list(settings, lapply(x, identity)))
 }
 
+# Recheck older saved validations before interpreting a detection rate as power.
+validation_power_scope <- function(x, s, p) {
+  if (!s$criterion %in% c("power", "both", "joint")) return("other")
+  if (!is.finite(x$true_target[p])) return("unknown")
+  if (isTRUE(s$zero_truth_verified[["planned"]]) || x$true_target[p] == 0) return("zero")
+  "power"
+}
+
 # Use the stored bounds. A joint target has its own count and interval.
 validation_target_evidence <- function(x, s, p) {
   n <- if (s$failure_policy == "conditional") x$n_valid[p] else x$nsim[p]
@@ -29,7 +37,18 @@ validation_target_evidence <- function(x, s, p) {
       label, 100 * value, round(n * value), n, 100 * s$mc_conf_level,
       100 * lo, 100 * hi, relation, 100 * minimum)
   }
+  scope <- validation_power_scope(x, s, p)
   precision <- paste0("Width attainment (", width, ")")
+  if (scope %in% c("zero", "unknown")) {
+    rate <- report_mc_rate(x$detection[p], n, x$detection_lo[p], x$detection_hi[p])
+    note <- if (scope == "zero") {
+      paste0("Type I error ", rate, ". Power is not defined at zero effect")
+    } else paste0("Detection ", rate, ". Power requires a verified nonzero effect")
+    return(switch(s$criterion,
+      both = paste(note, show("width_attainment", precision, s$ci_assurance), sep = ". "),
+      joint = paste0(note, ". Joint attainment cannot be assessed against a power target"),
+      note))
+  }
   switch(s$criterion,
     power = show("detection", "Detection", s$power_min),
     ci_width = show("width_attainment", precision, s$ci_assurance),
@@ -46,6 +65,8 @@ validation_next_step <- function(check, n_valid) {
     return("Inspect missing observations and failed fits before changing the allocation.")
   if (any(failed %in% c("planned coverage", "null detection")))
     return("Review interval calibration and model assumptions before using the detection rate.")
+  if ("power" %in% names(check))
+    return("Use the zero-effect results to check false positives. Specify a nonzero effect to assess power.")
   if ("settings" %in% names(check))
     return("Recover the original specification and seed before interpreting the result.")
   if (any(check == "unverified"))
@@ -74,7 +95,10 @@ validation_next_step <- function(check, n_valid) {
 #'   rates, counts, pointwise Monte Carlo intervals and thresholds used for
 #'   the target. `next_step` suggests what to check first. No simulations are run.
 #' @details For `both`, detection and width have separate minimum rates.
-#'   For `joint`, both events must occur in the same replication. The displayed
+#'   For `joint`, both events must occur in the same replication. At a zero
+#'   planned effect, detection estimates Type I error. A power-dependent
+#'   target has no decision at zero or when the true effect is unknown.
+#'   The displayed
 #'   comparisons use unrounded bounds. Conditional rates use valid fits and
 #'   also require the minimum valid fraction. The original object retains
 #'   all full-precision estimates, including `joint_attainment` and its bounds.
@@ -85,7 +109,7 @@ validation_next_step <- function(check, n_valid) {
 #'   summaries with `rbind(summary(first), summary(second))` so that each
 #'   decision uses its own simulation counts and limits.
 #' @examples
-#' g <- dgp_from_parameters(study_reference("monaghan_2026"))
+#' g <- dgp_from(from = "parameters", reference_data(kind = "study", "monaghan_2026"))
 #' sp <- specify_target(g, "mapping:training", scale = "logit")
 #' v <- validate_design_point(sp, 24, 12, nsim = 5L, seed = 914L,
 #'   limits = c(min_valid_rate = .9, min_coverage = .925, max_null_detection = .075))
@@ -108,12 +132,14 @@ summary.glmmplanr_validation <- function(object, ...) {
   p <- match("planned", rows)
   h <- match("null", rows)
   limits <- s$limits
-  check <- c(target = x$decision_status[p])
+  scope <- validation_power_scope(x, s, p)
+  status <- if (scope %in% c("zero", "unknown")) NA_character_ else x$decision_status[p]
+  check <- if (scope == "zero") c(power = "not applicable at zero effect") else
+    c(target = if (is.na(status)) "unverified" else status)
   if (is.null(sp)) check["settings"] <- "unverified"
   if (!is.null(sp) && s$failure_policy == "conditional" && x$valid_rate[p] < sp$min_valid_rate)
     check["planned valid fraction"] <- "fail"
-  if (!is.finite(x$true_target[p]) ||
-      (s$criterion %in% c("power", "both", "joint") && isTRUE(s$zero_truth_verified[["planned"]]))) {
+  if (!is.finite(x$true_target[p])) {
     check["planned effect"] <- "unverified"
   }
   if (!is.null(sp) && sp$scale == "logit" && sp$analysis_link == "logit" && sp$dgp$chance > 0) {
@@ -158,7 +184,7 @@ summary.glmmplanr_validation <- function(object, ...) {
     coverage_lo = x$coverage_lo[p], coverage_hi = x$coverage_hi[p],
     null_detection_lo = if (isTRUE(s$null_verified)) x$detection_lo[h] else NA_real_,
     null_detection_hi = if (isTRUE(s$null_verified)) x$detection_hi[h] else NA_real_,
-    target_status = x$decision_status[p], decision = decision,
+    target_status = status, decision = decision,
     reason = if (length(outstanding)) paste(names(outstanding), outstanding, collapse = ", ") else "",
     target_evidence = validation_target_evidence(x, s, p),
     next_step = validation_next_step(check, x$n_valid),
@@ -212,6 +238,7 @@ validation_report <- function(x) {
         else "The probability target averages over scheduled predecessors and positions."),
       analysis_description(sp), sprintf("Singular fit policy %s.", sp$on_singular))
   }
+  scope <- validation_power_scope(x, s, match("planned", x$condition))
   rule <- switch(s$criterion,
     power = sprintf("detection >= %g%%", 100 * s$power_min),
     ci_width = sprintf("width attainment >= %g%%", 100 * s$ci_assurance),
@@ -220,7 +247,9 @@ validation_report <- function(x) {
     joint = sprintf("detection and width attainment together >= %g%%", 100 * s$power_min),
     rope = sprintf("exclusion of [%g, %g] %s >= %g%%", s$rope[1], s$rope[2], unit, 100 * s$power_min))
   limits <- s$limits
-  methods <- c(sprintf("The target was %s with %g%% intervals.", rule, 100 * (1 - s$alpha)),
+  methods <- c(if (scope %in% c("zero", "unknown"))
+      sprintf("The power target cannot be assessed. The interval level was %g%%.", 100 * (1 - s$alpha))
+    else sprintf("The target was %s with %g%% intervals.", rule, 100 * (1 - s$alpha)),
     if (s$criterion %in% c("ci_width", "joint", "both")) sprintf("Width limit %g %s.", s$ci_width, unit),
     sprintf(paste("Pointwise %g%% Wilson Monte Carlo intervals use %s for attainment (%s policy)",
       "and valid intervals for coverage."), 100 * s$mc_conf_level,
@@ -243,8 +272,9 @@ validation_report <- function(x) {
         "True target unverified.",
       report_interval_yield(x$n_valid[i], x$nsim[i], x$coverage[i]),
       if (!null) paste0(tab$target_evidence, "."),
-      if (s$has_null && (null || !s$criterion %in% c("power", "both")))
-        paste0(if (null && isTRUE(s$null_verified)) "Type I error " else "Detection ",
+      if (s$has_null && (null || (!s$criterion %in% c("power", "both") && !scope %in% c("zero", "unknown"))))
+        paste0(if (isTRUE(s$zero_truth_verified[[x$condition[i]]]) || (null && isTRUE(s$null_verified)))
+          "Type I error " else "Detection ",
                             rate("detection"), "."),
       if (s$criterion == "joint" || (null && s$criterion %in% c("ci_width", "both")))
         paste0("Width attainment ", rate("width_attainment"), "."),
@@ -255,7 +285,8 @@ validation_report <- function(x) {
       if (isTRUE(nzchar(x$top_error_reason[i]))) paste("Most frequent failure", x$top_error_reason[i])),
       collapse = " ")
   }, character(1))
-  conclusion <- paste(c(sprintf("The planned target status was %s.", tab$target_status),
+  conclusion <- paste(c(if (!is.na(tab$target_status))
+      sprintf("The planned target status was %s.", tab$target_status),
     switch(tab$decision, meets_limits = "This allocation met all specified limits.",
       revise = "Review the allocation or analysis before use.",
       hold = "Defer the decision until the outstanding checks are resolved."),
@@ -265,4 +296,54 @@ validation_report <- function(x) {
     collapse = " ")
   paste(c(header, paste(context, collapse = " "), paste(methods, collapse = " "), results, conclusion),
         collapse = "\n\n")
+}
+
+#' Print the Overall Decision for an Independent Check
+#'
+#' @param x A complete result of [validate_design_point()].
+#' @param ... Extra arguments for the detailed data frame.
+#' @param details Print the original rows after the decision.
+#' @details Read `summary(x)$decision` on the original object. For a smaller
+#'   table of individual statistics, subset `as.data.frame(x)`. A passing
+#'   target can still have an unresolved false-positive or coverage bound.
+#' @return The original result invisibly. A subset or changed result
+#'   is displayed as a table without a decision.
+#' @export
+print.glmmplanr_validation <- function(x, ..., details = FALSE) {
+  if (!rlang::is_bool(details)) cli::cli_abort("Use TRUE or FALSE for details.")
+  if (!details && ...length()) cli::cli_abort("Use details = TRUE for table arguments.")
+  s <- tryCatch(summary(x), error = function(e) NULL)
+  if (is.null(s)) {
+    cat("Decision unavailable. Use summary() on the complete, unchanged result.\n",
+        "For selected columns, call as.data.frame() before subsetting.\n", sep = "")
+  } else {
+    cat(sprintf("Overall decision: %s | %d participants, %d items | %d simulations per condition\n",
+                s$decision, s$n_subj, s$n_item, s$nsim))
+    settings <- attr(x, "validation_settings")
+    if (nzchar(s$reason)) cat("Reason:", s$reason, "\n")
+    sp <- settings$spec
+    if (!is.null(sp) && isTRUE(sp$scale %in% c("pp", "prob"))) {
+      label <- comparison_label(sp$contrast_weights)
+      if (length(label)) cat("Comparison:", label, "\n")
+    }
+    limits <- settings$limits
+    if (!is.null(limits)) {
+      show_bound <- function(label, lo, hi, rule, threshold) {
+        cat(sprintf("%s: %g%% MC interval [%.2f%%, %.2f%%], %s %g%%\n",
+                    label, 100 * settings$mc_conf_level, 100 * lo, 100 * hi, rule, 100 * threshold))
+      }
+      if (is.finite(s$null_detection_hi))
+        show_bound("False positives under the null", s$null_detection_lo, s$null_detection_hi,
+                   "maximum", limits[["max_null_detection"]])
+      if (is.finite(s$coverage_lo))
+        show_bound("Planned coverage", s$coverage_lo, s$coverage_hi, "minimum", limits[["min_coverage"]])
+      valid <- sprintf("%s %g%%", x$condition, 100 * x$valid_rate)
+      cat(sprintf("Valid fits: %s (minimum %g%% per condition)\n",
+                  paste(valid, collapse = ", "), 100 * limits[["min_valid_rate"]]))
+    }
+    if (!is.na(s$target_status)) cat("Target only:", s$target_status, "\n")
+    cat(s$target_evidence, "\n", s$next_step, "\n", sep = "")
+  }
+  if (details || is.null(s)) print.data.frame(x, ...)
+  invisible(x)
 }

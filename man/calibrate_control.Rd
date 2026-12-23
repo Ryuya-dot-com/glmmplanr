@@ -5,47 +5,6 @@
 \alias{target_control}
 \alias{optimize_control}
 \title{Control Settings for Calibration, Target Specification, and Optimization}
-\usage{
-calibrate_control(
-  testlet_sd = NULL,
-  testlet_prob_range = NULL,
-  participant_testlet_sd = 0,
-  n_quad = 21L,
-  check_nsim = 4000L,
-  seed = 1L
-)
-
-target_control(
-  prob_estimand = c("marginal", "conditional"),
-  contrast_weights = NULL,
-  ci_assurance = 0.8,
-  rope = NULL,
-  failure_policy = c("effective", "conditional"),
-  min_valid_rate = 0.9,
-  mc_conf_level = 0.95,
-  stage1_engine = NULL,
-  stage1_re = c("match", "uncorrelated"),
-  on_singular = c("flag_and_compare", "flag_only", "reduce_corr", "switch_bayes"),
-  analysis_link = c("match_dgp", "logit"),
-  lkj_eta = 2,
-  prior_beta_sd = 2.5,
-  prior_tau_sd = 1.5,
-  prob_boot = 99L
-)
-
-optimize_control(
-  n_eval_init = 16L,
-  n_eval_adapt = 8L,
-  nsim_init = 80L,
-  nsim_topup = 0L,
-  topup_policy = c("independent", "pooled"),
-  mc_adjustment = c("none", "bonferroni"),
-  n_verify = 4L,
-  early_stop = TRUE,
-  nsim_sensitivity = 200L,
-  parallel_backend = c("auto", "mirai", "multicore", "sequential")
-)
-}
 \arguments{
 \item{testlet_sd}{Optional numeric scalar or vector of conditional logit SDs
 for passages/testlets when \code{design$has_testlet} is \code{TRUE} (defaults to
@@ -76,7 +35,9 @@ effects).}
 
 \item{contrast_weights}{Optional custom numeric vector of cell contrast
 weights of length \code{dgp$design$n_cells} (defaults to
-\code{\link[=cell_contrast_weights]{cell_contrast_weights()}}).}
+\code{\link[=cell_contrast_weights]{cell_contrast_weights()}}). These weights apply to probability summaries.
+Use \code{scale = "pp"} or \code{"prob"} to target that contrast. A logit target
+always uses the conditional coefficient selected by \code{effect}.}
 
 \item{ci_assurance}{Target probability \eqn{\Pr(W \le w_{\max})} for AIPE
 interval width assurance (default \code{0.80}).}
@@ -168,13 +129,48 @@ A validated control list of class \code{"glmmplanr_calibrate_control"},
 \code{"glmmplanr_target_control"}, or \code{"glmmplanr_optimize_control"}.
 }
 \description{
-Use \code{\link[=calibrate_control]{calibrate_control()}} to set calibration and testlet assumptions,
-\code{\link[=target_control]{target_control()}} for estimation and decision rules, and
-\code{\link[=optimize_control]{optimize_control()}} to set screening and verification budgets. Pass
+Use \code{plan_control(stage = "calibration")} to set calibration and testlet assumptions,
+\code{plan_control(stage = "target")} for estimation and decision rules, and
+\code{plan_control(stage = "search")} to set screening and verification budgets. Pass
 each list to the corresponding function through its \code{control} argument.
 }
-\examples{
-calibrate_control(testlet_sd = 0.45, participant_testlet_sd = 0.30)
-target_control(failure_policy = "effective", prob_boot = 99L)
-optimize_control(nsim_init = 40L, nsim_sensitivity = 0L)
+\section{Calibration arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{plan_control(stage = "calibration", testlet_sd = NULL,
+  testlet_prob_range = NULL, participant_testlet_sd = 0, n_quad = 21L,
+  check_nsim = 4000L, seed = 1L)
+}\if{html}{\out{</div>}}
 }
+
+\section{Target arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{plan_control(stage = "target", prob_estimand = c("marginal", "conditional"),
+  contrast_weights = NULL, ci_assurance = 0.80, rope = NULL,
+  failure_policy = c("effective", "conditional"), min_valid_rate = 0.90,
+  mc_conf_level = 0.95, stage1_engine = NULL,
+  stage1_re = c("match", "uncorrelated"),
+  on_singular = c("flag_and_compare", "flag_only", "reduce_corr", "switch_bayes"),
+  analysis_link = c("match_dgp", "logit"), lkj_eta = 2.0, prior_beta_sd = 2.5,
+  prior_tau_sd = 1.5, prob_boot = 99L)
+}\if{html}{\out{</div>}}
+}
+
+\section{Search arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{plan_control(stage = "search", n_eval_init = 16L, n_eval_adapt = 8L,
+  nsim_init = 80L, nsim_topup = 0L, topup_policy = c("independent", "pooled"),
+  mc_adjustment = c("none", "bonferroni"), n_verify = 4L, early_stop = TRUE,
+  nsim_sensitivity = 200L,
+  parallel_backend = c("auto", "mirai", "multicore", "sequential"))
+}\if{html}{\out{</div>}}
+}
+
+\examples{
+plan_control(stage = "calibration", testlet_sd = 0.45, participant_testlet_sd = 0.30)
+plan_control(stage = "target", failure_policy = "effective", prob_boot = 99L)
+plan_control(stage = "search", nsim_init = 40L, nsim_sensitivity = 0L)
+}
+\keyword{internal}

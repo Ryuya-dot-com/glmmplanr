@@ -3,22 +3,9 @@
 \name{topup_verification}
 \alias{topup_verification}
 \title{Run Additional Independent Top-Up Replications on Borderline Candidates}
-\usage{
-topup_verification(
-  result,
-  nsim_extra = 1000L,
-  topup_policy = c("independent", "pooled"),
-  sequential_adjustment = c("geometric", "none"),
-  workers = result$search_meta$workers,
-  parallel_backend = "auto",
-  verbose = TRUE
-)
-}
 \arguments{
-\item{result}{A \code{"glmmplanr_result"} object.}
-
-\item{nsim_extra}{Positive integer number of independent additional
-replications per borderline candidate (default \code{1000L}).}
+\item{nsim_extra}{Required. Supply a positive integer number of additional
+replications per borderline candidate.}
 
 \item{topup_policy}{How top-up replications are used to update borderline
 candidates:
@@ -34,42 +21,56 @@ invalidates nominal fixed-sample Wilson coverage).
 independent top-up rounds on \code{"indeterminate"} candidates:
 \itemize{
 \item \code{"geometric"} (default): Applies geometric alpha-spending
-(\eqn{\alpha_r = \alpha / 2^{r+1}}) to round \eqn{r} Wilson intervals so
-repeated re-evaluation does not accumulate unbounded false-pass risk.
+(\eqn{\alpha_r = \alpha / 2^{r+1}}) to round \eqn{r} Wilson intervals.
 \item \code{"none"}: Uses unadjusted round-wise Wilson intervals (emits a warning
 because repeated independent testing of \code{"indeterminate"} candidates
 inflates the overall false-pass rate).
 }}
 
-\item{workers}{Integer number of parallel workers.}
+\item{workers}{Positive integer. If omitted, the search's worker count
+is reused. Set \code{workers = 1L} to run sequentially.}
 
 \item{parallel_backend}{Parallel backend (\code{"auto"}, \code{"mirai"}, \code{"multicore"},
 or \code{"sequential"}).}
 
 \item{verbose}{Logical; print progress message (default \code{TRUE}).}
+
+\item{object}{The saved result from \code{\link[=optimize_sample_size]{optimize_sample_size()}}.}
 }
 \value{
 Updated \code{"glmmplanr_result"} object with refined candidate diagnostics.
 }
 \description{
+All evaluated scenarios are checked for valid targets before any simulation.
 Runs \code{nsim_extra} new simulations for each \code{"indeterminate"} design in a
 previous search. Each round uses an independent random number stream.
 }
 \details{
-Even when each top-up batch is independent of earlier replications, repeatedly
-re-evaluating only \code{"indeterminate"} candidates across multiple rounds inflates
-the overall false-pass probability if unadjusted pointwise intervals are used.
+Repeatedly checking candidates until one passes can increase the chance
+of accepting a design that falls short of the target.
 By default (\code{sequential_adjustment = "geometric"}), each independent top-up
 round \eqn{r = 1, 2, \dots} tightens its Wilson confidence level to
 \eqn{1 - (1 - \text{mc\_conf\_level}) / 2^{r + 1}} (further divided by the
-number of verification decisions when \code{mc_adjustment = "bonferroni"}), so
-the cumulative added false-pass error across all subsequent rounds remains
-bounded. For a single unpenalized final confirmation of a chosen design, use
-\code{\link[=validate_design_point]{validate_design_point()}}.
+number of verification decisions when \code{mc_adjustment = "bonferroni"}).
+This allocates a nominal error budget. Wilson intervals are approximate,
+so the schedule alone cannot guarantee the false-pass probability.
+Confirm the chosen design with \code{\link[=validate_design_point]{validate_design_point()}} using a fresh seed.
 }
+\section{Add simulations to a saved plan}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{update(plan, action = "topup", nsim_extra = 5L, workers = 1L,
+       topup_policy = "independent", sequential_adjustment = "geometric")
+}\if{html}{\out{</div>}}
+
+Five simulations illustrate the call. Choose a simulation budget that
+can resolve the target before making a study decision.
+}
+
 \examples{
 # Create the five-replication demonstration plan from the optimizer help.
 example("optimize_sample_size", package = "glmmplanr", local = environment(), echo = FALSE)
-more <- topup_verification(plan, nsim_extra = 5L, verbose = FALSE)
+more <- update(plan, action = "topup", nsim_extra = 5L, workers = 1L, verbose = FALSE)
 more$verified[c("n_subj", "n_item", "nsim", "decision_status")]
 }
+\keyword{internal}

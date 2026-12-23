@@ -33,21 +33,8 @@ range_scenarios <- function(effect_range_pp, n_points, goal, margin_pp) {
 }
 
 range_allocations <- function(design, allocations) {
-  cols <- c("n_subj", "n_item")
-  if (!is.data.frame(allocations) || !nrow(allocations) ||
-      !all(cols %in% names(allocations)) || anyDuplicated(names(allocations)))
-    cli::cli_abort("Supply a nonempty {.arg allocations} data frame with n_subj and n_item.")
-  a <- as.data.frame(allocations)[cols]
-  for (nm in cols) {
-    x <- a[[nm]]
-    if (!is.numeric(x) || !is.null(dim(x)) || any(!is.finite(x)) ||
-        any(x < 1 | x != floor(x) | x > .Machine$integer.max))
-      cli::cli_abort("{.val {nm}} must contain positive integers.")
-    a[[nm]] <- as.integer(x)
-  }
-  if (anyDuplicated(a)) cli::cli_abort("Supply distinct participant and item pairs.")
+  a <- allocation_pairs(design, allocations, allow_extra = TRUE)
   a$n_trials_scheduled <- compute_scheduled_trials(design, a$n_subj, a$n_item)
-  if (anyNA(a$n_trials_scheduled)) cli::cli_abort("Too many scheduled trials.")
   a <- a[order(a$n_trials_scheduled, a$n_item, a$n_subj), ]
   rownames(a) <- NULL
   # Check all schedules before launching the first simulation.
@@ -167,16 +154,19 @@ range_summary <- function(allocations, screen, verification) {
        pareto = extract_2d_pareto(feasible))
 }
 
-#' Plan participant and item counts across plausible true differences
+#' Plan participant and item counts for detection or equivalence (TOST)
 #'
 #' Experimental search for a study that can detect a difference, establish
 #' equivalence, or do both in the same sample. Specify the study endpoint,
 #' plausible effects, candidate allocations and decision rules before searching.
 #'
-#' @param dgp A calibrated [calibrate_dgp()] or [dgp_from_parameters()] model
+#' @param dgp A calibrated [calibrate_dgp()] or `dgp_from(from = "parameters")` model
 #'   for one assessment. Schedule-dependent [trial_process()] effects are unsupported.
-#' @param effect One non-intercept contrast column or the corresponding term.
-#'   Check the direction with [cell_contrast_weights()].
+#' @param effect Named weights from `spec$contrast_weights` or
+#'   [cell_contrast_weights()] for one non-intercept model contrast.
+#'   For two cells only, a column or term is also accepted. A general
+#'   custom contrast does not specify which cell probabilities to change.
+#'   Use [validate_design_point()] for each explicit set of probabilities.
 #' @param effect_range_pp Two ordered endpoints in percentage points (pp).
 #'   Equal endpoints give a single target. A difference target must stay on
 #'   one side of zero. All equivalence targets must lie strictly inside the margin.
@@ -218,7 +208,7 @@ range_summary <- function(allocations, screen, verification) {
 #' @param max_nsim Preview only. Largest integer verification budget to
 #'   consider when finding the first crossing. Does not change `nsim_verify`.
 #' @param x,object A result from this family. Supply a preview to
-#'   `screen_effect_range()` and its unmodified screen to `verify_effect_range()`.
+#'   `update(x, action = "screen")` and its unmodified screen to `update(x, action = "verify")`.
 #' @param details Set `details = TRUE` in `summary()` after screening or
 #'   verification to identify the limiting point for each check and allocation.
 #' @param ... Unused.
@@ -231,7 +221,7 @@ range_summary <- function(allocations, screen, verification) {
 #' Specify `max_error` and the relevant test levels explicitly for verification.
 #' Detection requires `alpha`, equivalence requires `equivalence_alpha`, and a
 #' joint goal requires both. You may confirm omitted values by supplying
-#' the same numbers to `verify_effect_range()`. Changing thresholds or budgets
+#' the same numbers to `update(x, action = "verify")`. Changing thresholds or budgets
 #' requires a new plan. The screen is reused without repeating its fits.
 #'
 #' A preview considers one retained allocation and all allocations.
@@ -312,8 +302,8 @@ range_summary <- function(allocations, screen, verification) {
 #' trial <- plan_effect_range(g, "method", c(-1, 1), pairs,
 #'   stage = "preview", goal = "equivalence", margin_pp = 5, n_points = 3,
 #'   equivalence_alpha = .04, max_error = .05, nsim = 2, nsim_verify = 3)
-#' screened <- screen_effect_range(trial)
-#' checked <- verify_effect_range(screened)
+#' screened <- update(trial, action = "screen")
+#' checked <- update(screened, action = "verify")
 #' summary(checked)
 #' summary(checked, details = TRUE)
 #' @export
@@ -357,7 +347,7 @@ plan_effect_range <- function(
   }
   scenarios <- range_scenarios(effect_range_pp, n_points, goal, margin_pp)
   a <- range_allocations(dgp$design, allocations)
-  col <- resolve_effect_column(dgp$design, effect)
+  col <- marginal_column(dgp$design, effect)
   if (col == "(Intercept)") cli::cli_abort("Select a non-intercept contrast.")
   spec <- specify_target(dgp, col, scale = "pp", power_min = power_min,
                          alpha = alpha, prob_se_method = "joint_delta")
@@ -380,8 +370,6 @@ plan_effect_range <- function(
   range_run(a, scenarios, s, verify, workers, parallel_backend)
 }
 
-#' @rdname plan_effect_range
-#' @export
 screen_effect_range <- function(x, workers = 1L,
                                 parallel_backend = c("auto", "mirai", "multicore", "sequential")) {
   if (!inherits(x, "glmmplanr_range") || !identical(x$stage, "preview"))
@@ -394,8 +382,6 @@ screen_effect_range <- function(x, workers = 1L,
   range_run(x$allocations, x$scenarios, x$settings, FALSE, workers, parallel_backend)
 }
 
-#' @rdname plan_effect_range
-#' @export
 verify_effect_range <- function(x, alpha = NULL, equivalence_alpha = NULL,
                                 max_error = NULL, workers = 1L,
                                 parallel_backend = c("auto", "mirai", "multicore", "sequential")) {
@@ -426,7 +412,7 @@ range_run <- function(a, scenarios, s, verify, workers, backend, screen = NULL) 
   keep <- if (is.null(screen)) ids else setdiff(ids, screen$id[screen$status == "fail"])
   if (length(keep)) {
     col <- s$spec$effect_col
-    dgps <- scenario_dgps(s$spec$dgp, col, effect_diffs_pp = scenarios$truth_pp)
+    dgps <- scenario_dgps(s$spec$dgp, s$spec$contrast_weights, effect_diffs_pp = scenarios$truth_pp)
     specs <- lapply(dgps, specify_target, effect = col, scale = "pp",
                     power_min = s$power_min, alpha = s$alpha, prob_se_method = "joint_delta")
     actual <- vapply(specs, "[[", numeric(1), "true_prob_diff_pp")

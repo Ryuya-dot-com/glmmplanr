@@ -2,36 +2,7 @@
 % Please edit documentation in R/sequential.R
 \name{evaluate_sequential_design}
 \alias{evaluate_sequential_design}
-\alias{analyze_sequential_look}
-\alias{summary.glmmplanr_sequential}
-\alias{print.glmmplanr_sequential}
-\alias{replay_sequential_study}
 \title{Plan and evaluate cumulative analyses of a single crossed study}
-\usage{
-evaluate_sequential_design(
-  spec,
-  looks,
-  n_item,
-  nsim = 200L,
-  seed = 2026L,
-  spending = c("obrien_fleming", "pocock", "equal"),
-  timing = NULL,
-  futility_z = NULL,
-  drift_action = c("defer", "warn")
-)
-
-analyze_sequential_look(plan, look, responses, seed = plan$seed)
-
-\method{summary}{glmmplanr_sequential}(object, ...)
-
-\method{print}{glmmplanr_sequential}(x, ...)
-
-replay_sequential_study(
-  plan,
-  replication = 1L,
-  condition = c("planned", "null")
-)
-}
 \arguments{
 \item{spec}{A \code{\link[=specify_target]{specify_target()}} specification with criterion \code{"power"},
 \code{"ci_width"} or \code{"joint"}.}
@@ -63,24 +34,6 @@ Only available for detection and joint designs.}
 \item{drift_action}{Use \code{"defer"} to withhold stopping at looks with changed
 probability targets. Use \code{"warn"} to evaluate the original stopping rule
 despite drift. Detection in that case has no nominal alpha guarantee.}
-
-\item{plan}{Output of \code{evaluate_sequential_design()}.}
-
-\item{look}{Index of the current prespecified analysis.}
-
-\item{responses}{Cumulative data frame with the exported \code{schedule_id},
-\code{trial_id} and binary \code{y}. Keep \code{subj_id}, \code{item_id}, \code{cell_id} and
-\code{trial_position} for additional checks.
-Include one row per scheduled trial through this look, using NA for
-missing outcomes. Use the same seed and unchanged earlier responses at
-later looks. The function replays earlier decisions and stops at the
-first stopping boundary.}
-
-\item{object, x}{A saved sequential result.}
-
-\item{...}{Reserved for method extensions.}
-
-\item{condition, replication}{Simulation arm and one-based replicate to replay.}
 }
 \value{
 A plan with \code{boundaries}, maximum \code{schedule} (including the first
@@ -123,17 +76,29 @@ A stable contrast under these scenarios alone cannot establish error control.
 Logit targets are attentive coefficients. Omitted position and lapse effects
 can bias fitted coefficients even when the generating coefficients are stable.
 }
+\section{Sequential arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{evaluate_design(type = "sequential", spec, looks, n_item, nsim = 200L,
+  seed = 2026L, spending = c("obrien_fleming","pocock","equal"),
+  timing = NULL, futility_z = NULL, drift_action = c("defer","warn"))
+}\if{html}{\out{</div>}}
+}
+
 \examples{
 d <- design_crossed(list(condition = c("a","b")))
 g <- calibrate_dgp(d, c(.45,.65), subj_sd = .6, item_sd = .5)
 sp <- specify_target(g, "condition")
-plan <- evaluate_sequential_design(sp, c(16,32), 12, nsim = 3)
+plan <- evaluate_design(type = "sequential", sp, c(16,32), 12, nsim = 3)
 plan$boundaries
 summary(plan)
 replay_sequential_study(plan, 1)$history
-observed <- simulate_dgp_data(g, plan$schedule)
+observed <- simulate(g, schedule = plan$schedule)[[1]]
 analyze_sequential_look(plan, 1, subset(observed, first_look == 1))
 }
 \references{
 Lan and DeMets (1983), \doi{10.1093/biomet/70.3.659}.
+}
+\seealso{
+\code{\link[=analyze_sequential_look]{analyze_sequential_look()}} to apply a plan and \code{\link[=replay_sequential_study]{replay_sequential_study()}} to inspect a simulation.
 }

@@ -6,7 +6,7 @@
 \usage{
 \method{plot}{glmmplanr_result}(
   x,
-  type = c("contour", "surface3d", "pareto", "scenarios"),
+  type = c("contour", "surface3d", "pareto", "scenarios", "verified"),
   metric = c("power", "ci_width", "prob_ci_width_pp", "aipe_prob"),
   show_pareto_frontier = TRUE,
   ...,
@@ -19,33 +19,48 @@
 
 \item{type}{Visualization type:
 \itemize{
-\item \code{"contour"} (default): 2D \verb{(N_subj x N_item)} response surface with
-iso-power/precision contours, non-dominated Pareto step frontier, and
-recommended design.
-\item \code{"pareto"}: Non-dominated \verb{(N_subj vs N_item)} Pareto trade-off curve
-showing the exact minimum participants required at each item count.
-\item \code{"surface3d"}: Interactive \code{plotly} 3D response surface.
-\item \code{"scenarios"}: Compare verified designs across the scenarios supplied to
-\code{\link[=optimize_sample_size]{optimize_sample_size()}}, showing detection with its stored Monte Carlo
-interval and mean interval width in separate panels. Absolute probability
-targets show width attainment in place of detection. Shapes give the
-stored decision under the plan's criterion.
+\item \code{"verified"} (default for exact pairs) compares verified Monte Carlo
+rates and mean widths at the evaluated pairs. Intervals quantify
+simulation uncertainty. Check the selected design independently.
+\item \code{"contour"} (default for ranges) shows the predicted rate for the chosen
+criterion. For \code{"both"}, read power and width attainment separately.
+For \code{"joint"}, the two events must occur in the same study.
+ROPE exclusion counts intervals entirely outside the region.
+Dashed lines indicate targets where they cross the surface.
+\item \code{"pareto"} shows trade-offs among confirmed candidates.
+Unevaluated pairs may also be feasible.
+\item \code{"surface3d"} shows an interactive \code{plotly} surface for a range search.
+Height and colour show predictions. Grid lines follow evenly spaced
+sample sizes and are thinned on dense grids. A black line marks the
+target where the surface crosses it. Hover over a grid point to check
+whether it was simulated. For a single scenario, verification estimates
+are shown separately when available. The diamond marks the selected
+estimate, which may differ from the predicted height. For \code{"both"},
+height shows power and hover text also gives width attainment.
+\item \code{"scenarios"} compares verified rates, Monte Carlo intervals and
+mean interval widths across the supplied scenarios.
 }}
 
-\item{metric}{Surface metric for \code{"contour"} and \code{"surface3d"}: \code{"power"}
-(default for contrasts and logit targets), \code{"ci_width"} (default for
-absolute probability targets; on \code{x$spec$scale}), \code{"prob_ci_width_pp"}
-(95\% CI width in percentage points), or \code{"aipe_prob"} (width-attainment
-probability when \code{ci_width} is set).}
+\item{metric}{Optional override for \code{"contour"} and \code{"surface3d"}.
+Choose \code{"power"} for detection, \code{"ci_width"} for mean interval width
+on the target scale, \code{"prob_ci_width_pp"} for mean interval width in
+percentage points, or \code{"aipe_prob"} for the probability of meeting
+the width limit. Changing the displayed metric leaves decisions unchanged.
+At zero effect, \code{"power"} displays Type I error. When scenarios mix zero
+and nonzero effects, examine detection separately in \code{as_gt(x, "robust")}.
+Predicted values alone cannot establish that a design passed.
+Check \code{x$verified} for decisions. Only a selected design meeting
+the target receives a diamond. Confirm it with \code{\link[=validate_design_point]{validate_design_point()}}.}
 
 \item{show_pareto_frontier}{Logical; overlay the non-dominated \verb{(N_subj, N_item)}
 Pareto frontier on \code{"contour"} plots (default \code{TRUE}).}
 
 \item{...}{Additional arguments (unused).}
 
-\item{candidates}{For \code{"scenarios"}, an optional data frame with \code{n_subj}
-and \code{n_item} columns giving the verified design pairs to display. By
-default, show the designs selected under the standard scenario and
+\item{candidates}{For \code{"verified"} (all verified pairs by default)
+and \code{"scenarios"}, an optional data frame with \code{n_subj}
+and \code{n_item} columns giving the verified design pairs to display.
+Scenario plots default to the designs selected under the standard scenario and
 across all scenarios, with one row of panels if the selections coincide.
 Increase the saved figure height when showing many designs.}
 

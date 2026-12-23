@@ -1,4 +1,4 @@
-#' Specify Target Effect, Scale, Evaluation Criteria, and Estimation Strategy
+#' Specify a Target for Detection, Precision or ROPE Exclusion
 #'
 #' Defines the inferential or precision objective (statistical power, AIPE
 #' confidence/credible interval width, joint power + precision, or ROPE
@@ -16,6 +16,12 @@
 #' specify the final method and call [validate_design_point()] with a fresh seed.
 #' [formula()] and [family()] give the planned model structure and analysis link.
 #'
+#' Print the specification before running a search. Check which cells enter
+#' the comparison, its sign, the interval level, and the uncertainty method.
+#' At a single occasion, give the two cells weights +1 and -1 and set all
+#' other weights to zero. A method coefficient can instead average across
+#' occasions or refer to the baseline occasion, depending on the coding.
+#'
 #' @param dgp A `"glmmplanr_dgp"` object produced by [calibrate_dgp()].
 #' @param effect Character string naming the focal fixed effect (e.g.,
 #'   `"exposure"`, `"spacing"`, or `"exposure:spacing"`). Both factor-level term
@@ -28,7 +34,7 @@
 #'   attainment via [validate_design_point()] or [evaluate_design_point()]
 #'   (no zero-difference null applies). Variance components and individual
 #'   scores require a separate analysis.
-#' @param scale Scale on which detection, precision (`ci_width`) and equivalence (`rope`)
+#' @param scale Scale on which detection, precision (`ci_width`) and ROPE exclusion (`rope`)
 #'   targets are expressed and evaluated:
 #'   * `"logit"` (default): Conditional log-odds scale.
 #'   * `"pp"` (or `"percentage_point"`): Response accuracy difference in
@@ -36,11 +42,19 @@
 #'     at most 10 percentage points, such as `+5.0 pp [0.0, 10.0]`).
 #'   * `"prob"`: Response accuracy difference on `[0, 1]` probability scale
 #'     (e.g., `ci_width = 0.10` for 10 percentage points).
+#' @param ... Unused. Supply `minimum` by its full name.
+#' @param minimum Optional named rates strictly between 0 and 1. Use
+#'   `c(detection = .80)` for detection, `c(precision = .95)` for width,
+#'   `c(detection = .80, precision = .95)` for two separate checks or
+#'   `c(joint = .80)` for success on both in the same replication. State
+#'   `scale` explicitly. For precision or joint success supply the full
+#'   `ci_width` in those units. Omit `criterion`, `power_min` and
+#'   `plan_control(stage = "target", ci_assurance = ...)` when using this argument.
 #' @param criterion Evaluation objective:
 #'   * `"power"`: Statistical power \eqn{\ge} `power_min`.
 #'   * `"ci_width"`: Precision / AIPE criterion requiring the `(1 - alpha)`
 #'     interval width to be \eqn{\le} `ci_width` with probability \eqn{\ge}
-#'     `ci_assurance` (set in [target_control()]).
+#'     `ci_assurance` (set in `plan_control(stage = "target")`).
 #'   * `"both"`: Requires both statistical power \eqn{\ge} `power_min` and
 #'     interval width criterion (`ci_width`), assessed separately.
 #'   * `"joint"`: Probability of detecting the effect and meeting the width bound
@@ -49,11 +63,13 @@
 #'     is \eqn{\ge} `power_min`.
 #'   Probability-scale targets with weights of only one sign do not define a
 #'   zero-difference null; use `"ci_width"` or an explicit `"rope"` for these
-#'   targets. `"power"`, `"both"` and `"joint"` require both signs.
+#'   targets. The region must overlap the attainable range of the target.
+#'   Excluding a region does not establish equivalence. `"power"`, `"both"` and `"joint"` require both signs.
 #' @param power_min Minimum target power (or ROPE exclusion probability),
-#'   default `0.80`.
+#'   omitted for `criterion = "ci_width"`. For detection the
+#'   default is `0.80`.
 #' @param ci_width Maximum target `(1 - alpha)` confidence/credible interval
-#'   width \eqn{w_{\max}} in units matching `scale` (`logit` when
+#'   width \eqn{w_{\max}}. Supply one finite positive number in units matching `scale` (`logit` when
 #'   `scale = "logit"`, percentage points `0..100` when `scale = "pp"`, or
 #'   probability `0..1` when `scale = "prob"`).
 #' @param alpha Two-sided significance level / `1 - conf_level` (default `0.05`).
@@ -77,15 +93,20 @@
 #'   `"match_dgp"` (default; automatically fits `"intercept_only"` if `dgp` has
 #'   no non-zero random slopes, `"uncorrelated"` if slopes have zero
 #'   correlations, or `"maximal"` otherwise), `"maximal"`, `"uncorrelated"`, or
-#'   `"intercept_only"`.
+#'   `"intercept_only"`. Automatic selection applies one structure across groups.
+#'   Check `formula(spec)` when only some eligible slopes have positive SDs.
 #' @param prob_se_method Standard-error method for marginal probability-scale
 #'   contrasts during verification.
 #'   * `"bootstrap"` (default): Parametric bootstrap refits (`prob_boot` draws
-#'     in [target_control()]) for each simulated study.
+#'     in `plan_control(stage = "target")`) for each simulated study.
 #'   * `"joint_delta"`: Analytical Gauss-Hermite delta method propagating joint
 #'     uncertainty in fixed effects \eqn{\beta} and random-effect log-SDs
 #'     \eqn{\theta = \log \tau} (also used automatically during initial screening).
-#' @param control Control list created by [target_control()] holding advanced
+#'     For `lme4`, `lme4_fast` and `glmmTMB`, missing log-SD variances are
+#'     approximated by `1 / max(1, 0.8 * G)` for G observed groups, without
+#'     fixed-effect/log-SD cross terms. Check coverage at the intended design.
+#'     Stan intervals use a normal approximation from posterior means and SDs.
+#' @param control Control list created by `plan_control(stage = "target")` holding advanced
 #'   settings (`prob_estimand`, `contrast_weights`, `ci_assurance`, `rope`,
 #'   `failure_policy`, `min_valid_rate`, `mc_conf_level`, `stage1_engine`,
 #'   `stage1_re`, `on_singular`, `analysis_link`, `lkj_eta`, `prior_beta_sd`,
@@ -97,7 +118,8 @@
 #' @examples
 #' des <- design_crossed(list(condition = c("a", "b")))
 #' dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
-#' spec <- specify_target(dgp, "condition", scale = "pp", criterion = "ci_width", ci_width = 12)
+#' spec <- specify_target(dgp, "condition", scale = "pp", minimum = c(precision = .95),
+#'                        ci_width = 12)
 #' spec$true_effect_target
 #' @export
 specify_target <- function(
@@ -111,14 +133,39 @@ specify_target <- function(
   engine = c("bayes_laplace", "cpp_laplace", "lme4", "lme4_fast", "glmmTMB", "stan_hmc"),
   analysis_re = c("match_dgp", "maximal", "uncorrelated", "intercept_only"),
   prob_se_method = c("bootstrap", "joint_delta"),
-  control = target_control(),
-  reporting = NULL
+  control = plan_control(stage = "target"),
+  reporting = NULL,
+  ..., minimum = NULL
 ) {
+  if (...length()) cli::cli_abort("Name {.arg minimum} and remove unused arguments.")
   if (!inherits(dgp, "glmmplanr_dgp")) {
     cli::cli_abort("{.arg dgp} must be a {.cls glmmplanr_dgp} object.")
   }
   if (!inherits(control, "glmmplanr_target_control")) {
-    cli::cli_abort("{.arg control} must be created by {.fn target_control}.")
+    cli::cli_abort("{.arg control} must be created by {.code plan_control(stage = 'target')}.")
+  }
+
+  if (!is.null(minimum)) {
+    if (missing(scale)) cli::cli_abort("State {.arg scale} explicitly with {.arg minimum}.")
+    if (!missing(criterion) || !missing(power_min) || isTRUE(control$assurance_supplied) ||
+        !identical(control$ci_assurance, .80))
+      cli::cli_abort("Use {.arg minimum} alone to set rates. Omit criterion, power_min and ci_assurance.")
+    keys <- names(minimum)
+    if (!is.numeric(minimum) || !is.null(dim(minimum)) || !length(keys) ||
+        anyDuplicated(keys) || !all(keys %in% c("detection", "precision", "joint")) ||
+        any(!is.finite(minimum) | minimum <= 0 | minimum >= 1))
+      cli::cli_abort("Name distinct detection, precision or joint rates strictly between zero and one.")
+    if ("joint" %in% keys && length(keys) > 1L)
+      cli::cli_abort("Use joint alone or specify separate rates.")
+    if (any(keys %in% c("precision", "joint")) != !is.null(ci_width))
+      cli::cli_abort("Supply {.arg ci_width} exactly when precision or joint success is required.")
+    criterion <- if (length(keys) == 2L) "both" else
+      switch(keys, detection = "power", precision = "ci_width", joint = "joint")
+    if ("precision" %in% keys) control$ci_assurance <- minimum[["precision"]]
+    if ("detection" %in% keys) power_min <- minimum[["detection"]]
+    if ("joint" %in% keys) power_min <- minimum[["joint"]]
+  } else if (identical(match.arg(criterion), "ci_width") && !missing(power_min)) {
+    cli::cli_abort("For width alone, omit {.arg power_min}. Set {.code minimum = c(precision = .95)} with an explicit scale and no criterion, or set ci_assurance in plan_control(stage = 'target').")
   }
 
   engine_was_missing <- missing(engine)
@@ -157,6 +204,13 @@ specify_target <- function(
   effect_col <- resolve_effect_column(dgp$design, effect)
   true_beta <- unname(dgp$beta[[effect_col]])
   c_weights <- cell_contrast_weights(dgp$design, effect_col, custom_weights = contrast_weights)
+  if (scale == "logit" && !is.null(contrast_weights) &&
+      any(c_weights != cell_contrast_weights(dgp$design, effect_col))) {
+    cli::cli_warn(c(
+      "The logit target is the conditional coefficient for {.val {effect_col}}.",
+      "i" = "{.arg contrast_weights} applies only to probability summaries. Use {.code scale = 'pp'} or {.code scale = 'prob'} to target that contrast."
+    ))
+  }
   null_st <- probability_contrast_null_status(dgp, c_weights, scale, prob_estimand)
   if (!null_st$ok && criterion %in% c("power", "both", "joint")) {
     is_abs <- all(is.finite(c_weights)) && all(c_weights >= -1e-12) && abs(sum(c_weights) - 1.0) <= 1e-8
@@ -186,23 +240,24 @@ specify_target <- function(
   )
 
   if (is.null(rope)) {
-    rope <- switch(
-      scale,
-      logit = c(-0.18, 0.18),
-      prob = c(-0.03, 0.03),
-      pp = c(-3.0, 3.0)
-    )
+    if (criterion == "rope" && !null_st$ok) {
+      cli::cli_abort(c(
+        "This probability target has no usable zero-difference null.",
+        "i" = "Specify an explicit region on the target scale with {.code plan_control(stage = 'target', rope = ...)} or use {.code criterion = 'ci_width'} for precision."
+      ))
+    }
+    rope <- default_rope(scale)
   }
 
   if (!is.numeric(power_min) || length(power_min) != 1L || is.na(power_min) ||
       power_min <= 0 || power_min >= 1) {
     cli::cli_abort("{.arg power_min} must be a probability strictly in (0, 1).")
   }
-  if (criterion %in% c("ci_width", "both", "joint")) {
+  if (!is.null(ci_width) || criterion %in% c("ci_width", "both", "joint")) {
     if (is.null(ci_width) || !is.numeric(ci_width) || length(ci_width) != 1L ||
-        is.na(ci_width) || ci_width <= 0) {
+        !is.null(dim(ci_width)) || !is.finite(ci_width) || ci_width <= 0) {
       cli::cli_abort(
-        "{.arg ci_width} must be a positive scalar (on {.val {scale}} scale) when {.arg criterion} is {.val {criterion}}."
+        "{.arg ci_width} must be a finite positive scalar (on {.val {scale}} scale) when {.arg criterion} is {.val {criterion}}."
       )
     }
     if (scale == "prob" && ci_width >= 2.0) {
@@ -218,6 +273,7 @@ specify_target <- function(
   if (!is.numeric(rope) || length(rope) != 2L || anyNA(rope) || rope[1L] >= rope[2L]) {
     cli::cli_abort("{.arg rope} must be a numeric vector c(low, high) with low < high.")
   }
+  check_rope_range(rope, dgp, c_weights, scale, criterion)
   if (!is.numeric(alpha) || length(alpha) != 1L || is.na(alpha) || alpha <= 0 || alpha >= 0.5) {
     cli::cli_abort("{.arg alpha} must be a significance level strictly in (0, 0.5).")
   }
@@ -264,6 +320,7 @@ specify_target <- function(
       ci_width = ci_width,
       ci_assurance = ci_assurance,
       rope = rope,
+      rope_explicit = !is.null(control$rope),
       alpha = alpha,
       failure_policy = failure_policy,
       min_valid_rate = min_valid_rate,
@@ -354,7 +411,7 @@ resolve_available_engine <- function(engine, chance = 0.0, notify = TRUE) {
     if (chance > 0.0) {
       cli::cli_abort(c(
         "{.pkg glmmTMB} does not support custom guessing-adjusted links ({.code chance = {round(chance, 4)} > 0}).",
-        "i" = "Choose {.code engine = 'bayes_laplace'}, {.code 'cpp_laplace'}, {.code 'lme4'}, or {.code 'stan_hmc'} for guessing links, or set {.code control = target_control(analysis_link = 'logit')} to test a canonical logit analysis."
+        "i" = "Choose {.code engine = 'bayes_laplace'}, {.code 'cpp_laplace'}, {.code 'lme4'}, or {.code 'stan_hmc'} for guessing links, or set {.code control = plan_control(stage = 'target', analysis_link = 'logit')} to test a canonical logit analysis."
       ))
     }
     if (!requireNamespace("glmmTMB", quietly = TRUE)) {
@@ -377,6 +434,20 @@ resolve_available_engine <- function(engine, chance = 0.0, notify = TRUE) {
   engine
 }
 
+# Name simple comparisons only when the weights describe the stated means.
+comparison_label <- function(w) {
+  if (!length(names(w)) || any(!is.finite(w))) return(NULL)
+  pos <- names(w)[w > 1e-12]
+  neg <- names(w)[w < -1e-12]
+  if (!length(pos) || !length(neg) ||
+      any(abs(w[pos] - 1 / length(pos)) > 1e-12) ||
+      any(abs(w[neg] + 1 / length(neg)) > 1e-12)) return(NULL)
+  group <- function(nms) {
+    if (length(nms) == 1L) nms else sprintf("mean(%s)", paste(nms, collapse = ", "))
+  }
+  paste(group(pos), "minus", group(neg))
+}
+
 #' @rdname print.glmmplanr_design
 #' @export
 print.glmmplanr_spec <- function(x, ...) {
@@ -384,23 +455,20 @@ print.glmmplanr_spec <- function(x, ...) {
   unit_lbl <- switch(x$scale, logit = "logit", pp = "pp", prob = "prob")
   crit_desc <- switch(
     x$criterion,
-    power = sprintf("Power >= %.2f (alpha = %.3f)", x$power_min, x$alpha),
-    ci_width = sprintf("P(CI width <= %.3f %s) >= %.2f", x$ci_width, unit_lbl, x$ci_assurance),
+    power = sprintf("Power >= %g%% (alpha = %g)", x$power_min * 100, x$alpha),
+    ci_width = sprintf("Full width <= %g %s in at least %g%% of studies",
+                       x$ci_width, unit_lbl, x$ci_assurance * 100),
     both = sprintf(
-      "Power >= %.2f AND P(CI width <= %.3f %s) >= %.2f",
-      x$power_min, x$ci_width, unit_lbl, x$ci_assurance
+      "Separate rates: power >= %g%% and full width <= %g %s in at least %g%% of studies",
+      x$power_min * 100, x$ci_width, unit_lbl, x$ci_assurance * 100
     ),
-    joint = sprintf("P(detect and width <= %.3f %s) >= %.2f", x$ci_width, unit_lbl, x$power_min),
+    joint = sprintf("Detection and full width <= %g %s in the same study at least %g%% of the time",
+                    x$ci_width, unit_lbl, x$power_min * 100),
     rope = sprintf(
-      "P(CI excludes ROPE [%.2f, %.2f] %s) >= %.2f",
-      x$rope[1L], x$rope[2L], unit_lbl, x$power_min
+      "Interval excludes ROPE [%g, %g] %s in at least %g%% of studies",
+      x$rope[1L], x$rope[2L], unit_lbl, x$power_min * 100
     )
   )
-  re_lbl <- if (identical(x$requested_analysis_re, "match_dgp")) {
-    sprintf("%s (matched to DGP)", x$analysis_re)
-  } else {
-    x$analysis_re
-  }
   p_kind <- prob_target_kind(x)
   probability_label <- switch(
     p_kind,
@@ -417,13 +485,45 @@ print.glmmplanr_spec <- function(x, ...) {
   } else {
     sprintf("%+.2f pp", x$true_prob_diff_pp)
   }
-  cli::cli_ul(c(
-    "Focal effect: {.val {x$effect_input}} (true beta = {round(x$true_beta, 4)} logit | {x$prob_estimand} {probability_label} = {probability_value})",
-    "Target scale: {.val {x$scale}} | Criterion ({.val {x$criterion}}): {crit_desc}",
-    "Failure accounting: {.val {x$failure_policy}} | MC confidence level: {round(x$mc_conf_level * 100, 1)}%",
-    "Engine: Screening = {.val {x$stage1_engine}} -> Final = {.val {x$engine}} | Analysis RE: {.val {re_lbl}}"
-  ))
+  prob <- x$scale != "logit"
+  label <- if (prob) comparison_label(x$contrast_weights)
+  if (length(label)) cli::cli_text("Comparison: {label}")
+  if (prob) {
+    cli::cli_text("Target: {x$prob_estimand} {probability_label} = {probability_value}")
+    if (x$scale == "prob") cli::cli_text("In probability units: {signif(x$true_effect_target, 6)}")
+    if (x$scale == "pp") cli::cli_text("Unit: percentage points (pp)")
+  } else {
+    cli::cli_text("Target: conditional coefficient for {.val {x$effect_col}} = {round(x$true_beta, 4)} logit")
+    cli::cli_text("Probability summary: {x$prob_estimand} {probability_label} = {probability_value}")
+  }
+  if (prob && !length(label)) {
+    weights <- paste(sprintf("%s = %g", names(x$contrast_weights), x$contrast_weights), collapse = ", ")
+    cli::cli_text("Cell weights: {weights}")
+  }
+  cli::cli_text("Study interval: {signif(100 * (1 - x$alpha), 6)}% | Goal: {crit_desc}")
   cli::cli_text("{analysis_description(x)}")
+  denominator <- if (x$failure_policy == "conditional") "valid fits only" else "all simulations"
+  cli::cli_text("Rate denominator: {denominator} | Monte Carlo confidence: {signif(x$mc_conf_level * 100, 6)}%")
+  cli::cli_text("Screening engine: {x$stage1_engine}")
   cli::cli_text("Model: {.code {deparse1(stats::formula(x))}}")
   invisible(x)
+}
+
+default_rope <- function(scale) {
+  switch(scale, logit = c(-0.18, 0.18), prob = c(-0.03, 0.03), pp = c(-3, 3))
+}
+
+# Probability targets can have different attainable ranges across scenarios.
+check_rope_range <- function(rope, dgp, weights, scale, criterion, context = "") {
+  if (scale == "logit") return(TRUE)
+  units <- if (scale == "pp") 100 else 1
+  pos <- sum(weights[weights > 0])
+  neg <- sum(weights[weights < 0])
+  lower <- (dgp$chance * pos + neg) * units
+  upper <- (pos + dgp$chance * neg) * units
+  overlap <- rope[2L] > lower && rope[1L] < upper
+  if (!overlap && criterion == "rope") {
+    cli::cli_abort("{context}The ROPE must overlap the attainable target range ({lower} to {upper} on the {.val {scale}} scale).")
+  }
+  overlap
 }

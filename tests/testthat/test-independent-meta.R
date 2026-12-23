@@ -14,7 +14,10 @@ test_that("existing plans describe the exact contrast and preserve the planning 
     control = target_control(contrast_weights = w)))
   expect_match(prob$text, "its sampling SE in probability units", fixed = TRUE)
   expect_equal(x$assumed_value, 100 * prob$assumed_value)
-  b <- specify_target(dgp, "teaching:test", control = target_control(contrast_weights = w))
+  expect_warning(
+    b <- specify_target(dgp, "teaching:test", control = target_control(contrast_weights = w)),
+    "conditional coefficient"
+  )
   e <- synthesis_effect(b)
   expect_equal(unname(e$weights), c(1, -1, -1, 1))
   expect_match(e$text, "teaching1 (usual = -0.5, new = 0.5), test1 (now = -0.5, later = 0.5)", fixed = TRUE)

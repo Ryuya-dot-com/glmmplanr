@@ -6,8 +6,8 @@
 #' binomial logit already specifies the response variation. Do not add the
 #' latent logistic variance as another random effect.
 #'
-#' @param design A [design_crossed()] or [design_testlet()] design. Alternatively,
-#'   pass one [study_reference()] object as the sole source of coefficients,
+#' @param design A [design_crossed()] design. Alternatively,
+#'   pass one `reference_data(kind = "study")` object as the sole source of coefficients,
 #'   SDs, link and citation.
 #' @param beta Named finite conditional logits, one per column of
 #'   `design$X_cells`. Include explicit zeros for absent terms. Name order
@@ -23,20 +23,27 @@
 #'   cell probabilities and optional `source` for [report_plan()].
 #'   Scalar SDs specify intercepts only. With positive slopes, the
 #'   default correlation is zero. For testlets, specify the testlet SD
-#'   explicitly via [calibrate_control()].
+#'   explicitly via `plan_control(stage = "calibration")`.
 #' @examples
 #' des <- design_crossed(list(mapping = c("one", "two")),
 #'   between_item = "mapping", contrast = "treatment")
-#' g <- dgp_from_parameters(des,
+#' g <- dgp_from(from = "parameters", des,
 #'   beta = c("(Intercept)" = log(8.50) + log(1.21), mapping2 = log(.57)),
 #'   subj_sd = sqrt(1), item_sd = sqrt(.27),
 #'   source = list(doi = "10.1017/S136672892510059X", table = "Table 5",
 #'                 profile = "Global training, bilingual participants"))
 #' g$target_cell_probs
-#' @export
+#' @keywords internal
+#' @usage NULL
+#' @section Parameters arguments:
+#' ```r
+#' dgp_from(from = "parameters", design, beta = NULL, subj_sd = NULL,
+#'   item_sd = NULL, source = NULL, chance = 0, corr_structure = 0,
+#'   control = plan_control(stage = "calibration"), trial_process = NULL)
+#' ```
 dgp_from_parameters <- function(design, beta = NULL, subj_sd = NULL, item_sd = NULL,
                                 source = NULL, chance = 0, corr_structure = 0,
-                                control = calibrate_control(), trial_process = NULL) {
+                                control = plan_control(stage = "calibration"), trial_process = NULL) {
   focal <- NULL
   if (inherits(design, "glmmplanr_study")) {
     if (!is.null(beta) || !is.null(subj_sd) || !is.null(item_sd) ||
@@ -52,7 +59,7 @@ dgp_from_parameters <- function(design, beta = NULL, subj_sd = NULL, item_sd = N
     design <- design$design
   }
   if (!inherits(design, "glmmplanr_design"))
-    cli::cli_abort("Supply a design or a reference from {.fn study_reference}.")
+    cli::cli_abort("Supply a design or a reference from {.code reference_data(kind = 'study')}.")
   cols <- colnames(design$X_cells)
   if (!is.numeric(beta) || !is.null(dim(beta)) || any(!is.finite(beta)) ||
       anyDuplicated(names(beta)) || !setequal(names(beta), cols)) {
@@ -61,7 +68,7 @@ dgp_from_parameters <- function(design, beta = NULL, subj_sd = NULL, item_sd = N
   check_parameter_source(source)
   if (design$has_testlet && inherits(control, "glmmplanr_calibrate_control") &&
       is.null(control$testlet_sd))
-    cli::cli_abort("Specify {.arg testlet_sd} in {.fn calibrate_control} for this design.")
+    cli::cli_abort("Specify {.arg testlet_sd} in {.code plan_control(stage = 'calibration')} for this design.")
   g <- build_calibrated_dgp(design, beta_input = beta[cols], chance = chance,
     subj_sd = subj_sd, item_sd = item_sd, corr_structure = corr_structure,
     control = control, trial_process = trial_process)
@@ -87,7 +94,7 @@ dgp_from_parameters <- function(design, beta = NULL, subj_sd = NULL, item_sd = N
 #'   1 (bilingual) or 2 (monolingual).
 #' @param estimates Use rounded printed values or the independent public-data
 #'   refit. Compare both sets of estimates in `parameters`.
-#' @return A `glmmplanr_study` for [dgp_from_parameters()]. `parameters`
+#' @return A `glmmplanr_study` for `dgp_from(from = "parameters")`. `parameters`
 #'   retains both sets of odds ratios, variances and interaction test statistics.
 #'   `beta` incorporates the numeric block and language offsets in the intercept.
 #'   `effect` selects the mapping-by-training interaction for Tables S2 and 4,
@@ -98,12 +105,19 @@ dgp_from_parameters <- function(design, beta = NULL, subj_sd = NULL, item_sd = N
 #' @references \doi{10.1017/S136672892510059X},
 #'   [study data](https://osf.io/mdth6/) and [analysis](https://osf.io/t7z2j/).
 #' @examples
-#' study <- study_reference("monaghan_2026")
-#' g <- dgp_from_parameters(study)
+#' study <- reference_data(kind = "study", "monaghan_2026")
+#' g <- dgp_from(from = "parameters", study)
 #' g$target_cell_probs
 #' scenarios <- scenario_dgps(g, effect_multiplier = c(half = .5, reported = 1))
 #' specify_target(g, effect = study$effect, scale = "logit")
-#' @export
+#' @keywords internal
+#' @usage NULL
+#' @section Study arguments:
+#' ```r
+#' reference_data(kind = "study", id, table = "S2", block = NULL,
+#'   language = c("bilingual", "monolingual"),
+#'   estimates = c("reported", "refit"))
+#' ```
 study_reference <- function(id, table = "S2", block = NULL,
                             language = c("bilingual", "monolingual"),
                             estimates = c("reported", "refit")) {
@@ -163,6 +177,11 @@ parameter_description <- function(dgp) {
   paste(c(
     if (length(src)) sprintf("Parameter source (%s).",
       paste(sprintf("%s = %s", names(src), unlist(src, use.names = FALSE)), collapse = ", ")),
+    if (length(p$formula)) sprintf("%s: %s.",
+      if (identical(p$from, "pilot")) "New pilot model" else "Supplied model", p$formula),
+    if (length(p$n_pairs)) sprintf(
+      "Observed participant-item pairs: %d. Planned presentations per assigned pair: %d.",
+      p$n_pairs, dgp$design$trials_per_pair),
     if (length(p)) sprintf(paste("Pilot fit (%s) used %d participants, %d items and %d trials.",
       "Fitted marginal probabilities were %s. %s Pilot estimation uncertainty was not propagated."),
       p$engine, p$n_subj, p$n_item, p$n_trials, format_cell_probs(p$fitted_probs),

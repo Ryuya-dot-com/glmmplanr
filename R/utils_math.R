@@ -66,9 +66,14 @@ gh_quad_1d <- function(n_nodes = 21L) {
 #' @param chance Lower asymptote (guessing probability \eqn{g \in [0, 1)}, e.g. `1/3` for 3AFC).
 #' @return Numeric vector on the conditional logit or probability scale.
 #' @examples
-#' eta <- mafc_qlogis(0.7, chance = 1/3)
-#' mafc_plogis(eta, chance = 1/3)
-#' @export
+#' eta <- convert_scale(to = "logit", 0.7, chance = 1/3)
+#' convert_scale(to = "probability", eta, chance = 1/3)
+#' @keywords internal
+#' @usage NULL
+#' @section Logit arguments:
+#' ```r
+#' convert_scale(to = "logit", p, chance = 0)
+#' ```
 mafc_qlogis <- function(p, chance = 0) {
   validate_chance(chance)
   if (any(is.na(p)) || any(p <= chance) || any(p >= 1)) {
@@ -80,7 +85,11 @@ mafc_qlogis <- function(p, chance = 0) {
 }
 
 #' @rdname mafc_qlogis
-#' @export
+#' @usage NULL
+#' @section Probability arguments:
+#' ```r
+#' convert_scale(to = "probability", eta, chance = 0)
+#' ```
 mafc_plogis <- function(eta, chance = 0) {
   validate_chance(chance)
   chance + (1 - chance) * stats::plogis(eta)
@@ -98,11 +107,16 @@ mafc_plogis <- function(eta, chance = 0) {
 #' @param ci_level Central interval probability mass (default `0.95`).
 #' @return Positive numeric scalar giving the random-effect SD on the conditional logit scale.
 #' @examples
-#' prob_range_to_sd(c(0.40, 0.85), chance = 1 / 3)
-#' @export
+#' convert_scale(to = "sd", c(0.40, 0.85), chance = 1 / 3)
+#' @keywords internal
+#' @usage NULL
+#' @section SD arguments:
+#' ```r
+#' convert_scale(to = "sd", prob_range, chance = 0, ci_level = 0.95)
+#' ```
 prob_range_to_sd <- function(prob_range, chance = 0, ci_level = 0.95) {
   validate_chance(chance)
-  if (!is.numeric(prob_range) || length(prob_range) != 2L || anyNA(prob_range)) {
+  if (!is.numeric(prob_range) || length(prob_range) != 2L || !is.null(dim(prob_range)) || anyNA(prob_range)) {
     cli::cli_abort("{.arg prob_range} must be a numeric vector of length 2: c(low, high).")
   }
   if (prob_range[1L] >= prob_range[2L]) {
@@ -123,9 +137,9 @@ prob_range_to_sd <- function(prob_range, chance = 0, ci_level = 0.95) {
     }
     cli::cli_abort(hints)
   }
-  if (!is.numeric(ci_level) || length(ci_level) != 1L || ci_level <= 0 || ci_level >= 1) {
-    cli::cli_abort("{.arg ci_level} must be a probability strictly between 0 and 1.")
-  }
+  if (!is.numeric(ci_level) || length(ci_level) != 1L || !is.null(dim(ci_level)) ||
+      !is.finite(ci_level) || ci_level <= 0 || ci_level >= 1)
+    cli::cli_abort("Use a single ci_level strictly between zero and one.")
   z_crit <- stats::qnorm(1 - (1 - ci_level) / 2)
   eta_bounds <- mafc_qlogis(prob_range, chance = chance)
   unname((eta_bounds[2L] - eta_bounds[1L]) / (2 * z_crit))
@@ -139,13 +153,23 @@ prob_range_to_sd <- function(prob_range, chance = 0, ci_level = 0.95) {
 #' @param ci_level Central interval probability mass (default `0.95`).
 #' @return Numeric vector `c(low, high)` of response probabilities.
 #' @examples
-#' sd_to_prob_range(sd = 0.5, intercept = qlogis(0.7))
-#' @export
+#' convert_scale(to = "range", sd = 0.5, intercept = qlogis(0.7))
+#' @keywords internal
+#' @usage NULL
+#' @section Range arguments:
+#' ```r
+#' convert_scale(to = "range", sd, intercept = 0, chance = 0, ci_level = 0.95)
+#' ```
 sd_to_prob_range <- function(sd, intercept = 0, chance = 0, ci_level = 0.95) {
   validate_chance(chance)
-  if (!is.numeric(sd) || length(sd) != 1L || is.na(sd) || sd < 0) {
+  if (!is.numeric(intercept) || length(intercept) != 1L || !is.null(dim(intercept)) || !is.finite(intercept))
+    cli::cli_abort("Use one finite conditional intercept.")
+  if (!is.numeric(sd) || length(sd) != 1L || !is.finite(sd) || !is.null(dim(sd)) || sd < 0) {
     cli::cli_abort("{.arg sd} must be a non-negative scalar.")
   }
+  if (!is.numeric(ci_level) || length(ci_level) != 1L || !is.null(dim(ci_level)) ||
+      !is.finite(ci_level) || ci_level <= 0 || ci_level >= 1)
+    cli::cli_abort("Use a single ci_level strictly between zero and one.")
   z_crit <- stats::qnorm(1 - (1 - ci_level) / 2)
   mafc_plogis(intercept + c(-z_crit, z_crit) * sd, chance = chance)
 }
@@ -532,4 +556,12 @@ classify_mc_threshold <- function(ci_lo, ci_hi, threshold) {
   } else {
     "indeterminate"
   }
+}
+
+# Searches start at nextRNGStream(seed). Reserve the initial stream for
+# validation and interleave conditions to preserve prefixes as nsim increases.
+validation_streams <- function(seed, nsim) {
+  base <- with_rng_stream(seed, get(".Random.seed", .GlobalEnv), kind = "L'Ecuyer-CMRG")
+  streams <- derive_rep_substreams(base, 2L * nsim)
+  list(null = streams[c(TRUE, FALSE)], planned = streams[c(FALSE, TRUE)])
 }

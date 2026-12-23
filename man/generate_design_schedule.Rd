@@ -30,10 +30,12 @@ a \code{component} if a chain of participants was scheduled to see them in commo
 Unscheduled items each form an isolated component.}
 }
 \value{
-A list containing the trial schedule data frame \code{trials} (with
+A \code{glmmplanr_schedule} list containing the trial data frame \code{trials} (with
 \code{subj_id}, \code{item_id}, optional \code{testlet_id}, \code{list_id}, \code{cell_id},
 \code{trial_id}, within-person \code{trial_position}, \code{block_id}, \code{schedule_id} and factor
-columns) plus row index mappings into \code{design$X_cells}.
+columns) plus row index mappings into \code{design$X_cells}. Use
+\link[=summary.glmmplanr_schedule]{the schedule summary} to check the assigned items
+and repetitions.
 }
 \description{
 Constructs the exact trial-by-trial layout (before optional random trial
@@ -43,5 +45,6 @@ passage/testlet nesting.
 \examples{
 des <- design_crossed(list(condition = c("a", "b")))
 schedule <- generate_design_schedule(des, n_subj = 4, n_item = 4)
+summary(schedule)
 head(schedule$trials)
 }

@@ -51,10 +51,17 @@
 #' @examples
 #' layouts <- data.frame(n_reference = c(5, 24), n_comparison = c(5, 24),
 #'                       words_a = c(3, 10), words_b = c(2, 10))
-#' direct <- evaluate_fixed_word_design(layouts,
+#' direct <- evaluate_design(type = "fixed_words", layouts,
 #'   post_prob = c(paired_association = .62, gap_filling = .67), nsim = 4)
 #' direct$summary[c("design_id", "condition", "valid", "attempted", "detected")]
-#' @export
+#' @keywords internal
+#' @usage NULL
+#' @section Fixed words arguments:
+#' ```r
+#' evaluate_design(type = "fixed_words", designs, post_prob = c(reference = .62,
+#'   comparison = .67), learner_sd = .8, word_sd = .6, width_pp = 8, nsim = 100L,
+#'   seed = 1L)
+#' ```
 evaluate_fixed_word_design <- function(designs, post_prob = c(reference = .62, comparison = .67),
                                        learner_sd = .8, word_sd = .6, width_pp = 8,
                                        nsim = 100L, seed = 1L) {

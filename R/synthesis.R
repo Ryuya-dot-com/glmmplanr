@@ -5,7 +5,7 @@
 #' report the observed estimate and its sampling standard error on this scale.
 #' For a robust plan this uses the scenario identified in its selected row.
 #'
-#' @param x A fixed-word direct plan from [evaluate_fixed_word_design()], or
+#' @param x A fixed-word direct plan from `evaluate_design(type = "fixed_words")`, or
 #'   a result of [specify_target()] or [optimize_sample_size()].
 #' @details Supply protocol descriptions in the optional `reporting` list of
 #'   [specify_target()]. The core fields are `outcome` (observation and scoring),

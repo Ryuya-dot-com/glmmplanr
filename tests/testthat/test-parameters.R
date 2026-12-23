@@ -82,7 +82,7 @@ test_that("log odds attenuation differs from a marginal null and survives report
   expect_identical(mods$half$Sigma_subj, g$Sigma_subj)
   expect_equal(mods$full$beta, g$beta)
   expect_equal(specify_target(mods$null,a$effect,"pp")$true_effect_target, .676668, tolerance=1e-5)
-  pp <- scenario_dgps(g, effect_diffs_pp = c(zero = 0))
+  pp <- scenario_dgps(g, cell_contrast_weights(g$design, a$effect), effect_diffs_pp = c(zero = 0))
   expect_equal(specify_target(pp$zero,a$effect,"pp")$true_effect_target, 0, tolerance=1e-8)
   expect_identical(pp$zero$source, g$source)
   expect_identical(sensitivity_dgps(g)[[1]]$source, g$source)

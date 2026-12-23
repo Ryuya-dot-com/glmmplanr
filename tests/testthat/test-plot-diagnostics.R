@@ -20,7 +20,7 @@ test_that("scenario plots use verified rates and identify full and partial prese
   expect_true(all(c("full\n8 items per participant", "partial\n4 items per participant") %in%
                   as.character(figure$data$scenario)))
   evaluated <- plan$robust$scenario_evaluations
-  detection <- subset(figure$data, panel == "Detection (%)")
+  detection <- subset(figure$data, panel == "Power (%)")
   expect_equal(detection$value, 100 * evaluated$power)
   expect_equal(detection$lo, 100 * evaluated$power_mc_lo)
   expect_equal(detection$hi, 100 * evaluated$power_mc_hi)
@@ -31,6 +31,20 @@ test_that("scenario plots use verified rates and identify full and partial prese
   expect_warning(ggplot2::ggplot_build(figure), NA)
   expect_error(plot(plan, type = "scenarios", candidates = data.frame(n_subj = 18L, n_item = 8L)),
                "verified scenario results")
+
+  for (goal in c("both", "joint", "rope")) {
+    other <- plan
+    other$spec$criterion <- goal
+    other$spec$ci_width <- 10
+    other$robust$scenario_evaluations$aipe_prob <- .56
+    other$robust$scenario_evaluations$joint_prob <- .43
+    other$robust$scenario_evaluations$rope_excl_prob <- .35
+    displayed <- plot(other, type = "scenarios", candidates = candidates)$data
+    panel <- switch(goal, both = "Width attainment (%)", joint = "Joint attainment (%)",
+                    rope = "ROPE exclusion (%)")
+    expected <- switch(goal, both = 56, joint = 43, rope = 35)
+    expect_equal(displayed$value[displayed$panel == panel], rep(expected, nrow(evaluated)))
+  }
 
   plan$robust$specs <- NULL
   expect_true("partial\n4 scheduled trials per participant" %in%
@@ -169,4 +183,47 @@ test_that("contour halo, single-point Pareto curve, and Rasch attainment labels 
   p_fb <- plot(fb)
   expect_warning(b_fb <- ggplot2::ggplot_build(p_fb), NA)
   expect_equal(b_fb$layout$panel_params[[1L]]$x$breaks, c(18, 26))
+})
+
+test_that("predicted rates follow the criterion and only confirmed pairs receive a diamond", {
+  d <- design_crossed(list(method = c("a", "b")))
+  g <- calibrate_dgp(d, c(a = .4, b = .6), subj_sd = .3, item_sd = .4)
+  sp <- specify_target(g, "method", scale = "pp", criterion = "joint",
+    ci_width = 10, prob_se_method = "joint_delta", control = target_control(ci_assurance = .7))
+  plan <- optimize_sample_size(sp, 16L, 8L, method = "grid", nsim_final = 3L,
+    seed = 11L, workers = 1L, verbose = FALSE, control = optimize_control(nsim_sensitivity = 0L))
+  expect_false(plan$feasible)
+  # Distinct values expose any accidental reuse of the power surface.
+  plan$surface$pred_power <- .95
+  plan$surface$pred_aipe_prob <- .65
+  plan$surface$pred_joint_prob <- .60
+  plan$surface$pred_rope_prob <- .45
+  rates <- list(power = .95, ci_width = .65, both = c(.95, .65), joint = .60, rope = .45)
+  diamond <- function(p) any(vapply(ggplot2::ggplot_build(p)$data,
+    function(layer) any(layer$shape == 23, na.rm = TRUE), logical(1)))
+  for (goal in names(rates)) {
+    plan$spec$criterion <- goal
+    p <- plot(plan)
+    expect_equal(p$data$prediction, rates[[goal]])
+    expect_false(diamond(p))
+    expect_null(p$labels$title)
+    if (goal == "both") {
+      expect_match(as.character(p$data$panel[1L]), "80%", fixed = TRUE)
+      expect_match(as.character(p$data$panel[2L]), "70%", fixed = TRUE)
+    }
+  }
+  expect_equal(plot(plan, metric = "power")$data$prediction, .95)
+  expect_equal(plot(plan, metric = "ci_width")$data$prediction, plan$surface$pred_ci_width)
+  expect_false(diamond(plot(plan, type = "pareto")))
+  if (requireNamespace("plotly", quietly = TRUE)) {
+    traces <- plotly::plotly_build(plot(plan, type = "surface3d"))$x$data
+    expect_equal(as.numeric(traces[[1L]]$z), .45)
+    expect_match(traces[[1L]]$text[1L], "ROPE exclusion 45.0%", fixed = TRUE)
+    expect_false(any(vapply(traces, function(t) identical(t$mode, "markers"), logical(1))))
+  }
+  plan$feasible <- TRUE
+  plan$optimal$decision_status <- "pass"
+  plan$pareto_frontier <- plan$optimal
+  expect_true(diamond(plot(plan)))
+  expect_true(diamond(plot(plan, type = "pareto")))
 })

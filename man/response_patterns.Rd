@@ -12,7 +12,7 @@ Missing responses are omitted from the observed count.}
 
 \item{participant, item}{Participant and item identifiers, one per response.
 Supply factors with all planned levels to include units with no trial rows.
-The \code{subj} and \code{item} factors from \code{\link[=simulate_dgp_data]{simulate_dgp_data()}} retain these levels.}
+The \code{subj} and \code{item} factors from \code{\link[=simulate.glmmplanr_dgp]{simulate.glmmplanr_dgp()}} retain these levels.}
 }
 \value{
 A data frame with one row per unit with \code{unit}, \code{id}, \code{n_observed}, \code{n_correct}, and
@@ -28,7 +28,7 @@ Crossed GLMM fits keep the observed responses of all-correct and
 all-incorrect participants and items. A whole \emph{experimental cell} with
 one response category has a different consequence for unpenalized
 estimation. See \code{\link[=specify_target]{specify_target()}} for that case and
-\code{\link[=plan_rasch_fixed_bank]{plan_rasch_fixed_bank()}} for person and item scores in Rasch calibration.
+\code{plan_rasch(bank = "fixed")} for person and item scores in Rasch calibration.
 }
 \examples{
 response_patterns(c(1, 1, 0, NA), factor(c("A", "A", "B", "C")),

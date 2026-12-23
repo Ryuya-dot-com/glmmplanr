@@ -358,20 +358,6 @@ design_crossed <- function(
   )
 }
 
-#' Group Items by Passage or Shared Stimulus
-#'
-#' Use a testlet when several items share a passage, image or other stimulus.
-#' Each testlet has `testlet_size` items. Use [calibrate_dgp()] with
-#' [calibrate_control()] to specify how responses vary across testlets.
-#'
-#' @inheritParams design_crossed
-#' @param testlet_size Integer \eqn{\ge 2} giving the number of items nested per
-#'   passage/testlet (default `4`).
-#' @return An object of class `"glmmplanr_design"`.
-#' @examples
-#' des <- design_testlet(list(condition = c("a", "b")), testlet_size = 4L)
-#' des$k_item
-#' @export
 design_testlet <- function(
   factors,
   testlet_size = 4L,
@@ -526,13 +512,16 @@ valid_multiples <- function(n_range, k, arg_name = "n_range") {
 #'   item. `n_scheduled` counts trials before missingness or dropout. Items share
 #'   a `component` if a chain of participants was scheduled to see them in common.
 #'   Unscheduled items each form an isolated component.
-#' @return A list containing the trial schedule data frame `trials` (with
+#' @return A `glmmplanr_schedule` list containing the trial data frame `trials` (with
 #'   `subj_id`, `item_id`, optional `testlet_id`, `list_id`, `cell_id`,
 #'   `trial_id`, within-person `trial_position`, `block_id`, `schedule_id` and factor
-#'   columns) plus row index mappings into `design$X_cells`.
+#'   columns) plus row index mappings into `design$X_cells`. Use
+#'   [the schedule summary][summary.glmmplanr_schedule] to check the assigned items
+#'   and repetitions.
 #' @examples
 #' des <- design_crossed(list(condition = c("a", "b")))
 #' schedule <- generate_design_schedule(des, n_subj = 4, n_item = 4)
+#' summary(schedule)
 #' head(schedule$trials)
 #' @export
 generate_design_schedule <- function(design, n_subj, n_item, strict = TRUE, diagnostics = FALSE) {
@@ -727,7 +716,7 @@ generate_design_schedule <- function(design, n_subj, n_item, strict = TRUE, diag
       stringsAsFactors = FALSE
     )
   }
-  stamp_schedule(schedule)
+  structure(stamp_schedule(schedule), class = "glmmplanr_schedule")
 }
 
 # Identify the actual assignments, including wave membership and factor labels.
@@ -811,27 +800,17 @@ item_components <- function(trials, n_item) {
   vapply(seq_len(n_item), root, integer(1))
 }
 
-#' Compute Exact Scheduled Trials and Post-Attrition Expected Observations
-#'
-#' Computes scheduled trial counts directly from the experimental allocation
-#' (`N_subj * N_item` for Latin-square / between-unit designs; `N_subj * N_item * K_rep`
-#' for full crossed designs). With partial presentation, `items_per_subject`
-#' replaces the bank size in both formulas. The design tracks expected post-attrition observations
-#' separately. Expected observations are rounded to the nearest whole trial.
-#'
-#' @param design A `"glmmplanr_design"` object.
-#' @param n_subj Integer scalar or vector of subject counts.
-#' @param n_item Integer scalar or vector of item counts.
-#' @return Integer vector matching `n_subj` and `n_item`.
-#' @examples
-#' des <- design_crossed(list(), attrition = 0.1)
-#' compute_scheduled_trials(des, 20, 10)
-#' compute_expected_trials(des, 20, 10)
-#' @export
 compute_scheduled_trials <- function(design, n_subj, n_item) {
   if (!inherits(design, "glmmplanr_design")) {
     cli::cli_abort("{.arg design} must be a {.cls glmmplanr_design} object.")
   }
+  for (x in list(n_subj, n_item)) {
+    if (!is.numeric(x) || !is.null(dim(x)) || !length(x) ||
+        any(!is.finite(x) | x < 1 | x > .Machine$integer.max | x != floor(x)))
+      cli::cli_abort("Participant and item counts must be positive integers.")
+  }
+  if (length(n_subj) != length(n_item) && min(length(n_subj), length(n_item)) != 1L)
+    cli::cli_abort("Use equal lengths or a single common count.")
   mult <- if (!is.null(design$trials_per_pair)) design$trials_per_pair else 1L
   if (!is.null(design$items_per_subject)) {
     if (any(n_item < design$items_per_subject)) {
@@ -839,11 +818,11 @@ compute_scheduled_trials <- function(design, n_subj, n_item) {
     }
     n_item <- rep.int(design$items_per_subject, length(n_item))
   }
-  as.integer(round(as.numeric(n_subj) * as.numeric(n_item) * as.numeric(mult)))
+  counts <- as.numeric(n_subj) * as.numeric(n_item) * as.numeric(mult)
+  if (any(counts > .Machine$integer.max)) cli::cli_abort("Too many scheduled trials.")
+  as.integer(round(counts))
 }
 
-#' @rdname compute_scheduled_trials
-#' @export
 compute_expected_trials <- function(design, n_subj, n_item) {
   sched <- compute_scheduled_trials(design, n_subj, n_item)
   as.integer(round(as.numeric(sched) * (1 - design$attrition) * (1 - dropout_rate(design))))
@@ -928,7 +907,9 @@ print.glmmplanr_design <- function(x, ...) {
   alloc_note <- if (length(x$factor_names) == 0L) {
     "single cell; intercept-only"
   } else if (x$trials_per_pair > 1L) {
-    sprintf("each participant sees each item repeatedly (%d times)", x$trials_per_pair)
+    sprintf("each assigned item appears %d times per participant", x$trials_per_pair)
+  } else if (!is.null(x$items_per_subject)) {
+    "each assigned item appears once per participant"
   } else if (length(x$ls_factors) > 0L) {
     sprintf("each participant sees each item once; %d lists rotate within-pair conditions", x$n_ls_lists)
   } else if (length(x$between_subj) > 0L && length(x$between_item) == 0L) {

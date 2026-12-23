@@ -74,7 +74,7 @@ test_that("calibration preserves a fresh and a Box-Muller caller, including the 
     d <- design_crossed(list())
     if (exists(".Random.seed", .GlobalEnv, inherits = FALSE)) rm(".Random.seed", envir = .GlobalEnv)
     model <- calibrate_dgp(d, .6, subj_sd = .4, item_sd = .3,
-                           control = calibrate_control(check_nsim = 20L))
+                           control = plan_control(stage = "calibration", check_nsim = 20L))
     empty <- !exists(".Random.seed", .GlobalEnv, inherits = FALSE)
     set.seed(18, normal.kind = "Box-Muller")
     expected <- rnorm(2)
@@ -82,7 +82,7 @@ test_that("calibration preserves a fresh and a Box-Muller caller, including the 
     first <- rnorm(1)
     before <- .Random.seed
     copy <- calibrate_dgp(d, .6, subj_sd = .4, item_sd = .3,
-                          control = calibrate_control(check_nsim = 20L))
+                          control = plan_control(stage = "calibration", check_nsim = 20L))
     preserved <- identical(.Random.seed, before) && identical(c(first, rnorm(1)), expected)
     set.seed(18, normal.kind = "Inversion")
     sample.int(.Machine$integer.max, 1L)
@@ -158,8 +158,8 @@ test_that("chance and probability validation messages guide common beginner inpu
   out3 <- paste(testthat::capture_messages(capture.output(print(dgp3))), collapse = "\n")
   expect_match(out3, "guessing-adjusted logit", fixed = TRUE)
 
-  expect_error(calibrate_dgp(des, c(a = 0.5, b = 0.6), subj_sd = 0.5, item_sd = 0.5, control = list()), "calibrate_control")
-  expect_error(specify_target(dgp0, "cond", control = list()), "target_control")
-  expect_error(optimize_sample_size(sp0, 12, 8, control = list()), "optimize_control")
+  expect_error(calibrate_dgp(des, c(a = 0.5, b = 0.6), subj_sd = 0.5, item_sd = 0.5, control = list()), "plan_control")
+  expect_error(specify_target(dgp0, "cond", control = list()), "plan_control")
+  expect_error(optimize_sample_size(sp0, 12, 8, control = list()), "plan_control")
 })
 

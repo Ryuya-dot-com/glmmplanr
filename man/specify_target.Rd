@@ -2,7 +2,7 @@
 % Please edit documentation in R/specify.R
 \name{specify_target}
 \alias{specify_target}
-\title{Specify Target Effect, Scale, Evaluation Criteria, and Estimation Strategy}
+\title{Specify a Target for Detection, Precision or ROPE Exclusion}
 \usage{
 specify_target(
   dgp,
@@ -15,8 +15,10 @@ specify_target(
   engine = c("bayes_laplace", "cpp_laplace", "lme4", "lme4_fast", "glmmTMB", "stan_hmc"),
   analysis_re = c("match_dgp", "maximal", "uncorrelated", "intercept_only"),
   prob_se_method = c("bootstrap", "joint_delta"),
-  control = target_control(),
-  reporting = NULL
+  control = plan_control(stage = "target"),
+  reporting = NULL,
+  ...,
+  minimum = NULL
 )
 }
 \arguments{
@@ -34,7 +36,7 @@ attainment via \code{\link[=validate_design_point]{validate_design_point()}} or 
 (no zero-difference null applies). Variance components and individual
 scores require a separate analysis.}
 
-\item{scale}{Scale on which detection, precision (\code{ci_width}) and equivalence (\code{rope})
+\item{scale}{Scale on which detection, precision (\code{ci_width}) and ROPE exclusion (\code{rope})
 targets are expressed and evaluated:
 \itemize{
 \item \code{"logit"} (default): Conditional log-odds scale.
@@ -50,7 +52,7 @@ at most 10 percentage points, such as \verb{+5.0 pp [0.0, 10.0]}).
 \item \code{"power"}: Statistical power \eqn{\ge} \code{power_min}.
 \item \code{"ci_width"}: Precision / AIPE criterion requiring the \code{(1 - alpha)}
 interval width to be \eqn{\le} \code{ci_width} with probability \eqn{\ge}
-\code{ci_assurance} (set in \code{\link[=target_control]{target_control()}}).
+\code{ci_assurance} (set in \code{plan_control(stage = "target")}).
 \item \code{"both"}: Requires both statistical power \eqn{\ge} \code{power_min} and
 interval width criterion (\code{ci_width}), assessed separately.
 \item \code{"joint"}: Probability of detecting the effect and meeting the width bound
@@ -59,14 +61,16 @@ in the same replication must reach \code{power_min}.
 is \eqn{\ge} \code{power_min}.
 Probability-scale targets with weights of only one sign do not define a
 zero-difference null; use \code{"ci_width"} or an explicit \code{"rope"} for these
-targets. \code{"power"}, \code{"both"} and \code{"joint"} require both signs.
+targets. The region must overlap the attainable range of the target.
+Excluding a region does not establish equivalence. \code{"power"}, \code{"both"} and \code{"joint"} require both signs.
 }}
 
 \item{power_min}{Minimum target power (or ROPE exclusion probability),
-default \code{0.80}.}
+omitted for \code{criterion = "ci_width"}. For detection the
+default is \code{0.80}.}
 
 \item{ci_width}{Maximum target \code{(1 - alpha)} confidence/credible interval
-width \eqn{w_{\max}} in units matching \code{scale} (\code{logit} when
+width \eqn{w_{\max}}. Supply one finite positive number in units matching \code{scale} (\code{logit} when
 \code{scale = "logit"}, percentage points \verb{0..100} when \code{scale = "pp"}, or
 probability \verb{0..1} when \code{scale = "prob"}).}
 
@@ -93,19 +97,24 @@ covariance objective or exact joint Half-t/LKJ MAP estimation.}
 \code{"match_dgp"} (default; automatically fits \code{"intercept_only"} if \code{dgp} has
 no non-zero random slopes, \code{"uncorrelated"} if slopes have zero
 correlations, or \code{"maximal"} otherwise), \code{"maximal"}, \code{"uncorrelated"}, or
-\code{"intercept_only"}.}
+\code{"intercept_only"}. Automatic selection applies one structure across groups.
+Check \code{formula(spec)} when only some eligible slopes have positive SDs.}
 
 \item{prob_se_method}{Standard-error method for marginal probability-scale
 contrasts during verification.
 \itemize{
 \item \code{"bootstrap"} (default): Parametric bootstrap refits (\code{prob_boot} draws
-in \code{\link[=target_control]{target_control()}}) for each simulated study.
+in \code{plan_control(stage = "target")}) for each simulated study.
 \item \code{"joint_delta"}: Analytical Gauss-Hermite delta method propagating joint
 uncertainty in fixed effects \eqn{\beta} and random-effect log-SDs
 \eqn{\theta = \log \tau} (also used automatically during initial screening).
+For \code{lme4}, \code{lme4_fast} and \code{glmmTMB}, missing log-SD variances are
+approximated by \code{1 / max(1, 0.8 * G)} for G observed groups, without
+fixed-effect/log-SD cross terms. Check coverage at the intended design.
+Stan intervals use a normal approximation from posterior means and SDs.
 }}
 
-\item{control}{Control list created by \code{\link[=target_control]{target_control()}} holding advanced
+\item{control}{Control list created by \code{plan_control(stage = "target")} holding advanced
 settings (\code{prob_estimand}, \code{contrast_weights}, \code{ci_assurance}, \code{rope},
 \code{failure_policy}, \code{min_valid_rate}, \code{mc_conf_level}, \code{stage1_engine},
 \code{stage1_re}, \code{on_singular}, \code{analysis_link}, \code{lkj_eta}, \code{prior_beta_sd},
@@ -114,6 +123,16 @@ settings (\code{prob_estimand}, \code{contrast_weights}, \code{ci_assurance}, \c
 \item{reporting}{Optional named list of protocol descriptions (one string
 per field) for the future evidence synthesis. See \code{\link[=synthesis_effect]{synthesis_effect()}}
 for field names. These descriptions accompany the numerical specification.}
+
+\item{...}{Unused. Supply \code{minimum} by its full name.}
+
+\item{minimum}{Optional named rates strictly between 0 and 1. Use
+\code{c(detection = .80)} for detection, \code{c(precision = .95)} for width,
+\code{c(detection = .80, precision = .95)} for two separate checks or
+\code{c(joint = .80)} for success on both in the same replication. State
+\code{scale} explicitly. For precision or joint success supply the full
+\code{ci_width} in those units. Omit \code{criterion}, \code{power_min} and
+\code{plan_control(stage = "target", ci_assurance = ...)} when using this argument.}
 }
 \value{
 An S3 object of class \code{"glmmplanr_spec"}.
@@ -135,10 +154,17 @@ In either search, verification with the default bootstrap can take 99 refits
 per simulated study. To check one selected pair with bootstrap intervals,
 specify the final method and call \code{\link[=validate_design_point]{validate_design_point()}} with a fresh seed.
 \code{\link[=formula]{formula()}} and \code{\link[=family]{family()}} give the planned model structure and analysis link.
+
+Print the specification before running a search. Check which cells enter
+the comparison, its sign, the interval level, and the uncertainty method.
+At a single occasion, give the two cells weights +1 and -1 and set all
+other weights to zero. A method coefficient can instead average across
+occasions or refer to the baseline occasion, depending on the coding.
 }
 \examples{
 des <- design_crossed(list(condition = c("a", "b")))
 dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
-spec <- specify_target(dgp, "condition", scale = "pp", criterion = "ci_width", ci_width = 12)
+spec <- specify_target(dgp, "condition", scale = "pp", minimum = c(precision = .95),
+                       ci_width = 12)
 spec$true_effect_target
 }

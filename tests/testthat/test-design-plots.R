@@ -50,6 +50,13 @@ test_that("synthesis plots compare saved candidates with their own eligibility r
   conditional <- make_plan(sp, d)
   candidates <- list(effective = legacy, conditional = conditional)
   p <- plot_meta_designs(candidates)
+  compare <- list(conditional = conditional)
+  expect_identical(plot(current, label = "effective", compare = compare)$data, p$data)
+  expect_identical(plot(current, "null", label = "effective", compare = compare)$data,
+                   plot_meta_designs(candidates, "null")$data)
+  expect_error(plot(current, label = "conditional", compare = compare), "named list")
+  expect_error(plot(current, compare = unname(compare)), "named list")
+  expect_error(plot(current, compar = compare), "compare")
   expect_match(p$labels$x, "Wilson")
   expect_true(any(grepl("90% MC", levels(p$data$candidate))))
   expect_true(any(grepl("95% MC", levels(p$data$candidate))))

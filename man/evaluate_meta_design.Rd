@@ -3,18 +3,6 @@
 \name{evaluate_meta_design}
 \alias{evaluate_meta_design}
 \title{Evaluate a Specified Set of Independent Participant-by-Item Studies}
-\usage{
-evaluate_meta_design(
-  spec,
-  studies,
-  tau = 0,
-  nsim = 100L,
-  seed = 1L,
-  min_studies = nrow(studies),
-  workers = 1L,
-  parallel_backend = c("auto", "mirai", "multicore", "sequential")
-)
-}
 \arguments{
 \item{spec}{A \code{\link[=specify_target]{specify_target()}} specification for the common primary-study
 design, estimand, analysis and decision criterion. The width threshold
@@ -50,7 +38,7 @@ study counts and failure messages, normalized study sizes and scheduled
 trial burdens (\code{studies}), the primary-study \code{effect}, and the settings.
 \code{\link[=report_plan]{report_plan()}} describes the protocol, assumptions, study allocations,
 thresholds and results from the saved object.
-Use \code{\link[=plot_meta_designs]{plot_meta_designs()}} to plot one or more saved candidates.
+Use \code{plot(x, compare = list(Alternative = y))} to compare saved candidates.
 }
 \description{
 Each row represents a new study drawing its own participants and items from
@@ -76,12 +64,22 @@ failure policy. Coverage and mean width use successful syntheses.
 Wilson intervals quantify Monte Carlo uncertainty. Decision status
 applies only to the planned condition and is pointwise for this design.
 }
+\section{Meta arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{evaluate_design(type = "meta", spec, studies, tau = 0, nsim = 100L, seed = 1L,
+  min_studies = nrow(studies), workers = 1L,
+  parallel_backend = c("auto", "mirai", "multicore", "sequential"))
+}\if{html}{\out{</div>}}
+}
+
 \examples{
 des <- design_crossed(list(condition = c("A", "B")), allocation = "latin_square")
 dgp <- calibrate_dgp(des, c(.45, .55), subj_sd = .4, item_sd = .3)
 spec <- specify_target(dgp, "condition", scale = "pp", prob_se_method = "joint_delta")
 if (requireNamespace("metafor", quietly = TRUE)) {
   studies <- data.frame(n_subj = c(24, 32, 40), n_item = c(12, 16, 16))
-  evaluate_meta_design(spec, studies, tau = .15, nsim = 2)$summary
+  evaluate_design(type = "meta", spec, studies, tau = .15, nsim = 2)$summary
 }
 }
+\keyword{internal}

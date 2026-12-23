@@ -18,9 +18,9 @@ as.data.frame.glmmplanr_result <- function(x, row.names = NULL, optional = FALSE
 
 #' Summarize simulated performance for a study design
 #'
-#' @param object,x A result from [evaluate_fixed_word_design()],
-#'   [evaluate_prepost_design()], [evaluate_meta_design()], or
-#'   [evaluate_prepost_meta_design()].
+#' @param object,x A result from `evaluate_design(type = "fixed_words")`,
+#'   `evaluate_design(type = "prepost")`, `evaluate_design(type = "meta")`, or
+#'   `evaluate_design(type = "prepost_meta")`.
 #' @param ... Reserved for method extensions.
 #' @param digits Number of significant digits for printing.
 #' @return `summary()` returns the stored, unrounded performance table, including the
@@ -92,7 +92,7 @@ print.glmmplanr_prepost_meta <- function(x, digits = 4L, ...) {
 #' Inspect and plot Rasch planning results
 #'
 #' @name rasch_plan_methods
-#' @param x,object A result from [plan_rasch_fixed_bank()] or [plan_rasch_precision()].
+#' @param x,object A result from `plan_rasch(bank = "fixed")` or `plan_rasch(bank = "sampled")`.
 #' @param row.names,optional Arguments to the data frame method.
 #' @param type The default shows attainment for a fixed bank and decisions at
 #'   the tested participant/item pairs for random items. Use `"items"` for
@@ -109,7 +109,7 @@ print.glmmplanr_prepost_meta <- function(x, digits = 4L, ...) {
 #'   Figures use [ggplot2::theme_bw()]. Add [ggplot2::labs()] to supply your
 #'   own title or caption.
 #' @examples
-#' bank <- plan_rasch_fixed_bank(c(-1, 0, 1), 20L, c(difficulty = .5), nsim = 4L)
+#' bank <- plan_rasch(bank = "fixed", c(-1, 0, 1), 20L, c(difficulty = .5), nsim = 4L)
 #' subset(as.data.frame(bank), target == "joint")
 #' plot(bank, type = "items", metric = "bias")
 NULL
@@ -124,6 +124,17 @@ as.data.frame.glmmplanr_rasch <- function(x, row.names = NULL, optional = FALSE,
 #' @export
 summary.glmmplanr_rasch <- function(object, ...) {
   as.data.frame(object)
+}
+
+rasch_dropout_text <- function(x) {
+  note <- "Ability requires scores for all recruits. Any participant dropout counts as a miss."
+  n <- sort(unique(x$summary$n_subj))
+  upper <- (1 - x$participant_dropout)^n
+  i <- which(upper < x$assurance)[1L]
+  if (is.na(i)) return(note)
+  paste(note, sprintf(paste0("At %d recruits, the probability of retaining everyone is %.6g%%. ",
+    "The required %g%% is unreachable at this or any larger sample size, ",
+    "regardless of the simulation interval."), n[i], 100 * upper[i], 100 * x$assurance))
 }
 
 rasch_decision_text <- function(x) {
@@ -147,6 +158,19 @@ print.glmmplanr_rasch <- function(x, ...) {
   cat(if (is.null(x$item_summary)) "Random-item" else "Fixed-bank",
       "Rasch plan | Joint assurance target", sprintf("%g%%\n", 100 * x$assurance))
   cat(rasch_decision_text(x), "\n")
+  if (!is.null(x$item_summary)) {
+    if ("difficulty_max_abs_error" %in% names(x$max_error))
+      cat("Maximum absolute difficulty error across all items:",
+          x$max_error[["difficulty_max_abs_error"]], "logits\n")
+    if ("difficulty" %in% names(x$max_error))
+      cat("Difficulty RMSE across the bank:", x$max_error[["difficulty"]], "logits\n")
+    if (isTRUE(x$items_per_subject < length(x$item_difficulties)))
+      cat(sprintf("Each person receives an independent draw of %d of %d items. Check item_summary.\n",
+                  x$items_per_subject, length(x$item_difficulties)))
+  }
+  if ("ability" %in% names(x$max_error) && isTRUE(x$participant_dropout > 0)) {
+    cat(rasch_dropout_text(x), "\n")
+  }
   cols <- c("n_subj", "n_item", "n_valid_fit", "n_evaluable", "n_met", "nsim",
             "mc_lo", "mc_hi", "decision")
   print(utils::head(joint[cols], 10L), digits = 3, row.names = FALSE)
@@ -180,6 +204,9 @@ rasch_report <- function(x) {
   }
   if (length(sched_parts) > 0L) {
     setup <- paste(setup, sprintf("Schedule/missingness settings: %s.", paste(sched_parts, collapse = ", ")))
+  }
+  if ("ability" %in% names(x$max_error) && isTRUE(x$participant_dropout > 0)) {
+    setup <- paste(setup, rasch_dropout_text(x))
   }
   # Report the smallest passing bank design or the non-dominated random-item pairs.
   # Without a pass, identify the tested candidate with the largest lower bound.
@@ -337,13 +364,17 @@ analysis_description <- function(sp) {
     sp$engine
   }
   method <- if (stan) {
-    "posterior draws"
+    "normal approximation using the posterior mean and SD"
   } else if (sp$scale == "logit") {
     "coefficient standard error"
   } else if (sp$prob_estimand == "conditional") {
     "conditional delta method"
   } else if (identical(sp$prob_se_method, "joint_delta")) {
-    "joint delta method"
+    if (sp$engine %in% c("lme4", "lme4_fast", "glmmTMB")) {
+      "joint delta approximation using group counts for log-SD variances and omitting fixed-effect/log-SD cross terms"
+    } else {
+      "joint delta method"
+    }
   } else {
     sprintf("parametric bootstrap (%d refits per successful replication)", if (is.null(sp$prob_boot)) 99L else sp$prob_boot)
   }

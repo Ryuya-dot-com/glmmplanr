@@ -8,11 +8,14 @@
 #' 100, excluding duplicated participant-item pairs). These examples describe
 #' the selected populations, materials and scoring. They are not task norms.
 #'
-#' @seealso [study_reference()] for published condition effects and matched refits.
+#' @seealso `reference_data(kind = "study")` for published condition effects and matched refits.
 #' @param task Optional `"l2_vocabulary"`, `"3afc"` or `"lexical_decision"`.
 #' @param format Optional format within a task. See the unfiltered table.
 #' @return A data frame. `observed` is the proportion correct. `cell_probs`
-#'   averages fitted probabilities over both random effects. The SDs are
+#'   averages fitted probabilities over both random effects. Each row
+#'   describes a task or format. `item_sd` measures spread across items.
+#'   Calibrating a fixed bank requires individual item difficulties instead.
+#'   The SDs are
 #'   conditional logits with approximate observed-Hessian SEs. Each
 #'   `*_prob_range` list column gives a central 95% interval varying only
 #'   that random intercept at the fitted fixed intercept. These intervals
@@ -22,11 +25,16 @@
 #'   these estimates, see the public accuracy models section of
 #'   `vignette("validation-and-scope", package = "glmmplanr")`.
 #' @examples
-#' ref <- parameter_reference("l2_vocabulary", "recall")
+#' ref <- reference_data(kind = "task", "l2_vocabulary", "recall")
 #' g <- calibrate_dgp(design_crossed(list()), ref$cell_probs,
 #'   chance = ref$chance, subj_sd = ref$subj_sd, item_sd = ref$item_sd)
 #' ref$subj_prob_range[[1]]
-#' @export
+#' @keywords internal
+#' @usage NULL
+#' @section Task arguments:
+#' ```r
+#' reference_data(kind = "task", task = NULL, format = NULL)
+#' ```
 parameter_reference <- function(task = NULL, format = NULL) {
   d <- utils::read.csv(system.file("extdata", "parameter_references.csv",
                                   package = "glmmplanr", mustWork = TRUE))
@@ -54,6 +62,14 @@ parameter_reference <- function(task = NULL, format = NULL) {
 #' varying within-cell covariates, zero inflation and testlets are unsupported.
 #' Changing the planned allocation requires compatible grouping and slopes.
 #'
+#' The pilot route fits the design's fixed effects and their interactions
+#' with two random intercepts. Additional adjustment variables in the data
+#' are ignored. Use the fit route to retain an adjusted predictor. Include
+#' all predictors needed to identify the fitted value for each design cell.
+#' Compare the printed source formula and observed pairs with the planned
+#' presentations. Repeated observations in the pilot do not set the number
+#' of presentations in a new schedule.
+#'
 #' @param fit A converged binomial logit `lme4::glmer()` or `glmmTMB` fit.
 #'   Models using [mafc_binomial()] in lme4 retain their guessing floor.
 #' @param design A design from [design_crossed()].
@@ -67,8 +83,8 @@ parameter_reference <- function(task = NULL, format = NULL) {
 #' @param response Binary response column name.
 #' @param chance Guessing floor for the pilot model.
 #' @inheritParams dgp_from_parameters
-#' @return A calibrated DGP. `dgp_from_pilot()` fits crossed random intercepts.
-#'   Fit slopes explicitly and use `dgp_from_fit()` when slopes are required.
+#' @return A calibrated DGP. `dgp_from(from = "pilot")` fits crossed random intercepts.
+#'   Fit slopes explicitly and use `dgp_from(from = "fit")` when slopes are required.
 #'   The `pilot` entry records the fitting engine, sample counts, fitted
 #'   marginal probabilities and any replacement probabilities. The optional
 #'   `source` and this summary carry through scenarios to [report_plan()].
@@ -76,10 +92,16 @@ parameter_reference <- function(task = NULL, format = NULL) {
 #' @examples
 #' d <- design_crossed(list(situ = c("other", "self")), "between_item")
 #' pilot <- transform(lme4::VerbAgg, y = r2 == "Y")
-#' g <- dgp_from_pilot(pilot, d, participant = "id", item = "item",
+#' g <- dgp_from(from = "pilot", pilot, d, participant = "id", item = "item",
 #'                     source = list(data = "lme4 Verbal Aggression", score = "r2 == Y"))
 #' g$target_cell_probs
-#' @export
+#' @keywords internal
+#' @usage NULL
+#' @section Fit arguments:
+#' ```r
+#' dgp_from(from = "fit", fit, design, participant = "subj", item = "item",
+#'   cell_probs = NULL, trial_process = NULL, source = NULL)
+#' ```
 dgp_from_fit <- function(fit, design, participant = "subj", item = "item",
                          cell_probs = NULL, trial_process = NULL, source = NULL) {
   check_parameter_source(source)
@@ -140,8 +162,13 @@ dgp_from_fit <- function(fit, design, participant = "subj", item = "item",
   if (anyNA(first)) cli::cli_abort("Pilot data must represent every design cell.")
   for (name in design$between_subj) check_observed_assignment(mf[[participant]], design$cells[[name]][cid], name, "participant")
   for (name in design$between_item) check_observed_assignment(mf[[item]], design$cells[[name]][cid], name, "item")
-  if (any(abs(X - X[first[cid], , drop = FALSE]) > 1e-9)) {
-    cli::cli_abort("Fixed predictors must be constant within each design cell.")
+  varies <- colSums(abs(X - X[first[cid], , drop = FALSE]) > 1e-9) > 0L
+  if (any(varies)) {
+    cli::cli_abort(c(
+      "Fixed predictors must be constant within each design cell.",
+      "x" = "Varying model columns: {.val {colnames(X)[varies]}}.",
+      "i" = "Check the design factors. The pilot route would fit a new model."
+    ))
   }
   mu <- as.numeric(X[first, , drop = FALSE] %*% beta)
   transform_group <- function(name, basis) {
@@ -176,6 +203,8 @@ dgp_from_fit <- function(fit, design, participant = "subj", item = "item",
   original$beta <- fitted_beta
   g$source <- source
   g$pilot <- list(engine = if (inherits(fit, "glmerMod")) "lme4" else "glmmTMB",
+    from = "fit", formula = deparse1(stats::formula(fit)),
+    n_pairs = sum(!duplicated(mf[c(participant, item)])),
     n_subj = length(unique(mf[[participant]])), n_item = length(unique(mf[[item]])),
     n_trials = nrow(mf),
     fitted_probs = stats::setNames(dgp_cell_probabilities(original, "marginal"), design$cells$cell_name),
@@ -184,7 +213,13 @@ dgp_from_fit <- function(fit, design, participant = "subj", item = "item",
 }
 
 #' @rdname dgp_from_fit
-#' @export
+#' @usage NULL
+#' @section Pilot arguments:
+#' ```r
+#' dgp_from(from = "pilot", data, design, response = "y",
+#'   participant = "subj_id", item = "item_id", chance = 0, cell_probs = NULL,
+#'   trial_process = NULL, source = NULL)
+#' ```
 dgp_from_pilot <- function(data, design, response = "y", participant = "subj_id",
                            item = "item_id", chance = 0, cell_probs = NULL,
                            trial_process = NULL, source = NULL) {
@@ -198,5 +233,7 @@ dgp_from_pilot <- function(data, design, response = "y", participant = "subj_id"
   for (fn in design$factor_names) tr[[fn]] <- design$cells[[fn]][tr$cell_id]
   form <- stats::update(design$fixed_rhs, y ~ . + (1|subj_id) + (1|item_id))
   m <- lme4::glmer(form, data = tr, family = mafc_binomial(chance))
-  dgp_from_fit(m, design, "subj_id", "item_id", cell_probs, trial_process, source)
+  g <- dgp_from_fit(m, design, "subj_id", "item_id", cell_probs, trial_process, source)
+  g$pilot$from <- "pilot"
+  g
 }

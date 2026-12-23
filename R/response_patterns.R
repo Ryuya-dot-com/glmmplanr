@@ -8,13 +8,13 @@
 #' all-incorrect participants and items. A whole *experimental cell* with
 #' one response category has a different consequence for unpenalized
 #' estimation. See [specify_target()] for that case and
-#' [plan_rasch_fixed_bank()] for person and item scores in Rasch calibration.
+#' `plan_rasch(bank = "fixed")` for person and item scores in Rasch calibration.
 #'
 #' @param y A numeric or logical vector of binary responses (1 is correct).
 #'   Missing responses are omitted from the observed count.
 #' @param participant,item Participant and item identifiers, one per response.
 #'   Supply factors with all planned levels to include units with no trial rows.
-#'   The `subj` and `item` factors from [simulate_dgp_data()] retain these levels.
+#'   The `subj` and `item` factors from [simulate.glmmplanr_dgp()] retain these levels.
 #' @return A data frame with one row per unit with `unit`, `id`, `n_observed`, `n_correct`, and
 #'   `pattern` (all_correct, all_incorrect, mixed, or unobserved).
 #' @examples

@@ -15,6 +15,26 @@ vignette: >
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+
+# Count figures as they render, so omitting an optional analysis leaves no gap.
+if (knitr::is_html_output()) {
+  knitr::knit_hooks$set(plot = local({
+    original <- knitr::knit_hooks$get("plot")
+    number <- 0L
+    function(x, options) {
+      image <- original(x, options)
+      if (is.null(options$figure_title)) return(image)
+      number <<- number + 1L
+      paste0(
+        '\n\n<figure lang="en" id="fig-', options$label, '">\n',
+        '<figcaption><strong>Figure ', number, '</strong><em>',
+        options$figure_title, '</em></figcaption>\n',
+        '<div class="plot-window" tabindex="0">\n\n', image, '\n\n</div>\n',
+        '<p><em>Note.</em> ', options$figure_note, '</p>\n</figure>\n\n'
+      )
+    }
+  }))
+}
 ```
 
 ```{=html}
@@ -41,7 +61,7 @@ Short simulation runs illustrate the workflow. [Verify your chosen design indepe
 
 ## How many people should classify how many images? {#allocation-choice}
 
-The first code block uses **glmmplanr 0.1.3**. It previews the work required without fitting any models.
+The first example uses **glmmplanr 0.2.0** to compare the workload of two designs before fitting any models.
 
 Suppose you are comparing two display layouts in a three-choice image
 classification task. A participant sees each image once, with half the
@@ -99,10 +119,10 @@ Save the complete screening result to resume verification in a fresh R
 session using the same version of glmmplanr.
 
 ```{r allocation-verification, eval=FALSE}
-screen <- screen_effect_range(image_plan)
+screen <- update(image_plan, action = "screen")
 report_plan(screen)
 saveRDS(screen, "image-screen.rds")
-plan <- verify_effect_range(readRDS("image-screen.rds"))
+plan <- update(readRDS("image-screen.rds"), action = "verify")
 summary(plan)
 checks <- summary(plan, details = TRUE)
 checks[checks$n_subj == 144 & checks$n_item == 32,
@@ -259,7 +279,7 @@ cell / Rasch), one factor with 3+ levels (`1 x 3`), `2 x 3`, or `2 x 2 x 2`
 and complex higher-order designs remain exploratory). Counterbalancing via
 `"latin_square"` rotates conditions across lists assuming zero list/order
 effects; for multiple stimulus sets, use `between_item` (fixed item-group
-factors), `design_testlet()` (passage nesting), or `items_per_subject`
+factors), `allocation = "testlet"` (passage nesting), or `items_per_subject`
 (random subset presentation). A crossed GLMM formula alone does not determine
 `allocation`.
 
@@ -329,20 +349,53 @@ target <- specify_target(
 We set `scale = "pp"` explicitly because the default scale is a conditional
 logit coefficient (`"logit"`). `scale` selects the estimand whose detection or
 interval width is evaluated; **it does not change the format of `cell_probs`**.
-For a precision (AIPE) goal instead, use `criterion = "ci_width", ci_width = 10`
-(and optionally `control = target_control(ci_assurance = .80)`) on the `"pp"`
-scale: a full 95% interval no wider than 10 percentage points in at least 80%
-of simulated studies. `alpha = .05` controls the 95% interval; `power_min = .80`
-controls power.
+For a precision goal on the percentage-point scale, replace `criterion`
+and `power_min` with `minimum = c(precision = .95), ci_width = 10`.
+This asks for a full interval width of at most 10 percentage points in
+at least 95% of simulated studies. The interval level comes from `alpha`.
+Use `minimum = c(detection = .80, precision = .95)` to check two rates
+separately or `minimum = c(joint = .80)` to require detection and precision
+in the same study. If you supply `contrast_weights` for a difference at a
+specific time, use `scale = "pp"` or `"prob"`. On the logit scale the target
+remains the conditional coefficient selected by `effect`. A main effect can
+be zero even when the delayed difference is large. With more than two cells,
+supply the weights from your specification to `plan_effect_range()`.
+The search stops if it would need to replace a custom comparison with a
+different one. For a delayed-only comparison, specify each set of cell
+probabilities explicitly and validate the same weighted target at each set.
+
+For example, suppose each learner answers each word once. A delayed
+comparison uses zero weight on both immediate cells. With the probabilities
+below, the average difference is 17 percentage points and the delayed
+difference is 8. Check the printed comparison before estimating precision.
+
+```{r one-week-contrast}
+timing <- design_crossed(list(method = c("A", "B"), time = c("now", "week")))
+timed <- calibrate_dgp(timing, c(A_now = .45, A_week = .52, B_now = .71, B_week = .60),
+                       subj_sd = .6, item_sd = .4, slope_sd_ratio = 0)
+week <- c(A_now = 0, A_week = -1, B_now = 0, B_week = 1)
+100 * predict(timed, weights = cell_contrast_weights(timing, "method"))
+100 * predict(timed, weights = week)
+weekly <- specify_target(timed, "method", scale = "pp", alpha = .05,
+                         minimum = c(precision = .90), ci_width = 12,
+                         prob_se_method = "joint_delta",
+                         control = plan_control(stage = "target", contrast_weights = week))
+print(weekly)
+print(generate_design_schedule(timing, 48, 24))
+```
+
+The 95% interval describes uncertainty within each study. The 90% goal
+concerns how often the full interval is at most 12 points wide.
+Determining whether 48 people and 24 words meet it requires validation.
 
 The default `engine = "bayes_laplace"` is built in (always available for both
 `chance = 0` and `chance > 0`), and `analysis_re = "match_dgp"` automatically
-matches `model`'s random-effects structure (`"intercept_only"` here). If your
+selects a fitted structure (`"intercept_only"` here). If your
 final analysis will use unpenalized `lme4::glmer()` or `glmmTMB`, specify
 `engine = "lme4"` or `engine = "glmmTMB"` explicitly (optional engines abort
 rather than silently falling back if unavailable or incompatible with
 `chance > 0`). Advanced settings for all three stages live in
-`calibrate_control()`, `target_control()`, and `optimize_control()`.
+`plan_control(stage = "calibration")`, `plan_control(stage = "target")`, and `plan_control(stage = "search")`.
 
 ### If your sample size is already fixed (e.g., 54 learners x 30 words)
 
@@ -356,12 +409,18 @@ empirical Type I error rate. In the `planned` row, `detection` is empirical
 power. `coverage` is the fraction of valid 95% intervals containing the true
 percentage-point difference (`0` under null, `8.0` under planned).
 
-```{r validate}
+Figure 1 compares false positives under the null, power under the planned effect and coverage in both conditions.
+
+```{r validate, fig.width=6.5, fig.height=4.4}
+#| figure_title: "Simulated Performance With 54 Learners and 30 Words"
+#| fig.alt: "Power, Type I error and interval coverage for the planned and null conditions."
+#| figure_note: "Horizontal bars show 95% Wilson intervals for simulation rates. Detection uses all 16 replications per condition. Coverage uses only valid intervals."
 check <- validate_design_point(target, n_subj = 54L, n_item = 30L,
                                nsim = 16L, seed = 731L, keep_estimates = TRUE,
                                limits = c(min_valid_rate = .90, min_coverage = .925,
                                           max_null_detection = .075))
-check[c("condition", "true_target", "nsim", "n_valid",
+print(check)
+as.data.frame(check)[c("condition", "true_target", "nsim", "n_valid",
         "detection", "detection_lo", "detection_hi", "coverage")]
 plot(check)
 ```
@@ -404,7 +463,7 @@ hidden. Keep these descriptions in your manuscript's figure caption, or use
 `plot(check, show_annotations = TRUE)` to restore them. To add custom text:
 
 ```{r plot-labels, eval=FALSE}
-plot(check) + ggplot2::labs(title = "Replication plan", caption = "My caption")
+plot(check) + ggplot2::labs(x = "Proportion of Simulated Studies")
 ```
 
 The points, Monte Carlo intervals, reference lines, panel labels and
@@ -458,7 +517,12 @@ Evaluate a `3 x 3` grid of learner counts and word-bank sizes to see the
 two-dimensional trade-off. `n_subj_range` contains **total learners**, not
 learners per list; `n_item_range` contains distinct words in the stimulus bank
 (both must be multiples of 2 for a two-condition Latin square). `nsim_final` is
-the number of simulated studies per candidate, not the number of participants.
+the number of simulated studies per candidate.
+
+If 47 learners and 23 words are hard limits, specify ranges such as
+`c(24, 47)` and `c(12, 23)`. With two lists these stop at 46 and 22. Single
+counts can round up to 48 and 24. Check the evaluated pairs before making
+a recruitment commitment. A strict schedule requires balanced counts.
 
 ```{r plan}
 plan <- optimize_sample_size(
@@ -466,13 +530,19 @@ plan <- optimize_sample_size(
   n_subj_range = c(24, 40, 54), n_item_range = c(16, 30, 44),
   method = "grid", nsim_final = 16L,
   workers = 1L, seed = 417L, verbose = FALSE,
-  control = optimize_control(nsim_init = 16L, nsim_topup = 0L, nsim_sensitivity = 0L)
+  control = plan_control(stage = "search", nsim_init = 16L, nsim_topup = 0L, nsim_sensitivity = 0L)
 )
 as.data.frame(plan)[c("n_subj", "n_item", "nsim", "n_valid", "power",
                       "power_mc_lo", "power_mc_hi", "decision_status")]
 ```
 
-Under the default failure policy (`target_control(failure_policy = "effective")`), non-converged
+The colours in `plot(plan)` show predictions for the chosen criterion.
+With `"both"` the panels show separate rates. With `"joint"` the surface
+shows the probability of success in the same study. Check `plan$verified`
+for decisions. If `plan$feasible` is false, the candidate in `plan$optimal`
+is diagnostic and no diamond marks a passing design.
+
+Under the default failure policy (`plan_control(stage = "target", failure_policy = "effective")`), non-converged
 or separated fits count as missed detections:
 
 - `pass`: the lower Monte Carlo bound (`power_mc_lo`) reaches `.80`.
@@ -525,9 +595,9 @@ test levels, error limit and simulation budget before starting. The next
 two calls run the simulations and are left unevaluated here.
 
 ```{r range-stages, eval=FALSE}
-screened <- screen_effect_range(preview)
+screened <- update(preview, action = "screen")
 summary(screened)
-eq <- verify_effect_range(screened)
+eq <- update(screened, action = "verify")
 summary(eq)
 summary(eq, details = TRUE)
 eq$optimal
@@ -545,7 +615,7 @@ both stages when you supply `max_error` and the test levels for the goal.
 Omitting any required level or cap limits the call to screening, using
 .05 for detection, .04 for each equivalence test and .05 for the cap
 where omitted. To proceed, explicitly supply any omitted values to
-`verify_effect_range()` matching the screen. To pause even when all
+`update(x, action = "verify")` matching the screen. To pause even when all
 levels are explicit, use `stage = "screen"`.
 
 Choose the research question before comparing allocations.
@@ -682,8 +752,10 @@ brackets for sensitivity analysis, not universal field-wide recommendations**
   large (`1.0-1.2`) heterogeneity, or supply expected 95% accuracy ranges
   directly via `subj_prob_range` and `item_prob_range`.
 - **Random slopes (`slope_sd_ratio`)**: When condition varies within learners or
-  words, an illustrative sensitivity bracket is `0.25-0.35` (use `0` only if
-  you plan an intercept-only model and accept the mismatch risk).
+  words, multiply each intercept SD by the specified ratio. With intercept
+  SDs of 0.8 and 0.6, a ratio of 0.30 implies slope SDs of 0.24 and 0.18
+  logits. Use prior estimates to choose the ratio and examine sensitivity
+  to plausible alternatives. A zero ratio assumes no slope variation.
 - **3-scenario effect-size bracket**: Wrap your baseline `dgp` in
   `scenario_dgps(model, effect = "study_method", effect_diffs_pp = c(conservative = 5, standard = 8, optimistic = 12))`
   and pass `scenarios = ...` to `optimize_sample_size()` to see how many extra
@@ -716,15 +788,17 @@ selects particular verified designs.
 ### Confirming a candidate and analysing collected data
 
 Before pre-registering a candidate such as `54` learners x `30` words, confirm
-it on a fresh seed with the exact interval method you plan to report. Check the
-computational budget first: `prob_se_method = "bootstrap"` runs 99 parametric
+it on a fresh seed with the exact interval method you plan to report. Here
+we keep the 80% power target and change the analytical screen to a bootstrap
+interval. To confirm the original screen unchanged, use `target` directly.
+Check the computational budget first. `prob_se_method = "bootstrap"` runs 99 parametric
 refits per valid simulated study in both `null` and `planned` conditions (at
 `nsim = 1000L`, up to `2 * 1000 * 99 = 198,000` inner refits). Time a 10-rep
 pilot first and scale by `nsim / 10`:
 
 ```{r final-check, eval=FALSE}
-final <- specify_target(model, "study_method", scale = "pp", criterion = "joint",
-                        ci_width = 10, engine = "bayes_laplace",
+final <- specify_target(model, "study_method", scale = "pp", criterion = "power",
+                        power_min = .80, engine = "bayes_laplace",
                         analysis_re = "intercept_only", prob_se_method = "bootstrap")
 # 1. Time a 10-rep pilot to estimate wall-clock time
 system.time(validate_design_point(final, n_subj = 54L, n_item = 30L, nsim = 10L, seed = 8200L))
@@ -734,10 +808,8 @@ limits <- c(min_valid_rate = .90, min_coverage = .925, max_null_detection = .075
 val <- validate_design_point(final, n_subj = 54L, n_item = 30L, nsim = 1024L,
                              seed = 8201L, limits = limits)
 summary(val)
-val[c("condition", "n_valid", "decision_status",
+as.data.frame(val)[c("condition", "n_valid", "decision_status",
       "detection", "detection_lo", "detection_hi",
-      "width_attainment", "width_attainment_lo", "width_attainment_hi",
-      "joint_attainment", "joint_attainment_lo", "joint_attainment_hi",
       "coverage", "coverage_lo", "coverage_hi")]
 ```
 
@@ -751,8 +823,8 @@ for `detection`, `width_attainment`, `joint_attainment`, and `coverage`:
 - **Meets the specified limits** when `planned$decision_status == "pass"` (meaning `detection_lo`,
   `width_attainment_lo`, and/or `joint_attainment_lo` clear your pre-specified
   planning target under the chosen `failure_policy`), `n_valid / nsim` in **each** condition meets your
-  validity floor (e.g., `>= 0.90`), `coverage_lo` meets your pre-specified
-  coverage floor (e.g., `>= 0.90` or `>= 0.925`), and `null$detection_hi` stays
+  validity floor (e.g., `>= 0.90`), planned-condition `coverage_lo` meets your pre-specified
+  coverage floor (e.g., `>= 0.90` or `>= 0.925`), and `detection_hi` in the null row stays
   below your pre-specified Type I error ceiling (e.g., `<= 0.075` with
   sufficiently large `nsim`).
 - **Hold** if an interval straddles the threshold or required evidence is
@@ -770,7 +842,9 @@ When analysing collected data, keep one row per trial with binary `y` and the
 learner (`subj`) and word (`item`) IDs. Match both the estimator and the
 interval method used during planning: if `lme4::glmer()` with parametric
 bootstrap (`prob_se_method = "bootstrap"`) is your planned final analysis, set
-`engine = "lme4"` during planning as well. These calls show the exact formula,
+`engine = "lme4"` during planning as well. The following analysis uses a
+different estimator from the built-in example above. Repeat the search and
+confirmation with that estimator before relying on the results. These calls show the exact formula,
 family, marginal percentage-point point estimate, and matching `(1 - alpha)`
 parametric-bootstrap Wald interval:
 
@@ -978,7 +1052,7 @@ changes intercepts, slopes, and random-effect covariances (see `?stats::contr.su
 With a coefficient table, use the direct conversion.
 
 ```{r direct-parameters}
-va_direct <- dgp_from_parameters(va_design, va_beta, va_subj_sd, va_item_sd,
+va_direct <- dgp_from(from = "parameters", va_design, va_beta, va_subj_sd, va_item_sd,
   source = list(data = "Verbal Aggression", model = "Rounded situ refit"))
 va_direct$target_cell_probs
 ```
@@ -1065,7 +1139,7 @@ va_plan <- optimize_sample_size(
   n_subj_range = c(24, 48, 72), n_item_range = c(16, 24, 48),
   method = "grid", nsim_final = 16L,
   workers = 1L, seed = 9101L, verbose = FALSE,
-  control = optimize_control(nsim_init = 16L, nsim_topup = 0L, nsim_sensitivity = 0L)
+  control = plan_control(stage = "search", nsim_init = 16L, nsim_topup = 0L, nsim_sensitivity = 0L)
 )
 as.data.frame(va_plan)[c("n_subj", "n_item", "nsim", "n_valid", "power",
                          "power_mc_lo", "power_mc_hi", "decision_status")]
@@ -1100,10 +1174,10 @@ both groups received global presentation. Table 5 concerns just that
 fourth block and omits the interaction.
 
 ```{r published-training}
-training_study <- study_reference("monaghan_2026", table = "S2",
+training_study <- reference_data(kind = "study", "monaghan_2026", table = "S2",
                                   block = 2, language = "bilingual")
 training_study$parameters
-training_g <- dgp_from_parameters(training_study)
+training_g <- dgp_from(from = "parameters", training_study)
 training_scenarios <- scenario_dgps(training_g,
     effect_multiplier = c(null = 0, half = .5, standard = 1))
 vapply(training_scenarios, function(g) {
@@ -1116,7 +1190,7 @@ The code projects the study onto a new design with balanced word types
 and one response per participant and word. The intercept includes the
 contributions of block 2 and language code 1. The four fixed cell logits
 refer to this profile. To use unrounded public-data estimates, set
-`estimates = "refit"` in `study_reference()`.
+`estimates = "refit"` in `reference_data(kind = "study")`.
 
 The reported models have random intercepts only. Multiplying a zero
 slope SD leaves zero. In a sensitivity analysis, allow the label effect
@@ -1130,7 +1204,7 @@ centered <- design_crossed(training_study$design$factors,
   between_item = "mapping", between_subj = "training", contrast = "sum")
 half <- training_scenarios$half
 stopifnot(identical(centered$cells$cell_name, names(half$mu_cells)))
-varying <- dgp_from_parameters(centered,
+varying <- dgp_from(from = "parameters", centered,
   beta = qr.solve(centered$X_cells, half$mu_cells),
   subj_sd = c(training_study$subj_sd, .460),
   item_sd = c(training_study$item_sd, .374),
@@ -1214,7 +1288,10 @@ Keep two separate choices aligned:
   has no random slopes, `"uncorrelated"` when slope correlations are zero, and
   `"maximal"` otherwise), or explicitly `"intercept_only"`, `"uncorrelated"`,
   or `"maximal"`. Setting `analysis_re = "intercept_only"` alone does not remove
-  random slopes from the data-generating model.
+  random slopes from the data-generating model. Automatic selection uses a
+  common preset. When the learner slope SD is positive and the word slope SD
+  is zero, the fitted model can still include both slopes. Compare the SDs
+  with `formula(target)` in each scenario.
 
 `glmmplanr` determines eligible slopes automatically from `allocation` (for
 example, a between-participant factor cannot have a participant random slope,
@@ -1291,9 +1368,10 @@ cap of 150 only the first fits. If both caps apply, neither fits.
 
 ```{r compare-burdens}
 budget <- data.frame(people = c(120, 240), words = c(96, 48))
-budget$total <- compute_scheduled_trials(centered, budget$people, budget$words)
-budget$expected <- compute_expected_trials(centered, budget$people, budget$words)
-budget$per_person <- budget$total / budget$people
+counts <- summary(centered, allocations = data.frame(n_subj = budget$people, n_item = budget$words))
+budget$total <- counts$scheduled
+budget$expected <- counts$expected_rounded
+budget$per_person <- counts$trials_per_subject
 transform(budget, feasible = people <= 150 & per_person <= 64)
 ```
 
@@ -1315,7 +1393,12 @@ to new words also requires a defensible sample of distinct words.
 ### Start from pilot responses or a fitted model {#pilot-inputs}
 
 First run the [design setup for the Verbal Aggression example](#keep-the-source-models-allocation-and-coding) to create `va_design`.
-Use `dgp_from_pilot()` for individual responses or `dgp_from_fit()` for an existing model.
+Use `dgp_from(from = "pilot")` for individual binary responses or
+`dgp_from(from = "fit")` for an existing model. Print the result and compare
+the source formula with your intended adjustment variables. The pilot
+route fits the design factors and two random intercepts. The fit route
+checks that the predictors are constant within each planned cell.
+Repeated pilot responses do not automatically carry over to a new schedule.
 
 For a pilot, identify the score and data source. Here the public Verbal
 Aggression data stand in for a pilot. The outcome is endorsement. The
@@ -1328,12 +1411,12 @@ minimum would need a separate substantive rationale.
 ```{r pilot-assumptions}
 pilot_data <- transform(lme4::VerbAgg, y = r2 == "Y")
 origin <- list(data = "lme4 Verbal Aggression", score = "r2 == Y")
-intercepts <- dgp_from_pilot(pilot_data, va_design, participant = "id",
+intercepts <- dgp_from(from = "pilot", pilot_data, va_design, participant = "id",
                              item = "item", source = origin)
 fit <- lme4::glmer(y ~ situ + (1 + situ | id) + (1 | item),
                    pilot_data, family = binomial())
-observed <- dgp_from_fit(fit, va_design, "id", "item", source = origin)
-smaller <- dgp_from_fit(fit, va_design, "id", "item", source = origin,
+observed <- dgp_from(from = "fit", fit, va_design, "id", "item", source = origin)
+smaller <- dgp_from(from = "fit", fit, va_design, "id", "item", source = origin,
                         cell_probs = c(other = .55, self = .45))
 rbind(intercepts = intercepts$target_cell_probs, slopes = observed$target_cell_probs,
       assumed = smaller$target_cell_probs)
@@ -1388,7 +1471,7 @@ saveRDS(checks, "endorsement-checks.rds")
 review <- do.call(rbind, lapply(checks, summary))
 review[c("decision", "reason")]
 cat(review$target_evidence, sep = "\n")
-checks$pilot[, c("condition", "detection", "width_attainment", "joint_attainment")]
+as.data.frame(checks$pilot)[, c("condition", "detection", "width_attainment", "joint_attainment")]
 ```
 
 **Example protocol decision from the pilot**
@@ -1486,7 +1569,7 @@ variance stays constant. This split is an assumption about future
 materials, independent of the earlier example that increased the SD.
 
 ```{r endorsement-situations}
-grouped <- design_testlet(list(situ = c("other", "self")), testlet_size = 6L,
+grouped <- design_crossed(list(situ = c("other", "self")), allocation = "testlet", testlet_size = 6L,
                           between_item = "situ", contrast = "treatment")
 trials <- generate_design_schedule(grouped, 80L, 120L)$trials
 by_situation <- table(trials$testlet_id, trials$situ)
@@ -1496,7 +1579,7 @@ sd_material <- unname(smaller$tau_item)
 grouped_model <- calibrate_dgp(grouped, smaller$target_cell_probs,
   subj_sd = smaller$tau_subj, corr_structure = smaller$corr_structure,
   item_sd = sd_material * sqrt(.75),
-  control = calibrate_control(testlet_sd = sd_material * sqrt(.25)))
+  control = plan_control(stage = "calibration", testlet_sd = sd_material * sqrt(.25)))
 grouped_target <- joint_target(grouped_model, "Illustrative 25% situation variance share")
 stopifnot(abs(grouped_target$true_effect_target + 10) < 1e-7)
 print(formula(grouped_target), showEnv = FALSE)
@@ -1517,7 +1600,7 @@ Three decisions need separate evidence:
 |---|---|---|
 | Which items may be retained? | Content quotas, difficulty range, language characteristics, and item dependencies | Supply candidate sets assembled before the simulated outcomes are inspected |
 | Will the short form measure the intended people adequately? | Information, conditional bias and RMSE across the ability range, with the intended scoring rule | Use known-bank IRT calculations or a measurement package; recalibration assurance alone cannot answer this |
-| How many people are needed to recalibrate each candidate? | Recovery of its fixed item difficulties, failures, and Monte Carlo uncertainty | `plan_rasch_fixed_bank()` with the native `mml` engine |
+| How many people are needed to recalibrate each candidate? | Recovery of its fixed item difficulties, failures, and Monte Carlo uncertainty | `plan_rasch(bank = "fixed")` with the native `mml` engine |
 
 This synthetic pool has three content strata with 50 items each. Select equal
 numbers per stratum while spreading difficulty over the original range:
@@ -1542,7 +1625,7 @@ the interface. Retain the selected IDs separately, since item-level output
 uses positions in the supplied vector.
 
 ```{r short-form-calibration}
-short_plan <- plan_rasch_fixed_bank(
+short_plan <- plan_rasch(bank = "fixed",
   setNames(pool$b[short30], pool$id[short30]), n_subj = c(120L, 480L),
   max_error = c(difficulty = .35, difficulty_max_abs_error = .60),
   person_sd = .8, engine = "mml", nsim = 4L, seed = 92611001L
@@ -1618,7 +1701,7 @@ va_bank <- c(S2WantCurse = -1.64, S4wantCurse = -1.02,
              S1WantScold = -.53, S1WantShout = -.07,
              S4WantScold = .33, S1DoShout = .83,
              S3DoScold = 1.42, S3DoShout = 2.77)
-calibration <- plan_rasch_fixed_bank(
+calibration <- plan_rasch(bank = "fixed",
   item_difficulties = va_bank, n_subj = c(40L, 150L), person_sd = 1.37,
   max_error = c(difficulty = .35, difficulty_max_abs_error = .65),
   method = "fixed_item", engine = "mml", assurance = .80,
@@ -1646,6 +1729,13 @@ subset(calibration$item_summary, n_subj == 40L,
 ```
 
 Item-level RMSE summarizes replications with a finite estimate for that item.
+If you also require `ability`, every recruit must have a score. With 5% independent
+dropout, the chance that all 100 recruits remain is only about 0.59%.
+If this upper bound is below the required assurance, the ability and joint
+decisions fail even when the simulation happened to retain everyone.
+This bound does not apply when only item difficulties are of interest.
+Check `calibration$replications$fit_error` for numerical failures. The built-in
+solver refines the integral until item estimates, ability SD and scores stabilize.
 Respondents who endorse every item or none still contribute through their
 marginal posterior distribution over estimable items (unless all items they
 answered were constant). For random-item calibration (`method = "random_item"`),
@@ -1654,18 +1744,23 @@ check shrinkage bias at the extremes of the bank.
 
 For a study sampling **new items** from a population on every replication
 (rather than calibrating one fixed operational bank), use
-`plan_rasch_precision()`, whose default is the built-in `cpp_laplace` engine.
-Fixed-item banks use the built-in `mml` engine by default. To reproduce older
-random-item runs made with the previous default, specify `engine = "lme4"`.
+`plan_rasch(bank = "sampled")`, whose default is the built-in `cpp_laplace` engine.
+Fixed-item banks use the built-in `mml` engine by default. To reproduce random-item
+analyses originally fitted with lme4, set `engine = "lme4"`.
 For external comparisons against `TAM` and `mirt`, larger
 simulation runs, and Monte Carlo intervals, see the
 [validation and scope vignette](validation-and-scope.html).
 
+Figure 2 shows where high error or missing item estimates limit calibration.
+
 ```{r rasch-plot, fig.width=6.5, fig.height=4.5, fig.alt="Item RMSE and finite-estimate counts by true item difficulty and examinee count."}
+#| figure_title: "Recovery of Eight Fixed Item Difficulties With 40 or 150 Examinees"
+#| figure_note: "RMSE = root mean squared error. Each point represents one item. The upper panels count the studies with a finite estimate out of 16. The lower panels use only those estimates."
 plot(calibration, type = "items", metric = "rmse")
 ```
 
-Use `plot(calibration)` for joint attainment with Monte Carlo bounds, or
+Use `plot(calibration, type = "items", metric = "rmse")` for Figure 2,
+`plot(calibration)` for joint attainment with Monte Carlo bounds, or
 `metric = "bias"` in the item plot to check error direction.
 `report_plan(calibration, print_output = FALSE)` generates a draft English
 methods paragraph. The scale origin is the examinee population mean of zero;
@@ -1751,7 +1846,7 @@ candidates <- list(
 )
 comparisons <- lapply(candidates, function(studies) {
   # Small demonstration. Set nsim to resolve the decision in a real analysis.
-  evaluate_meta_design(pooled_target, studies, tau = .20, nsim = 3, seed = 4130)
+  evaluate_design(type = "meta", pooled_target, studies, tau = .20, nsim = 3, seed = 4130)
 })
 lapply(comparisons, function(x) x$summary[
   c("condition", "true_mean", "nsim", "n_valid", "detection", "mean_width",
@@ -1759,12 +1854,16 @@ lapply(comparisons, function(x) x$summary[
 cat(report_plan(comparisons$twelve_sites, print_output = FALSE))
 ```
 
-```{r plot-meta-candidates, eval=requireNamespace("metafor", quietly=TRUE), fig.width=9, fig.height=3.4, fig.alt="Two pooled designs compared by usable intervals, detection, width, joint attainment and coverage"}
-plot_meta_designs(comparisons)
+```{r plot-meta-candidates, eval=requireNamespace("metafor", quietly=TRUE), fig.width=7, fig.height=4.4}
+#| figure_title: "Simulated Performance of Eight- and Twelve-Site Designs"
+#| fig.alt: "Rates of interval availability, detection, width attainment, joint attainment and coverage for two designs with 720 participants."
+#| figure_note: "Each design was simulated three times. Fractions give events divided by eligible replications. Coverage requires a usable pooled interval. Bars show 95% Wilson intervals. Width is measured in percentage points (pp)."
+plot(comparisons$twelve_sites, label = "Twelve Sites",
+     compare = list("Eight Sites" = comparisons$eight_sites))
 ```
 
 Use `plot(comparisons$twelve_sites, condition = "null")` for one candidate's
-false-positive rate or `plot_meta_designs(comparisons, condition = "null")`
+false-positive rate or `plot(comparisons$twelve_sites, condition = "null", compare = comparisons["eight_sites"])`
 for both. Counts show how many replications were eligible for each rate.
 
 Each outer replication contains all the specified studies. The planned row compares the pooled interval with the mean true effect across the population of studies, integrating over the variation in the coefficient. The null row retains that variation and centers the mean on zero. Detection in the null row measures false positives. The joint criterion counts replications in which the interval both excludes zero and meets the width limit. The report counts usable primary-study estimates across all attempts and shows how many pooled intervals cover the population mean. For example, if only 30 of 4,096 replications yield a usable interval and all 30 cover the truth, conditional coverage is 30/30 and the chance of obtaining a covering interval is estimated as 30/4,096. A directly shared list of words would require a different sampling assumption.
@@ -1778,7 +1877,7 @@ population with 40% observed pre-correct responses. The second compares
 posttest accuracy among the pairs that answered incorrectly at Pre.
 
 ```{r observed-pretest}
-paired <- evaluate_prepost_design(
+paired <- evaluate_design(type = "prepost",
   n_per_arm = 24, n_item = 20, pre_prob = .40,
   post_pre0 = c(control = .30, treatment = .42),
   post_pre1 = c(control = .80, treatment = .82),
@@ -1828,7 +1927,7 @@ six-study plan. Recruitment totals and response counts are the same.
 layouts <- list(six = data.frame(n_per_arm = rep(48L, 6), n_item = 20L),
                 twelve = data.frame(n_per_arm = rep(24L, 12), n_item = 20L))
 pooled <- lapply(layouts, function(studies)
-  evaluate_prepost_meta_design(paired, studies, pre0_sd_pp = 6, width_pp = 8,
+  evaluate_design(type = "prepost_meta", paired, studies, pre0_sd_pp = 6, width_pp = 8,
                                nsim = 2, seed = 934L))
 pooled$twelve$summary[c("condition", "analysis", "true_mean", "n_valid",
   "detection", "mean_width", "width_attainment", "coverage")]
@@ -1889,21 +1988,24 @@ can change the allocation of the vocabulary as well as the number of learners.
 layouts <- data.frame(design_id = c("pilot", "classroom"),
                       n_reference = c(5, 24), n_comparison = c(5, 24),
                       words_a = c(3, 10), words_b = c(2, 10))
-direct <- evaluate_fixed_word_design(layouts,
+direct <- evaluate_design(type = "fixed_words", layouts,
   post_prob = c(paired_association = .62, gap_filling = .67), nsim = 8, seed = 4130)
 direct$summary[c("design_id", "condition", "truth_pp", "valid", "attempted",
                  "detected", "covered", "within_width", "detected_within_width")]
 synthesis_effect(direct)$handoff[c("design_id", "comparison", "assumed_value", "yi", "sei")]
 ```
 
-```{r plot-direct-candidates, fig.width=9, fig.height=3.4, fig.alt="Two fixed-word designs compared using their saved simulation rates and eligible counts"}
+```{r plot-direct-candidates, fig.width=7, fig.height=4.4}
+#| figure_title: "Performance of the Pilot and Classroom Designs With Fixed Words"
+#| fig.alt: "Interval availability, detection, width attainment, joint attainment and coverage for the pilot and classroom designs."
+#| figure_note: "Gap filling is assumed to improve accuracy on list B by 5 percentage points (pp) relative to paired association. Each design was simulated eight times. Bars show 95% Wilson intervals. Coverage is undefined when no interval is usable."
 plot(direct)
 ```
 
 `plot(direct, condition = "null")` shows the false-positive rate and coverage
 under zero effect. When no intervals are usable, conditional coverage is
 marked as not estimable. The horizontal bars quantify Monte Carlo uncertainty.
-To customize a figure, add e.g. `ggplot2::labs(title = "Planned vocabulary study")`.
+Include the comparison, the interval level and the eligible replication counts in the figure note.
 
 Eight replications illustrate the output. Use the Monte Carlo intervals in
 `report_plan(direct)` to judge the precision of a real comparison. The

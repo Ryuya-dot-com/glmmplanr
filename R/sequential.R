@@ -48,18 +48,7 @@
 #' @param drift_action Use `"defer"` to withhold stopping at looks with changed
 #'   probability targets. Use `"warn"` to evaluate the original stopping rule
 #'   despite drift. Detection in that case has no nominal alpha guarantee.
-#' @param condition,replication Simulation arm and one-based replicate to replay.
-#' @param plan Output of `evaluate_sequential_design()`.
-#' @param look Index of the current prespecified analysis.
-#' @param responses Cumulative data frame with the exported `schedule_id`,
-#'   `trial_id` and binary `y`. Keep `subj_id`, `item_id`, `cell_id` and
-#'   `trial_position` for additional checks.
-#'   Include one row per scheduled trial through this look, using NA for
-#'   missing outcomes. Use the same seed and unchanged earlier responses at
-#'   later looks. The function replays earlier decisions and stops at the
-#'   first stopping boundary.
-#' @param object,x A saved sequential result.
-#' @param ... Reserved for method extensions.
+#' @seealso [analyze_sequential_look()] to apply a plan and [replay_sequential_study()] to inspect a simulation.
 #' @return A plan with `boundaries`, maximum `schedule` (including the first
 #'   look for each trial), cumulative `analyses`, stopping probabilities
 #'   (`by_look`) and `performance`. Detection counts exclusion of zero at
@@ -76,13 +65,19 @@
 #' d <- design_crossed(list(condition = c("a","b")))
 #' g <- calibrate_dgp(d, c(.45,.65), subj_sd = .6, item_sd = .5)
 #' sp <- specify_target(g, "condition")
-#' plan <- evaluate_sequential_design(sp, c(16,32), 12, nsim = 3)
+#' plan <- evaluate_design(type = "sequential", sp, c(16,32), 12, nsim = 3)
 #' plan$boundaries
 #' summary(plan)
 #' replay_sequential_study(plan, 1)$history
-#' observed <- simulate_dgp_data(g, plan$schedule)
+#' observed <- simulate(g, schedule = plan$schedule)[[1]]
 #' analyze_sequential_look(plan, 1, subset(observed, first_look == 1))
-#' @export
+#' @usage NULL
+#' @section Sequential arguments:
+#' ```r
+#' evaluate_design(type = "sequential", spec, looks, n_item, nsim = 200L,
+#'   seed = 2026L, spending = c("obrien_fleming","pocock","equal"),
+#'   timing = NULL, futility_z = NULL, drift_action = c("defer","warn"))
+#' ```
 evaluate_sequential_design <- function(spec, looks, n_item, nsim = 200L, seed = 2026L,
                                        spending = c("obrien_fleming","pocock","equal"),
                                        timing = NULL, futility_z = NULL,
@@ -265,7 +260,26 @@ sequential_history <- function(plan, trials, look, seed) {
   do.call(rbind,history)
 }
 
-#' @rdname evaluate_sequential_design
+#' Apply a Sequential Plan to Observed Trials or Replay a Simulation
+#'
+#' Work with a saved plan created by `evaluate_design(type = "sequential", ...)`.
+#' See [sequential design assumptions][evaluate_sequential_design].
+#' @param seed Prespecified analysis seed. Keep the same seed at every look.
+#' @param condition,replication Simulation arm and one-based replicate to replay.
+#' @param plan Output of `evaluate_design(type = "sequential")`.
+#' @param look Index of the current prespecified analysis.
+#' @param responses Cumulative data frame with the exported `schedule_id`,
+#'   `trial_id` and binary `y`. Keep `subj_id`, `item_id`, `cell_id` and
+#'   `trial_position` for additional checks.
+#'   Include one row per scheduled trial through this look, using NA for
+#'   missing outcomes. Use the same seed and unchanged earlier responses at
+#'   later looks. The function replays earlier decisions and stops at the
+#'   first stopping boundary.
+#' @param object,x A saved sequential result.
+#' @param ... Reserved for method extensions.
+#' @return The observed decision history for an analysis, or the simulated
+#'   responses, analysis seed and history for a replay. The summary method
+#'   returns the performance data. Printing returns the plan invisibly.
 #' @export
 analyze_sequential_look <- function(plan, look, responses, seed = plan$seed) {
   if (!inherits(plan,"glmmplanr_sequential")) cli::cli_abort("Supply a sequential plan.")
@@ -284,18 +298,18 @@ analyze_sequential_look <- function(plan, look, responses, seed = plan$seed) {
   sequential_history(plan, tr[!is.na(tr$y),,drop=FALSE], look, seed)
 }
 
-#' @rdname evaluate_sequential_design
+#' @rdname analyze_sequential_look
 #' @export
 summary.glmmplanr_sequential <- function(object, ...) object$performance
 
-#' @rdname evaluate_sequential_design
+#' @rdname analyze_sequential_look
 #' @export
 print.glmmplanr_sequential <- function(x, ...) {
   cat(sequential_report(x), "\n")
   invisible(x)
 }
 
-#' @rdname evaluate_sequential_design
+#' @rdname analyze_sequential_look
 #' @export
 replay_sequential_study <- function(plan, replication = 1L, condition = c("planned", "null")) {
   if (!inherits(plan, "glmmplanr_sequential")) cli::cli_abort("Supply a sequential plan.")

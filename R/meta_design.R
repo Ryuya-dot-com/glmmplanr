@@ -46,16 +46,23 @@
 #'   trial burdens (`studies`), the primary-study `effect`, and the settings.
 #'   [report_plan()] describes the protocol, assumptions, study allocations,
 #'   thresholds and results from the saved object.
-#'   Use [plot_meta_designs()] to plot one or more saved candidates.
+#'   Use `plot(x, compare = list(Alternative = y))` to compare saved candidates.
 #' @examples
 #' des <- design_crossed(list(condition = c("A", "B")), allocation = "latin_square")
 #' dgp <- calibrate_dgp(des, c(.45, .55), subj_sd = .4, item_sd = .3)
 #' spec <- specify_target(dgp, "condition", scale = "pp", prob_se_method = "joint_delta")
 #' if (requireNamespace("metafor", quietly = TRUE)) {
 #'   studies <- data.frame(n_subj = c(24, 32, 40), n_item = c(12, 16, 16))
-#'   evaluate_meta_design(spec, studies, tau = .15, nsim = 2)$summary
+#'   evaluate_design(type = "meta", spec, studies, tau = .15, nsim = 2)$summary
 #' }
-#' @export
+#' @keywords internal
+#' @usage NULL
+#' @section Meta arguments:
+#' ```r
+#' evaluate_design(type = "meta", spec, studies, tau = 0, nsim = 100L, seed = 1L,
+#'   min_studies = nrow(studies), workers = 1L,
+#'   parallel_backend = c("auto", "mirai", "multicore", "sequential"))
+#' ```
 evaluate_meta_design <- function(spec, studies, tau = 0, nsim = 100L, seed = 1L,
                                  min_studies = nrow(studies), workers = 1L,
                                  parallel_backend = c("auto", "mirai", "multicore", "sequential")) {

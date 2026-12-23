@@ -1,16 +1,12 @@
 #!/usr/bin/env Rscript
 # ==============================================================================
 # Build Visual & Interactive Gallery Assets for `glmmplanr`
-# From the repository root with the matching package installed, run
-# Rscript --vanilla inst/gallery/build_gallery.R --update-html
-# Check the written interpretations against the updated figures and tables.
 # Generates:
-#   - man/figures/gallery_01_latin_square_3afc.png
-#   - man/figures/gallery_02_incomplete_block_dgp.png
-#   - man/figures/gallery_03_testlet_robustness.png
-#   - man/figures/gallery_04_rasch_calibration.png
+#   - inst/gallery/figures/gallery_01_latin_square_3afc.png
+#   - inst/gallery/figures/gallery_02_incomplete_block_dgp.png
+#   - inst/gallery/figures/gallery_03_testlet_robustness.png
+#   - inst/gallery/figures/gallery_04_rasch_calibration.png
 #   - gallery_payload.json in tempdir() (or --json-out=PATH)
-#   - embedded explorer results with --update-html
 # ==============================================================================
 
 suppressPackageStartupMessages({
@@ -19,15 +15,10 @@ suppressPackageStartupMessages({
   library(grid)
 })
 
-dir.create("man/figures", recursive = TRUE, showWarnings = FALSE)
-dir.create("inst/gallery", recursive = TRUE, showWarnings = FALSE)
+dir.create("inst/gallery/figures", recursive = TRUE, showWarnings = FALSE)
 
 save_two_panel <- function(path, p_left, p_right, width_px = 1860, height_px = 700, res = 132) {
-  pad_theme <- ggplot2::theme(
-    plot.margin = ggplot2::margin(12, 22, 12, 18),
-    plot.title = ggplot2::element_text(size = 11.5, face = "bold"),
-    plot.subtitle = ggplot2::element_text(size = 9.5, color = "#334155")
-  )
+  pad_theme <- ggplot2::theme(plot.margin = ggplot2::margin(12, 22, 12, 18))
   grDevices::png(filename = path, width = width_px, height = height_px, res = res)
   on.exit(grDevices::dev.off(), add = TRUE)
   grid::grid.newpage()
@@ -79,7 +70,7 @@ to_json_val <- function(x) {
   if (length(x) == 1L) s else paste0("[", paste(s, collapse = ","), "]")
 }
 
-workers_n <- min(4L, max(1L, parallel::detectCores(logical = FALSE), na.rm = TRUE))
+workers_n <- 1L
 cat(sprintf("=== Building glmmplanr Gallery (workers = %d) ===\n", workers_n))
 
 # ------------------------------------------------------------------------------
@@ -104,9 +95,8 @@ dgp1 <- calibrate_dgp(
   des1,
   cell_probs      = probs1,
   chance          = 1 / 3,
-  subj_prob_range = c(0.45, 0.84),
-  item_prob_range = c(0.46, 0.85),
-  slope_sd_ratio  = 0.25,
+  subj_sd = c(convert_scale(to = "sd", c(0.45, 0.84), chance = 1/3), rep(0.25, 3L)),
+  item_sd = c(convert_scale(to = "sd", c(0.46, 0.85), chance = 1/3), rep(0.25, 3L)),
   corr_structure  = 0.15
 )
 spec1 <- specify_target(
@@ -129,24 +119,24 @@ res1 <- optimize_sample_size(
   workers      = workers_n,
   seed         = 810101,
   verbose      = FALSE,
-  control      = optimize_control(nsim_init = 60L, nsim_topup = 80L)
+  control      = plan_control(stage = "search", nsim_init = 60L, nsim_topup = 80L)
 )
 
-p1_left <- plot(res1, type = "contour", metric = "power") +
-  labs(
-    title = "A. 2D Power & Precision Surface (Latin-Square 3AFC)",
-    subtitle = sprintf(
-      "%d participants, %d items. Power %.1f%%. Mean interval width %.1f pp.",
-      res1$optimal$n_subj, res1$optimal$n_item,
-      res1$optimal$power * 100, res1$optimal$prob_ci_width_mean_pp
-    )
-  )
-p1_right <- plot(res1, type = "pareto") +
-  labs(
-    title = "B. Non-Dominated Pareto Frontier",
-    subtitle = "Circles show non-dominated designs. The diamond marks the selection."
-  )
-save_two_panel("man/figures/gallery_01_latin_square_3afc.png", p1_left, p1_right)
+grid1 <- as.data.frame(res1)
+rates1 <- rbind(
+  transform(grid1, rate = power, metric = "Power"),
+  transform(grid1, rate = aipe_prob, metric = "Width attainment")
+)
+p1_left <- ggplot(rates1, aes(n_subj, n_item)) +
+  geom_tile(aes(fill = rate)) +
+  geom_point(data = subset(rates1, decision_status == "pass"), size = 1, shape = 21, fill = "white") +
+  facet_wrap(~metric) +
+  scale_fill_viridis_c("Rate", limits = c(0, 1)) +
+  labs(x = "Participants", y = "Items") +
+  theme_bw(base_size = 11) +
+  theme(legend.position = "bottom")
+p1_right <- plot(res1, type = "pareto")
+save_two_panel("inst/gallery/figures/gallery_01_latin_square_3afc.png", p1_left, p1_right)
 
 # ------------------------------------------------------------------------------
 # RECIPE 2: Behavioral Experiment — Between-Subject Incomplete-Block & Calibration
@@ -179,7 +169,7 @@ dgp2_naive$beta <- dgp2$beta_naive_logit
 dgp2_naive$mu_cells <- stats::setNames(drop(des2$X_cells %*% dgp2_naive$beta), des2$cells$cell_name)
 naive_marg <- vapply(seq_len(des2$n_cells), function(c_i) {
   w <- numeric(des2$n_cells); w[c_i] <- 1.0
-  true_prob_effect(dgp2_naive, w, "marginal")
+  predict(dgp2_naive, weights = w, type = "marginal")
 }, numeric(1L))
 
 scale_df2 <- data.frame(
@@ -219,22 +209,12 @@ p2_left <- ggplot(scale_df2, aes(x = cell, y = prob * 100, fill = quantity)) +
     aes(label = sprintf("%.1f%%", prob * 100)),
     position = position_dodge(width = 0.72), vjust = -0.45, size = 3.2, fontface = "bold"
   ) +
-  scale_fill_manual(
-    name = NULL,
-    values = c("#440154", "#21908C", "#BBDF27")
-  ) +
+  scale_fill_viridis_d(name = NULL, end = .82) +
   guides(fill = guide_legend(nrow = 2L)) +
   coord_cartesian(ylim = c(0, 88)) +
-  labs(
-    title = "A. Scale Non-Collapsibility (SD_subj = 1.05, SD_item = 0.80)",
-    subtitle = sprintf(
-      "Calibrated: +12.0 pp (beta = %.3f) vs. Naive qlogis: +%.1f pp (beta = %.3f)",
-      dgp2$beta[2], (naive_marg[2] - naive_marg[1]) * 100, dgp2$beta_naive_logit[2]
-    ),
-    x = NULL, y = "Response Probability (%)"
-  ) +
-  theme_minimal(base_size = 11) +
-  theme(legend.position = "bottom", plot.title = element_text(face = "bold"))
+  labs(x = NULL, y = "Response Probability (%)") +
+  theme_bw(base_size = 11) +
+  theme(legend.position = "bottom")
 
 val_plot_df2 <- rbind(
   data.frame(
@@ -260,29 +240,28 @@ val_plot_df2 <- rbind(
   )
 )
 
-val_plot_df2$metric <- factor(val_plot_df2$metric, levels = unique(val_plot_df2$metric)[c(1,3,2)])
-targets <- data.frame(metric = levels(val_plot_df2$metric), target = c(80,5,95))
-targets$metric <- factor(targets$metric, levels = levels(val_plot_df2$metric))
-p2_right <- ggplot(val_plot_df2, aes(x = n_subj, y = val * 100)) +
-  geom_hline(data = targets, aes(yintercept = target), linetype = "dashed", color = "grey50") +
-  geom_errorbar(aes(ymin = lo * 100, ymax = hi * 100), width = 3, color = "#2A788E") +
-  geom_point(size = 2.5, color = "#440154") +
-  facet_wrap(~metric, ncol = 1, scales = "free_y") +
+p2_right <- ggplot(val_plot_df2, aes(x = n_subj, y = val * 100, color = metric, shape = metric)) +
+  geom_hline(yintercept = c(5, 80, 95), linetype = "dashed", color = "#94a3b8", linewidth = 0.45) +
+  geom_errorbar(aes(ymin = lo * 100, ymax = hi * 100), width = 3.0, linewidth = 0.65, alpha = 0.8) +
+  geom_line(linewidth = 0.95) +
+  geom_point(size = 3.0) +
+  scale_color_viridis_d(name = NULL, end = .72) +
+  scale_shape_manual(name = NULL, values = c(16, 17, 15)) +
+  guides(color = guide_legend(nrow = 2L), shape = guide_legend(nrow = 2L)) +
   scale_x_continuous(breaks = n_vec2) +
-  labs(
-    title = "B. Validation with 16 of 32 items per participant",
-    subtitle = "Bars show 95% Monte Carlo intervals. Dashed lines mark targets.",
-    x = "Participants recruited", y = "Share of studies (%)"
-  ) +
-  theme_minimal(base_size = 11)
+  coord_cartesian(ylim = c(0, 100)) +
+  labs(x = "Recruited Participants", y = "Empirical Rate (%)") +
+  theme_bw(base_size = 11) +
+  theme(legend.position = "bottom")
 
-save_two_panel("man/figures/gallery_02_incomplete_block_dgp.png", p2_left, p2_right)
+save_two_panel("inst/gallery/figures/gallery_02_incomplete_block_dgp.png", p2_left, p2_right)
 
 # ------------------------------------------------------------------------------
 # RECIPE 3: Reading Comprehension & Explanatory IRT — Testlets & Multi-Scenario
 # ------------------------------------------------------------------------------
 cat("[3/4] Recipe 3: Testlet-Nested Passages & Multi-Scenario Robustness...\n")
-des3 <- design_testlet(
+des3 <- design_crossed(
+  allocation   = "testlet",
   factors      = list(glossing = c("none", "marginal_gloss")),
   testlet_size = 4L,
   contrast     = "sum",
@@ -293,12 +272,10 @@ dgp3 <- calibrate_dgp(
   des3,
   cell_probs     = probs3,
   chance         = 0.25,
-  subj_sd        = 0.75,
-  item_sd        = 0.50,
-  slope_sd_ratio = 0.20,
+  subj_sd = c(0.75, 0.20), item_sd = c(0.50, 0.20),
   corr_structure = 0.10,
-  control        = calibrate_control(
-    testlet_sd             = 0.45,
+  control        = plan_control(stage = "calibration",
+    testlet_sd = c(0.45, 0.20),
     participant_testlet_sd = 0.30
   )
 )
@@ -328,7 +305,7 @@ res3 <- optimize_sample_size(
   workers           = workers_n,
   seed              = 830303,
   verbose           = FALSE,
-  control           = optimize_control(nsim_init = 50L, nsim_topup = 60L)
+  control           = plan_control(stage = "search", nsim_init = 50L, nsim_topup = 60L)
 )
 
 se3 <- res3$robust$scenario_evaluations
@@ -347,11 +324,9 @@ p3_left <- ggplot(shown, aes(x = effect, y = power * 100, colour = effect)) +
   scale_colour_viridis_d(end = .56, guide = "none") +
   facet_wrap(~design) +
   labs(
-    title = "A. Power at the two selected reading designs",
-    subtitle = "The dashed line marks 80% power. Bars show 97.5% Monte Carlo intervals.",
     x = "Assumed accuracy gain (percentage points)", y = "Power (%)"
   ) +
-  theme_minimal(base_size = 11)
+  theme_bw(base_size = 11)
 
 sens3 <- res3$sensitivity
 p3_right <- ggplot(sens3, aes(x = factor(sprintf("%.2fx", slope_multiplier)), y = power * 100, fill = decision_status)) +
@@ -362,19 +337,14 @@ p3_right <- ggplot(sens3, aes(x = factor(sprintf("%.2fx", slope_multiplier)), y 
     aes(y = power_mc_lo * 100 - 9, label = sprintf("%.1f%%\n%s", power * 100, decision_status)),
     color = "white", fontface = "bold", size = 3.2
   ) +
-  scale_fill_manual(guide = "none",
-    values = c("pass" = "#2A788E", "indeterminate" = "#414487", "fail" = "#440154")
-  ) +
+  scale_fill_viridis_d(guide = "none", end = .55) +
   coord_cartesian(ylim = c(0, 100)) +
   labs(
-    title = sprintf("B. Slope sensitivity with %d readers and %d items",
-                    res3$optimal$n_subj, res3$optimal$n_item),
-    subtitle = "Separate check at +6 pp with 200 studies per point and 95% intervals.",
     x = "Random-slope SD multiplier", y = "Power (%)"
   ) +
-  theme_minimal(base_size = 11)
+  theme_bw(base_size = 11)
 
-save_two_panel("man/figures/gallery_03_testlet_robustness.png", p3_left, p3_right)
+save_two_panel("inst/gallery/figures/gallery_03_testlet_robustness.png", p3_left, p3_right)
 
 # ------------------------------------------------------------------------------
 # RECIPE 4: Psychometrics — Random-Item vs. Fixed-Item-Bank Rasch Calibration
@@ -383,7 +353,7 @@ cat("[4/4] Recipe 4: Random-Item vs. Fixed-Item-Bank Rasch Calibration...\n")
 des5 <- design_crossed(list(), allocation = "crossed")
 dgp5 <- calibrate_dgp(des5, cell_probs = 0.65, chance = 0, subj_sd = 0.85, item_sd = 0.65)
 rasch_grid5 <- expand.grid(n_subj = c(60L, 90L, 120L, 160L), n_item = c(16L, 24L, 36L))
-rasch_rand5 <- plan_rasch_precision(
+rasch_rand5 <- plan_rasch(bank = "sampled",
   dgp5,
   designs   = rasch_grid5,
   max_error = c(ability = 0.50, difficulty = 0.30, item_sd = 0.22),
@@ -396,7 +366,7 @@ rasch_rand5 <- plan_rasch_precision(
 
 b_bank5 <- c(-3.0, seq(-1.1, 1.1, length.out = 14L), 3.0)
 n_bank_subj5 <- c(40L, 80L, 120L, 180L, 240L)
-bank_mml5 <- plan_rasch_fixed_bank(
+bank_mml5 <- plan_rasch(bank = "fixed",
   item_difficulties = b_bank5,
   n_subj            = n_bank_subj5,
   person_sd         = 0.85,
@@ -408,7 +378,7 @@ bank_mml5 <- plan_rasch_fixed_bank(
   workers           = workers_n,
   seed              = 850502L
 )
-bank_eb5 <- plan_rasch_fixed_bank(
+bank_eb5 <- plan_rasch(bank = "fixed",
   item_difficulties = b_bank5,
   n_subj            = n_bank_subj5,
   person_sd         = 0.85,
@@ -427,22 +397,19 @@ p5_left <- ggplot(rj5, aes(x = n_subj, y = attainment * 100, color = factor(n_it
   geom_errorbar(aes(ymin = mc_lo * 100, ymax = mc_hi * 100), width = 4.0, alpha = 0.65) +
   geom_line(linewidth = 1.0) +
   geom_point(aes(shape = decision), size = 3.2) +
-  scale_color_manual(name = "Items (N_item)", values = c("16" = "#440154", "24" = "#35608D", "36" = "#21908C")) +
-  scale_shape_manual(name = "Decision", values = c(pass = 16, indeterminate = 17, fail = 4)) +
+  scale_color_viridis_d(name = "Items", end = .8) +
+  scale_shape_discrete(name = "Decision") +
   scale_x_continuous(breaks = c(60, 90, 120, 160)) +
   coord_cartesian(ylim = c(0, 102)) +
   labs(
-    title = "A. Random-Item Rasch Precision",
-    subtitle = "Joint assurance: Ability <= 0.50, Diff <= 0.30, Item SD <= 0.22",
     x = "Number of Examinees (N_subj)",
     y = "Joint Attainment Rate (%)"
   ) +
-  theme_minimal(base_size = 11) +
+  theme_bw(base_size = 11) +
   theme(
     legend.position = "bottom",
     legend.box = "vertical",
-    legend.spacing.y = grid::unit(1, "pt"),
-    plot.title = element_text(face = "bold")
+    legend.spacing.y = grid::unit(1, "pt")
   )
 
 b_comb5 <- rbind(
@@ -460,37 +427,27 @@ p5_right <- ggplot(b_comb5, aes(x = n_subj, y = attainment * 100, color = series
   geom_hline(yintercept = 80, linetype = "dashed", color = "#64748b", linewidth = 0.6) +
   geom_line(linewidth = 0.95) +
   geom_point(size = 2.8) +
-  scale_color_manual(
-    name = NULL,
-    values = c(
-      "Fixed-Item MML — Bank RMSE <= 0.45" = "#35608D",
-      "Random-Item EB — Bank RMSE <= 0.45" = "#21908C",
-      "Fixed-Item MML — All 16 Items |err| <= 0.60" = "#440154",
-      "Random-Item EB — All 16 Items |err| <= 0.60" = "#22A884"
-    )
-  ) +
+  scale_color_viridis_d(name = NULL, end = .8) +
   scale_linetype_manual(
     name = NULL,
     values = c(
       "Fixed-Item MML — Bank RMSE <= 0.45" = "solid",
-      "Random-Item EB — Bank RMSE <= 0.45" = "longdash",
+      "Random-Item EB — Bank RMSE <= 0.45" = "solid",
       "Fixed-Item MML — All 16 Items |err| <= 0.60" = "twodash",
-      "Random-Item EB — All 16 Items |err| <= 0.60" = "dotted"
+      "Random-Item EB — All 16 Items |err| <= 0.60" = "twodash"
     )
   ) +
   scale_x_continuous(breaks = n_bank_subj5) +
   coord_cartesian(ylim = c(0, 102)) +
   guides(color = guide_legend(ncol = 1L), linetype = guide_legend(ncol = 1L)) +
   labs(
-    title = "B. Fixed 16-Item Bank (+/-3.0 Logit Anchors)",
-    subtitle = "The worst-item target needs more examinees than the bank RMSE target.",
     x = "Number of Examinees (N_subj)",
     y = "Attainment Rate (%)"
   ) +
-  theme_minimal(base_size = 11) +
-  theme(legend.position = "bottom", legend.text = element_text(size = 8.8), plot.title = element_text(face = "bold"))
+  theme_bw(base_size = 11) +
+  theme(legend.position = "bottom", legend.text = element_text(size = 8.8))
 
-save_two_panel("man/figures/gallery_04_rasch_calibration.png", p5_left, p5_right)
+save_two_panel("inst/gallery/figures/gallery_04_rasch_calibration.png", p5_left, p5_right)
 
 # ------------------------------------------------------------------------------
 # Export JSON payload for Interactive HTML Gallery
@@ -544,7 +501,7 @@ update_explorer <- function(payload, res1, shown, path = "inst/gallery/index.htm
     st = decision_status, par = is_pareto, n = nsim, level = mc_conf_level_used))
   choices <- c("balanced", "fewer_subj", "fewer_items", "fewer_trials")
   winners <- lapply(setNames(choices, choices), function(rule) {
-    opt <- switch_preference(res1, rule, verbose = FALSE)$optimal
+    opt <- update(res1, action = "rerank", prefer = rule, verbose = FALSE)$optimal
     id <- which(small$s == opt$n_subj & small$i == opt$n_item & small$par)
     stopifnot(length(id) == 1L)
     id - 1L
@@ -573,4 +530,4 @@ json_out <- if (length(hit_json)) {
 }
 writeLines(to_json_val(payload), json_out)
 cat(sprintf("=== Gallery build completed! JSON payload written to: %s ===\n", json_out))
-print(list.files("man/figures", full.names = TRUE))
+print(list.files("inst/gallery/figures", full.names = TRUE))

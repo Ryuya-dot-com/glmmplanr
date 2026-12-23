@@ -120,7 +120,7 @@ test_that("invalid allocations, inputs, and inaccessible control points fail bef
 
 test_that("published assumptions and the chosen marginal comparison are reported", {
   g <- dgp_from_parameters(study_reference("monaghan_2026", table = "5"))
-  p <- plan_effect_range(g, "training", c(-1, 1), data.frame(n_subj = 80, n_item = 16),
+  p <- plan_effect_range(g, cell_contrast_weights(g$design, "training"), c(-1, 1), data.frame(n_subj = 80, n_item = 16),
                          "equivalence", 5, n_points = 3, nsim = 1, nsim_verify = 2)
   txt <- report_plan(p, FALSE)
   expect_match(txt, "Monaghan.*Table 5")

@@ -8,7 +8,7 @@ check_order(schedule, reset_by_block = FALSE)
 }
 \arguments{
 \item{schedule}{A complete \code{\link[=generate_design_schedule]{generate_design_schedule()}} result or the
-schedule stored by \code{\link[=evaluate_sequential_design]{evaluate_sequential_design()}}.}
+schedule stored by \code{evaluate_design(type = "sequential")}.}
 
 \item{reset_by_block}{If TRUE, count each block start as having no
 predecessor. Match the assumption in \code{\link[=trial_process]{trial_process()}}.}

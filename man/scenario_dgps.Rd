@@ -9,7 +9,9 @@ scenario_dgps(
   effect = NULL,
   effect_diffs_pp = NULL,
   slope_multipliers = 1,
-  effect_multiplier = NULL
+  effect_multiplier = NULL,
+  ...,
+  cases = NULL
 )
 }
 \arguments{
@@ -17,7 +19,9 @@ scenario_dgps(
 reference template.}
 
 \item{effect}{Target column or term. Defaults to the study's focal effect
-when set, or the only non-intercept coefficient.}
+when set, or the only non-intercept coefficient. With more than two
+cells, a marginal change requires the named cell weights for one
+model contrast, including when using \code{effect_diffs_pp}.}
 
 \item{effect_diffs_pp}{Numeric marginal differences in percentage points,
 holding the other probability-scale coefficients fixed.}
@@ -30,6 +34,16 @@ coefficient by each nonnegative value, keeping the other fixed effects
 unchanged. A half effect on this scale takes the square root of an odds
 ratio. A zero interaction on this scale can yield a nonzero probability
 interaction. The multipliers are sensitivity assumptions.}
+
+\item{...}{Unused. Name \code{cases} explicitly.}
+
+\item{cases}{Optional data frame with a unique character \code{scenario} name and
+a nonnegative \code{slope_multiplier} in each row. Add \code{difference_pp} for a
+marginal contrast or \code{coefficient_multiplier} for a conditional effect.
+Omit both effect columns and \code{effect} to hold marginal probabilities fixed.
+Omit the separate scenario vectors when using this table. For marginal
+differences with more than two cells supply the named contrast weights
+as \code{effect}. See \code{\link[=cell_contrast_weights]{cell_contrast_weights()}}.}
 }
 \value{
 A named list of \code{"glmmplanr_dgp"} objects.
@@ -46,4 +60,7 @@ des <- design_crossed(list(condition = c("a", "b")))
 dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
 models <- scenario_dgps(dgp, "condition", c(smaller = 5, larger = 10))
 lapply(models, function(x) x$target_cell_probs)
+cases <- data.frame(scenario = c("small", "large"), difference_pp = c(5, 10),
+                    slope_multiplier = c(.5, 2))
+scenario_dgps(dgp, "condition", cases = cases)
 }

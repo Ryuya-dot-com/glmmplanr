@@ -76,8 +76,17 @@ table { width: 100%; border-collapse: collapse; border-style: none; border-width
 table thead, table tr, table tr.even, table tr.odd { background-color: transparent !important; }
 table th, table td, th, td { padding: 7px 10px; border: none; border-style: none; border-width: 0; line-height: 1.45; background: transparent !important; }
 table thead th, thead th { border-bottom: 1px solid #1f2328; font-weight: 600; }
-table tbody tr + tr td, tbody tr + tr td { border-top: 1px solid #eaeef2; }
 img { max-width: 100%; height: auto; border: none; padding: 0; margin: 12px 0; background: transparent; }
+figure { margin: 24px 0; break-inside: avoid; color: #111; }
+figure figcaption { text-align: left; line-height: 2; }
+figure figcaption strong, figure figcaption em { display: block; }
+figure .plot-window { overflow-x: auto; }
+figure .plot-window p { margin: 0; }
+figure .plot-window img { display: block; margin: 8px auto; }
+figure > p { margin: 0; line-height: 1.5; }
+@media screen {
+  figure .plot-window img { max-width: none; }
+}
 @media (max-width: 560px) { table { display: block; max-width: 100%; overflow-x: auto; } }
 summary { cursor: pointer; color: #0969da; font-size: 14.5px; }
 details { margin: 14px 0; }
@@ -95,7 +104,11 @@ details + .section > h2 { margin-top: 24px; }
 }
 .copy:hover { color: #0969da; border-color: currentColor; }
 details div.sourceCode { clear: both; }
-@media print { .copy { display: none; } }
+@media print {
+  .copy, .site-nav { display: none; }
+  figure .plot-window { overflow: visible; }
+  figure .plot-window img { max-width: 100%; }
+}
 </style>
 <script>
 document.body.prepend(document.querySelector(".site-nav"));

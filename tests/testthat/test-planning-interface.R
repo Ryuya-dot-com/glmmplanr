@@ -1,0 +1,141 @@
+test_that("the public methods replace shortcuts and reject unsupported requests", {
+  d <- design_crossed(list(method = c("a", "b")))
+  g <- calibrate_dgp(d, c(a = .6, b = .7), subj_sd = .8, item_sd = .6, chance = 1/3)
+  expect_equal(predict(g), c(a = .6, b = .7), tolerance = 1e-7)
+  expect_equal(predict(g, type = "conditional"), 1/3 + (2/3) * plogis(predict(g, type = "link")))
+  expect_equal(predict(g, data.frame(cell_name = c("b", "a", "b"))),
+               predict(g)[c("b", "a", "b")])
+  expect_error(predict(g, data.frame(cell_name = "other")), "cell_name")
+  expect_error(predict(g, data.frame(cell_name = "b", person = 2)), "cell_name")
+  expect_error(predict(g, se.fit = TRUE), "unsupported")
+  expect_error(predict(g, type = "power"))
+  g2 <- g
+  g2$trial_process <- trial_process(carryover = c(a = .2, b = 0))
+  expect_error(predict(g2), "schedule")
+  sched <- generate_design_schedule(d, 12, 6)
+  set.seed(172)
+  old <- simulate_dgp_data(g, schedule = sched)
+  set.seed(172)
+  expect_identical(simulate(g, schedule = sched)[[1L]], old)
+  before <- .Random.seed
+  sims <- simulate(g, 2, seed = 172, n_subj = 12, n_item = 6)
+  expect_identical(.Random.seed, before)
+  expect_identical(sims, simulate(g, 2, seed = 172, schedule = sched))
+  expect_length(sims, 2)
+  expect_false(identical(sims[[1]], sims[[2]]))
+  expect_error(simulate(g, schedule = sched, n_item = 4), "Omit")
+  expect_error(simulate(g, nsim = 0, schedule = sched))
+  expect_error(simulate(g, n_sub = 4, n_item = 4), "Name")
+  expect_identical(intersect(getNamespaceExports("glmmplanr"),
+    c("design_testlet", "leave_one_out_influence", "summarize_influence",
+      "compute_scheduled_trials", "compute_expected_trials", "plot_meta_designs",
+      "sensitivity_dgps", "simulate_dgp_data")), character())
+})
+
+test_that("two rows specify two feasible pairs and preserve Monte Carlo streams", {
+  d <- design_crossed(list(method = c("a", "b")), items_per_subject = 8,
+                      attrition = .1, participant_dropout = .05)
+  a <- data.frame(n_subj = c(48L, 72L), n_item = c(16L, 24L))
+  counts <- summary(d, allocations = a)
+  expect_identical(counts$scheduled, c(384L, 576L))
+  expect_identical(counts$expected_rounded, c(328L, 492L))
+  expect_equal(summary(d, allocations = a[2:1, ]), counts[2:1, ])
+  expect_error(summary(d, allocation = a), "allocations")
+  for (n in c(47, -1, 0, 1.5, Inf, NA_real_, 2^31))
+    expect_error(summary(d, allocations = transform(a, n_subj = n)))
+  expect_error(summary(d, allocations = rbind(a, a)), "distinct")
+  expect_error(summary(d, allocations = transform(a, n_item = 6)), "items_per_subject")
+  expect_error(compute_scheduled_trials(d, 1:2, 8:11), "equal lengths")
+  expect_error(compute_scheduled_trials(d, 2^30, 12), "Too many")
+  expect_error(compute_scheduled_trials(d, 1.5, 20), "positive")
+  expect_error(compute_scheduled_trials(d, -1, 20), "positive")
+  g <- calibrate_dgp(d, c(a = .6, b = .7), subj_sd = .8, item_sd = .6)
+  sp <- specify_target(g, "method", "pp", minimum = c(detection = .8),
+                       prob_se_method = "joint_delta")
+  run <- function(pairs, ...) optimize_sample_size(sp, allocations = pairs, nsim_final = 2,
+    control = optimize_control(nsim_sensitivity = 0), verbose = FALSE, ...)
+  fit <- run(a)
+  expect_identical(as.data.frame(fit)[names(a)], a)
+  expect_identical(fit$verified, run(a[2:1, ])$verified)
+  expect_identical(fit$search_meta$allocations, a)
+  p <- plot(fit)
+  expect_s3_class(p, "ggplot")
+  expect_null(p$labels$title)
+  expect_equal(nlevels(p$data$design), 2L)
+  row <- p$data$panel == "Power (%)"
+  expect_equal(p$data$value[row], 100 * fit$verified$power)
+  expect_equal(p$data$lo[row], 100 * fit$verified$power_mc_lo)
+  expect_equal(p$data$hi[row], 100 * fit$verified$power_mc_hi)
+  expect_error(plot(fit, type = "contour"), "untested")
+  expect_error(plot(fit, type = "surface3d"), "untested")
+  expect_error(plot(fit, metric = "power"), "metric")
+  checked <- validate_design_point(sp, 12, 8, nsim = 3, seed = 72)
+  txt <- capture.output(out <- withVisible(print(checked)))
+  expect_identical(out$value, checked)
+  expect_false(out$visible)
+  expect_match(txt[1], paste("Overall decision:", summary(checked)$decision), fixed = TRUE)
+  expect_match(paste(txt, collapse = " "), summary(checked)$reason, fixed = TRUE)
+  expect_match(capture.output(print(checked["n_valid"]))[1], "unavailable")
+  expect_error(run(a, method = "surrogate_gp"), "grid")
+  expect_error(run(a, n_item_range = 24), "ranges")
+  expect_error(run(transform(a, n_subj = 47)), "multiple")
+})
+
+test_that("rates specify the intended criterion and reject conflicting settings", {
+  d <- design_crossed(list(method = c("a", "b")))
+  g <- calibrate_dgp(d, c(a = .6, b = .7), subj_sd = .8, item_sd = .6)
+  target <- function(...) specify_target(g, "method", "pp", ..., prob_se_method = "joint_delta")
+  expect_identical(target(minimum = c(precision = .95), ci_width = 10),
+                   target(criterion = "ci_width", ci_width = 10, control = target_control(ci_assurance = .95)))
+  expect_identical(target(minimum = c(precision = .95, detection = .81), ci_width = 10),
+                   target(criterion = "both", power_min = .81, ci_width = 10,
+                          control = target_control(ci_assurance = .95)))
+  expect_identical(target(minimum = c(joint = .82), ci_width = 10),
+                   target(criterion = "joint", power_min = .82, ci_width = 10))
+  expect_error(target(criterion = "ci_width", ci_width = 10, power_min = .95), "power_min")
+  expect_error(target(minimum = c(precision = .9), ci_width = 10,
+                      control = target_control(ci_assurance = .8)), "alone")
+  expect_error(target(minimum = c(detection = .9), criterion = "power"), "alone")
+  expect_error(target(minimum = c(detection = .9), power_min = .9), "alone")
+  expect_error(target(minimum = c(detection = .9), ci_width = 10), "ci_width")
+  expect_error(target(minimum = c(precision = .9)), "ci_width")
+  expect_error(target(minimum = c(precision = .9), ci_width = Inf), "ci_width")
+  expect_error(target(minimum = c(joint = .8, precision = .9), ci_width = 10), "joint")
+  expect_error(specify_target(g, "method", minimum = c(detection = .9)), "scale")
+  expect_error(target(min = c(detection = .8)), "minimum")
+  for (rates in list(.9, c(detection = 1), c(p = .8), c(precision = .9, precision = .8)))
+    expect_error(target(minimum = rates, ci_width = 10), "distinct")
+})
+
+test_that("scenario labels and delayed contrasts cannot silently change", {
+  d <- design_crossed(list(method = c("a", "b")))
+  g <- calibrate_dgp(d, c(a = .6, b = .7), subj_sd = c(.8, .3), item_sd = c(.6, .2))
+  cases <- data.frame(scenario = c("small", "large"), difference_pp = c(5, 10),
+                      slope_multiplier = c(.5, 2))
+  s <- scenario_dgps(g, "method", cases = cases)
+  expect_identical(s, scenario_dgps(g, "method", cases = cases[2:1, ])[names(s)])
+  expect_equal(unname(s$small$tau_subj[2]), .15)
+  expect_equal(unname(s$large$tau_subj[2]), .60)
+  expect_error(scenario_dgps(g, "method", c(small = 5, large = 10), c(large = 2, small = .5)), "order")
+  expect_error(scenario_dgps(g, "method", cases = cases, slope_multipliers = 1), "either")
+  expect_error(scenario_dgps(g, "method", cases = transform(cases, coefficient_multiplier = 1)))
+  expect_error(scenario_dgps(g, "method", cases = transform(cases, scenario = "one")))
+  fixed <- cases[c("scenario", "slope_multiplier")]
+  expect_identical(scenario_dgps(g, cases = fixed), sensitivity_dgps(g, c(small = .5, large = 2)))
+  expect_identical(scenario_dgps(g, "method", cases = transform(fixed, coefficient_multiplier = 1)),
+     scenario_dgps(g, "method", slope_multipliers = c(.5, 2), effect_multiplier = c(small = 1, large = 1)))
+  d2 <- design_crossed(list(method = c("a", "b"), time = c("now", "late")))
+  g2 <- calibrate_dgp(d2, c(a_now = .5, a_late = .6, b_now = .75, b_late = .65),
+                      subj_sd = .6, item_sd = .4)
+  late <- c(a_now = 0, a_late = -1, b_now = 0, b_late = 1)
+  main <- cell_contrast_weights(d2, "method")
+  preview <- function(w) plan_effect_range(g2, w, c(1, 3),
+    data.frame(n_subj = 48, n_item = 24), stage = "preview")
+  expect_equal(100 * true_prob_effect(g2, late), 5)
+  expect_equal(preview(rev(main))$settings$spec$true_effect_target, 15)
+  expect_error(preview("method"), "weights")
+  expect_error(preview(late), "single model contrast")
+  expect_error(scenario_dgps(g2, "method", effect_diffs_pp = 3), "weights")
+  expect_error(scenario_dgps(g2, late, cases = cases), "single model contrast")
+  expect_equal(100 * true_prob_effect(scenario_dgps(g2, main, effect_diffs_pp = 3)[[1]], main), 3)
+})

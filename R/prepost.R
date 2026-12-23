@@ -39,10 +39,17 @@
 #'   With identical arm probabilities in both strata, detection measures
 #'   type I error. Use [report_plan()] for a readable report.
 #' @examples
-#' p <- evaluate_prepost_design(24, 20, pre_prob = .4,
+#' p <- evaluate_design(type = "prepost", 24, 20, pre_prob = .4,
 #'   post_pre0 = c(.30, .42), post_pre1 = c(.80, .82), nsim = 2)
 #' p$summary
-#' @export
+#' @keywords internal
+#' @usage NULL
+#' @section Prepost arguments:
+#' ```r
+#' evaluate_design(type = "prepost", n_per_arm, n_item, pre_prob, post_pre0,
+#'   post_pre1, reference_pre = pre_prob, subj_sd = .6, item_sd = .4,
+#'   pre_post_cor = 0, nsim = 100L, seed = 1L, reporting = NULL)
+#' ```
 evaluate_prepost_design <- function(n_per_arm, n_item, pre_prob, post_pre0, post_pre1,
                                     reference_pre = pre_prob, subj_sd = .6, item_sd = .4,
                                     pre_post_cor = 0, nsim = 100L, seed = 1L, reporting = NULL) {

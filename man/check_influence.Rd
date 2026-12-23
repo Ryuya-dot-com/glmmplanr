@@ -2,8 +2,6 @@
 % Please edit documentation in R/leave_one_out_influence.R
 \name{check_influence}
 \alias{check_influence}
-\alias{leave_one_out_influence}
-\alias{summarize_influence}
 \alias{coef.glmmplanr_influence}
 \alias{vcov.glmmplanr_influence}
 \alias{print.glmmplanr_influence}
@@ -154,14 +152,14 @@ full-data result alongside any sensitivity analysis.
 
 For a saved plain list returned by \code{leave_one_out_influence()}, use
 \code{summary(check_influence(saved_result))}. This uses the stored
-estimates without refitting. \code{summarize_influence()} is deprecated.
+estimates without refitting. Use \code{summary()} for new results.
 }
 \examples{
 design <- design_crossed(list(condition = c("A", "B")))
 dgp <- calibrate_dgp(design, c(A = .5, B = .65), subj_sd = .4, item_sd = .4)
 spec <- specify_target(dgp, "condition", scale = "pp", analysis_re = "intercept_only")
 set.seed(18)
-trials <- simulate_dgp_data(dgp, n_subj = 12, n_item = 6)
+trials <- simulate(dgp, n_subj = 12, n_item = 6)[[1]]
 result <- check_influence(spec, trials, unit = "item")
 print(result)
 result$deletions[c("id", "n_observed", "estimate", "change", "status")]

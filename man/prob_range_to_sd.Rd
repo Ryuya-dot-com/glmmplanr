@@ -3,9 +3,6 @@
 \name{prob_range_to_sd}
 \alias{prob_range_to_sd}
 \title{Convert Intuitive Accuracy Range to Random-Effect Standard Deviation}
-\usage{
-prob_range_to_sd(prob_range, chance = 0, ci_level = 0.95)
-}
 \arguments{
 \item{prob_range}{Numeric vector \code{c(p_low, p_high)} with \verb{chance < p_low < p_high < 1}.}
 
@@ -22,6 +19,14 @@ probabilities (e.g., 95\% of subjects fall between 40\% and 85\% accuracy at a
 baseline condition) into the corresponding random-intercept standard
 deviation \eqn{\tau_0} on the conditional (guessing-adjusted) logit scale.
 }
-\examples{
-prob_range_to_sd(c(0.40, 0.85), chance = 1 / 3)
+\section{SD arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{convert_scale(to = "sd", prob_range, chance = 0, ci_level = 0.95)
+}\if{html}{\out{</div>}}
 }
+
+\examples{
+convert_scale(to = "sd", c(0.40, 0.85), chance = 1 / 3)
+}
+\keyword{internal}

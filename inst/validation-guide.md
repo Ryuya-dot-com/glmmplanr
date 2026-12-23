@@ -63,7 +63,7 @@ words. Table 4 includes both other sets of trials.
 Independent binomial-logit refits of the [archived responses](https://osf.io/mdth6/)
 following the [authors' analysis](https://osf.io/t7z2j/) recover all 22
 reported odds ratios and random-intercept variances to two decimal places,
-and all three likelihood ratios to three places. `study_reference()`
+and all three likelihood ratios to three places. `reference_data(kind = "study")`
 keeps the reported and refitted quantities side by side in `parameters`.
 The fitted link has no guessing floor even though participants choose
 between two objects. The latent logistic variance 3.29 adds no new
@@ -152,7 +152,7 @@ None of these three designs demonstrated 80% detection across the
 sensitivity conditions. These intervals quantify simulation error given
 the chosen parameters. They exclude uncertainty about transfer, the
 estimated slopes and the published effect. Use
-`study_reference("monaghan_2026")` to inspect the published and refitted
+`reference_data(kind = "study", "monaghan_2026")` to inspect the published and refitted
 values before choosing a profile.
 
 ### What happens if the analysis omits the slopes?
@@ -357,7 +357,7 @@ contrast for a fixed questionnaire. The intervals are pointwise.
 
 ## Public accuracy models
 
-`parameter_reference()` gives five separate fits of binary accuracy to
+`reference_data(kind = "task")` gives five separate fits of binary accuracy to
 a fixed intercept and independent normal participant and item intercepts.
 The two SDs are in logits. For 3AFC the logit describes success above a
 fixed guessing floor of 1/3. The other four fits use ordinary logits.
@@ -396,7 +396,7 @@ of the fitted parameters. They can be unreliable near zero variance.
 
 For a pilot, check that the model represents the planned scoring, link,
 population and design. A pilot effect may be too optimistic. Pass an
-independently justified `cell_probs` to `dgp_from_fit()` and vary effects
+independently justified `cell_probs` to `dgp_from(from = "fit")` and vary effects
 and SDs across plausible scenarios. Neither the pilot conversion nor
 the reference rows automatically propagate estimation uncertainty.
 Random-slope variation needs separate assumptions or a fitted slope model.
@@ -408,7 +408,7 @@ matters? We simulated 48 people answering 24 three-choice items each.
 Attentive accuracy at the first trial was .60 and .70 under the planned
 effect. The direct logit difference was 0.819. The direct null set this
 coefficient to zero. Participant and item intercept SDs came from
-`parameter_reference("3afc")`. We assumed no random slopes or missingness,
+`reference_data(kind = "task", "3afc")`. We assumed no random slopes or missingness,
 a decline of .4 logits over the session and lapses rising from .01 to .08.
 The regularized Laplace analysis omitted these trial processes.
 
@@ -578,7 +578,7 @@ a threshold.
 
 ## Cumulative analyses
 
-`evaluate_sequential_design()` evaluates the repeated examination of
+`evaluate_design(type = "sequential")` evaluates the repeated examination of
 responses from a single study. Each simulation generates the largest
 study once and reuses its trials at all applicable looks. Each look
 refits the prespecified model. The stopping rule checks the adjusted
@@ -708,7 +708,7 @@ of 1.84 additional learners relative to detection alone, at a cost of
 | Change from reference | Null exclusion under joint rule | Planned joint success (95% MC interval) | Mean N | Adjusted coverage |
 |---|---:|---:|---:|---:|
 | 10% dropout and 10% independent trial loss | 3.17% | 85.45% (83.85–86.95) | 47.98 | 96.68% |
-| Independent random condition slopes, both SD ratios .25 | 1.81% | 86.38% (84.81–87.83) | 48.00 | 98.19% |
+| Independent condition slopes, participant and item SDs both 0.25 logits | 1.81% | 86.38% (84.81–87.83) | 48.00 | 98.19% |
 | 48 learners, 8 then 16 then 24 words | 3.03% | 91.89% (90.63–93.04) | 48.00 | 96.34% |
 
 Loss and slope variation largely removed the enrollment saving. In the
@@ -722,7 +722,7 @@ orders before choosing a rule.
 
 ## Randomized direct comparisons on fixed words
 
-`evaluate_fixed_word_design()` estimates the marginal Post difference between
+`evaluate_design(type = "fixed_words")` estimates the marginal Post difference between
 methods on the same B words. Under the default assumptions (62% versus 67%,
 learner SD 0.8, difficulty scale 0.6), two B words with four learners per
 arm give zero usable intervals. With five per arm, only two of 56 possible
@@ -738,12 +738,12 @@ uses adaptive quadrature and numerical derivatives for the estimate and SE.
 
 ## Meta-analysis of independent studies
 
-`evaluate_meta_design()` draws study-specific condition coefficients and independently samples the participants and items within each study. It fits the final primary-study estimator and uses REML with Knapp-Hartung intervals for the between-study analysis. Proposed comparisons retain both the number of studies and their response burden. Under the effective failure policy, an unsuccessful synthesis counts as a miss for attainment. Coverage is conditional on an available interval. A narrow interval can miss the mean effect.
+`evaluate_design(type = "meta")` draws study-specific condition coefficients and independently samples the participants and items within each study. It fits the final primary-study estimator and uses REML with Knapp-Hartung intervals for the between-study analysis. Proposed comparisons retain both the number of studies and their response burden. Under the effective failure policy, an unsuccessful synthesis counts as a miss for attainment. Coverage is conditional on an available interval. A narrow interval can miss the mean effect.
 
 Validation includes a same-response comparison to direct `lme4` fits and `metafor` pooling, an analytic equal-SE case, and a numerical integration check of the marginal mean and its null. The independent-study comparison compares 12 studies of 60 people and 24 items with eight studies of 90 people and 48 items. Both conditions use independent item samples and common population distributions. These validations apply to the tested inputs and estimators.
 
-For binary pre/post studies, `evaluate_prepost_meta_design()` uses the fixed
-standardization weights of a plan from `evaluate_prepost_design()`. Each study
+For binary pre/post studies, `evaluate_design(type = "prepost_meta")` uses the fixed
+standardization weights of a plan from `evaluate_design(type = "prepost")`. Each study
 contributes one estimate to the adjusted synthesis and one to a separate
 pre-incorrect synthesis. In the 576-learner comparison each participant
 answers 20 items twice. With pre/post random-intercept correlation 0.6 and
@@ -757,7 +757,7 @@ follow-up found 80.29% joint detection and width attainment for the adjusted
 effect at correlation 0.6 (95% Monte Carlo interval 79.41–81.13%) and
 14.64% for the pre-incorrect effect. The adjusted null false-positive rate
 was 5.55%. Use `study_fits` and `replications` in the result of
-`evaluate_prepost_meta_design()` to inspect the individual estimates and
+`evaluate_design(type = "prepost_meta")` to inspect the individual estimates and
 pooled intervals.
 
 ## Built-in Estimation and External Checks
@@ -869,7 +869,7 @@ robustness tables are available only when those analyses were run.
   the planned mapping.
 * Keep the same package installation across parallel workers. If a saved
   plan uses an incompatible simulation version, rerun the search before
-  adding simulations with `topup_verification()`. `switch_preference()`
+  adding simulations with `update(x, action = "topup")`. `update(x, action = "rerank")`
   warns when the saved candidate table is incompatible.
 
 ### Checking Rasch data
@@ -932,7 +932,7 @@ remain distinct requirements.
 
 For fixed-word comparisons and independent-study synthesis plans, use
 `plot(plan)` for the planned effect and `plot(plan, condition = "null")` for
-false-positive rates. Use `plot_meta_designs()` for a named list of synthesis
+false-positive rates. Use `plot(first, compare = list(Other = second))` to compare synthesis
 candidates. Events/eligible gives the denominator used for each plotted
 rate. Coverage is unavailable when zero intervals were obtained. The
 pointwise Monte Carlo intervals describe uncertainty in each simulated rate.
@@ -1375,7 +1375,7 @@ attainment changes from 31/32 to 31/32, 22/32 to 26/32, and 27/32 to
 30/32 respectively. This small subset demonstrates sensitivity to inner
 simulation, not superior coverage or justification for a new default.
 The defaults remain unchanged. Specify the same interval method and
-`control = target_control(prob_boot = ...)` in final planning confirmation
+`control = plan_control(stage = "target", prob_boot = ...)` in final planning confirmation
 as intended for the analysis. No new minimum participant/item recommendation
 follows from these selected layouts.
 
@@ -1464,7 +1464,7 @@ and the [three-choice example with data and code](#three-choice-precision).
 | Fixed-bank 1PL Rasch calibration (complete presentation, including extreme anchor items) | `mml`, `TAM::tam.mml`, `cpp_laplace`, `lme4` | **Minimum performance checked** | 64-dataset paired cross-validation against `TAM` on a 16-item bank with extreme anchors ($\pm 3.5$ logit); constant-response items retained in denominator. |
 | Partial item presentation (`items_per_subject`), random intercepts (`chance = 0`) | `bayes_laplace`, `lme4::glmer` | **Exploratory** (`indeterminate` at $N=96$ vs. 90% floor) | On `64 x 20` (5 items/person = `320` trials, between-subject), 96-dataset paired confirmation gave `89/96` (`92.7% [85.6%, 97.0%]`) planned and `90/96`–`91/96` (`93.8–94.8%`, Type I error `5.2–6.2%`) null coverage under `bayes_laplace`, matching `lme4::glmer` (`88/96` planned, `48/96` singular ML fits); verify coverage for your specific schedule via `validate_design_point()`. |
 | Sparse / partial presentation with **correlated random slopes**, or higher-order interactions (`A:B:C`) | `bayes_laplace`, `cpp_laplace` | **Exploratory** (schedule-dependent) | On within-unit `64 x 24` Latin square (`8` items/person = `512` trials, `slope_sd_ratio = 0.30`, `corr = 0.20`), `bayes_laplace` achieved `94/96`–`95/96` (`97.9–99.0%`) coverage and `2.1%` null detection (`pass`, conservative Half-$t$ regularization), but sparser schedules or `chance > 0` remain unestablished; verify with `validate_design_point()`. |
-| Passage / testlet nesting (`design_testlet()`) and participant-by-testlet local dependence | `bayes_laplace` with `joint_delta`; pilot `lme4::glmer` | **Exploratory** (allocation- and variance-dependent) | In a 1,024-dataset confirmation per scenario at `48 x 24`, `6 x 4` and `12 x 2` passages × questions gave 12.7% and 8.0% null detection with passage SD 0.5 and participant-by-passage SD 0.4. Planned coverage was 87.6% and 92.5%, respectively. The `12 x 2` design passed the coverage floor and left the Type I error criterion unresolved. |
+| Passage / testlet nesting (`allocation = "testlet"`) and participant-by-testlet local dependence | `bayes_laplace` with `joint_delta`; pilot `lme4::glmer` | **Exploratory** (allocation- and variance-dependent) | In a 1,024-dataset confirmation per scenario at `48 x 24`, `6 x 4` and `12 x 2` passages × questions gave 12.7% and 8.0% null detection with passage SD 0.5 and participant-by-passage SD 0.4. Planned coverage was 87.6% and 92.5%, respectively. The `12 x 2` design passed the coverage floor and left the Type I error criterion unresolved. |
 
 At the same 1,152 responses, a single passage per arm (`2 x 12`) gave 41.0% null detection and 60.7% planned coverage in the same benchmark. With weaker shared passage variation (SD 0.25), `6 x 4` and `12 x 2` both met the coverage and false-positive criteria. A separate `3 x 8` benchmark shared all passages across arms and randomized readers, with 94.9% coverage and 5.9% null detection under a common effect across passages. All tested designs fell below the 80% power target. The [allocation benchmark](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#4b-passage-allocation-at-fixed-response-count) uses binary logit with full presentation and lists the exact Monte Carlo intervals for each scenario.
 
@@ -1482,7 +1482,7 @@ A complementary L2 vocabulary benchmark uses 3,072 datasets per generating model
 
 In a related 2,048-dataset-per-scenario benchmark, a 48-word bank supplied initial 16-word lists to 96 participants. When known-word rates were 30% at −1 vocabulary SD and 70% at +1 SD, topping up to 16 words under perfect screening raised eight-point unknown-word power from 56.7% to 82.1%. The top vocabulary quartile screened an average of 46.1 words to learn 12.0 genuinely unknown words. With 90% sensitivity and 95% specificity, the same quartile learned 10.7 genuinely unknown words, and population unknown-word power fell to 73.9%. The analysis uses a common generating reference distribution for the unknown-word contrast and custom covariate matrices constructed outside the planning functions. [Prior knowledge and screening benchmark](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#4e-prior-word-knowledge-and-vocabulary-screening)
 
-`evaluate_prepost_design()` evaluates observed binary pretest adjustment and restriction on the same simulated learner–item pairs. In a two-arm, 20-item example the all-pair target is 8 points and the pre-incorrect target is 12 points. At 48 learners per arm with pre/post random-intercept correlation .6, pre-incorrect intervals excluded zero in 81 of 1,024 null studies (7.9%, 95% Wilson interval 6.4–9.7%). An independent recheck gave 57/1,024 (5.6%, 4.3–7.1%). The recheck was selected after inspecting the first simulation. Check coverage and false positives before using detection rates to select a sample size. [Benchmark and independent recheck](https://github.com/Ryuya-dot-com/glmmplanr/blob/d0c8306/validation/prepost_design.csv)
+`evaluate_design(type = "prepost")` evaluates observed binary pretest adjustment and restriction on the same simulated learner–item pairs. In a two-arm, 20-item example the all-pair target is 8 points and the pre-incorrect target is 12 points. At 48 learners per arm with pre/post random-intercept correlation .6, pre-incorrect intervals excluded zero in 81 of 1,024 null studies (7.9%, 95% Wilson interval 6.4–9.7%). An independent recheck gave 57/1,024 (5.6%, 4.3–7.1%). The recheck was selected after inspecting the first simulation. Check coverage and false positives before using detection rates to select a sample size. [Benchmark and independent recheck](https://github.com/Ryuya-dot-com/glmmplanr/blob/d0c8306/validation/prepost_design.csv)
 
 In a floor and ceiling vocabulary benchmark with 2,048 datasets per scenario, 96 learners studied 16 words each from a 48-word bank. At reference accuracies of 10%, 42%, and 90%, detection of a fixed five-point effect was 78.8%, 48.6%, and 93.7%. Holding the conditional log odds ratio constant gave smaller true effects at the endpoints and detection of 19.7%, 48.6%, and 17.7%. The benchmark compares 14 allocations and also examines concentrated learner and word extremes, random-slope and correlation sensitivity, and measured covariates. It reports counts of all-correct and all-wrong learners or words alongside the observations per unit. [Floor and ceiling benchmark](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#4f-vocabulary-recall-at-the-floor-and-ceiling)
 
@@ -1490,7 +1490,7 @@ In a floor and ceiling vocabulary benchmark with 2,048 datasets per scenario, 96
 
 ### Generating-Model Assumptions and Custom Misspecification Testing
 
-Built-in simulation and calibration (`calibrate_dgp()`, `simulate_dgp_data()`, `optimize_sample_size()`) rely on the following structural assumptions:
+Built-in simulation and calibration (`calibrate_dgp()`, `simulate()`, `optimize_sample_size()`) rely on the following structural assumptions:
 
 1. **Multivariate normal random effects**: Participant and item random intercepts and slopes are drawn from zero-mean multivariate normal distributions (`MASS`/Cholesky draws). Heavy-tailed, skewed, or mixture ability/difficulty distributions are not generated by the built-in DGP.
 2. **Shared attentive guessing floor.** With `trial_process()`, add the linear and quadratic position effect to the attentive predictor. The resulting probability is mixed with `lapse_prob` at the specified lapse rate. Its default is the positive guessing floor, or .5 for an ordinary binary task. Lapses default to zero. Position counts scheduled trials before missingness. Probability targets use the scheduled distribution in each cell, and logit targets retain the attentive coefficients. The fitted GLMM omits these mechanisms. Use the trial process for single-study GLMM planning. Rasch and independent-study planning require a separate specification.
@@ -1500,7 +1500,7 @@ Built-in simulation and calibration (`calibrate_dgp()`, `simulate_dgp_data()`, `
 ```r
 # Example: evaluate robustness to ability-dependent (MNAR) dropout via data_fn
 mnar_dropout <- function(schedule, spec) {
-  df <- simulate_dgp_data(spec$dgp, schedule = schedule)
+  df <- simulate(spec$dgp, schedule = schedule)[[1]]
   subj_acc <- tapply(df$y, df$subj_id, mean)
   keep <- as.integer(names(subj_acc)[subj_acc >= stats::quantile(subj_acc, 0.20)])
   df[df$subj_id %in% keep, , drop = FALSE]
@@ -1516,7 +1516,7 @@ mnar_dropout <- function(schedule, spec) {
 
 Check the number of observed responses for each learner and each item. A correct or incorrect response contributes even when it is the only one recorded for that unit. In a three-choice task at chance, five independent responses are all wrong with probability $(2/3)^5 = 0.132$. With 32 responses the probability is about 0.00000232. These are upper bounds under the fitted guessing model with conditionally independent trials. A mechanism that forces a particular item to be wrong on every presentation would fall outside that model.
 
-The ceiling and the guessing floor are two different limits. Write the conditional correct probability as $p=g+(1-g)s$, with $g=1/m$ and $s=\operatorname{logit}^{-1}(\eta)$. The contribution of one binary response to expected information about $\eta$ is $[(1-g)s(1-s)]^2/[p(1-p)]$. This approaches zero near either limit. Few responses per learner, few per item, or little within-unit variation in condition can leave variances and slope correlations weakly determined. Cell balance and fixed-effect rank checks verify fixed-effect estimability, not variance-component identifiability: for example, fixed-item Rasch MML with a free person ability SD is unidentifiable unless at least one examinee responds to two or more estimable (non-constant) items, and `plan_rasch_fixed_bank()` marks replications violating that condition invalid. Likewise, partial-presentation evaluations (`items_per_subject`) and `validate_design_point()` condition on the fixed allocation schedule generated from `design$item_seed`; to assess robustness across re-randomized item subsets, pass multiple `design_crossed(..., item_seed = ...)` schedules via `scenario_dgps()`. First-order Laplace approximation uses local curvature, and increasing the total trial count while keeping each unit sparse can leave appreciable approximation error. Its direction and size depend on the design. [Joe (2008)](https://doi.org/10.1016/j.csda.2008.05.002)
+The ceiling and the guessing floor are two different limits. Write the conditional correct probability as $p=g+(1-g)s$, with $g=1/m$ and $s=\operatorname{logit}^{-1}(\eta)$. The contribution of one binary response to expected information about $\eta$ is $[(1-g)s(1-s)]^2/[p(1-p)]$. This approaches zero near either limit. Few responses per learner, few per item, or little within-unit variation in condition can leave variances and slope correlations weakly determined. Cell balance and fixed-effect rank checks verify fixed-effect estimability, not variance-component identifiability: for example, fixed-item Rasch MML with a free person ability SD is unidentifiable unless at least one examinee responds to two or more estimable (non-constant) items, and `plan_rasch(bank = "fixed")` marks replications violating that condition invalid. Likewise, partial-presentation evaluations (`items_per_subject`) and `validate_design_point()` condition on the fixed allocation schedule generated from `design$item_seed`; to assess robustness across re-randomized item subsets, calibrate each design created with a different `item_seed` and pass the resulting models to `optimize_sample_size(scenarios = ...)`. First-order Laplace approximation uses local curvature, and increasing the total trial count while keeping each unit sparse can leave appreciable approximation error. Its direction and size depend on the design. [Joe (2008)](https://doi.org/10.1016/j.csda.2008.05.002)
 
 In the initial 32-dataset partial-presentation pilot (`64` people each seeing `5` of `20` items = `320` trials, between-subject, random intercepts, `chance = 0`, true marginal difference $-5$ percentage points, `29` bootstrap refits), `bayes_laplace` covered the truth in `30/32` datasets (`93.8%`, exact 95% CI `79.2–99.2%`). A subsequent pre-specified 96-dataset paired confirmation (`99` bootstrap refits, seeds `30001–31096`) yielded `89/96` (`92.7%`, `[85.6%, 97.0%]`) planned coverage and `6/96` (`6.2%`, `[2.3%, 13.1%]`) null Type I error under `bayes_laplace` (`5/96` with `joint_delta`), closely matching `lme4::glmer` (`88/96 = 91.7%` planned coverage; `48/96` singular ML fits), while leaving the 90% floor `indeterminate` at $N = 96$. On a `64 x 24` within-unit Latin-square schedule (`8` items/person = `512` trials) with correlated random slopes (`slope_sd_ratio = 0.30`, `corr = 0.20`), `bayes_laplace` achieved `94/96`–`95/96` (`97.9–99.0%`) coverage (`2/96` null detection), whereas a between-passage testlet design with only `6` passages (`48 x 24 = 1,152` trials) suffered small-cluster Wald undercoverage under both `lme4::glmer` (`20/96 = 20.8%` null Type I error, `below_floor`) and `bayes_laplace` (`14/96 = 14.6%`), worsening further under unmodeled participant-by-passage local dependence (`SD = 0.4`, planned coverage `76.0–82.3%`, `below_floor`). Always inspect `n_valid`, coverage, and null detection from `validate_design_point()` for your specific sparse or clustered schedule, and note that `bayes_laplace` reports boundary singularity as not applicable (`NA`) because Half-$t$ priors prevent zero-variance boundary collapse even when data provide little variance information.
 
@@ -1571,7 +1571,7 @@ Assuming complete presentation without missingness, `65%` marginal accuracy, per
 
 ## Calibrating a Fixed 16-Item Operational Bank
 
-Fixing 14 core item difficulties evenly between $-1$ and $+1$ logit plus two extreme anchor items at $\pm 3.5$ logit (ability SD `0.8`), 64 replications at $N_{\text{subj}} = 100$ achieved bank-wide difficulty RMSE $\le 0.50$ in `64/64` replications under random-item Empirical Bayes shrinkage and `62/64` under `TAM` fixed-item Marginal Maximum Likelihood (MML), whereas simultaneous worst-item accuracy ($|\hat{b}_i - b_i| \le 0.50$ across all 16 items) dropped to `19/64` and `15/64`. At $N_{\text{subj}} = 30$, the hardest anchor item yielded zero correct responses in `17/64` replications. Under unpenalized fixed-difficulty estimation, all-correct and all-incorrect items are retained in the evaluation denominator as non-attaining replications. `plan_rasch_fixed_bank()` plans examinee sample sizes for a fixed difficulty vector via MML (built-in `"mml"` or `"tam"`) or Empirical Bayes shrinkage (`"cpp_laplace"` or `"lme4"`), whereas `plan_rasch_precision()` resamples items across replications ([TAM MML reference](https://search.r-project.org/CRAN/refmans/TAM/html/tam.mml.html)).
+Fixing 14 core item difficulties evenly between $-1$ and $+1$ logit plus two extreme anchor items at $\pm 3.5$ logit (ability SD `0.8`), 64 replications at $N_{\text{subj}} = 100$ achieved bank-wide difficulty RMSE $\le 0.50$ in `64/64` replications under random-item Empirical Bayes shrinkage and `62/64` under `TAM` fixed-item Marginal Maximum Likelihood (MML), whereas simultaneous worst-item accuracy ($|\hat{b}_i - b_i| \le 0.50$ across all 16 items) dropped to `19/64` and `15/64`. At $N_{\text{subj}} = 30$, the hardest anchor item yielded zero correct responses in `17/64` replications. Under unpenalized fixed-difficulty estimation, all-correct and all-incorrect items are retained in the evaluation denominator as non-attaining replications. `plan_rasch(bank = "fixed")` plans examinee sample sizes for a fixed difficulty vector via MML (built-in `"mml"` or `"tam"`) or Empirical Bayes shrinkage (`"cpp_laplace"` or `"lme4"`), whereas `plan_rasch(bank = "sampled")` resamples items across replications ([TAM MML reference](https://search.r-project.org/CRAN/refmans/TAM/html/tam.mml.html)).
 
 A separate Rasch bank-expansion benchmark applies a common-item location shift after fixed-item MML. At 480 new examinees with 16 items per person and a 500-examinee reference calibration, four, eight, and twelve stable anchors spanning the difficulty scale yielded joint attainment of 78.0%, 82.5%, and 62.8%, respectively. Joint attainment includes limits on the origin error, new-item RMSE, and worst new-item error. The research script uses the built-in calibrator for the simulation and compares paired fits from `TAM`. The fixed-bank planning API identifies the origin by centering the ability distribution. [Common-item linking benchmark](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#4g-common-item-linking-for-rasch-bank-expansion)
 
@@ -1629,9 +1629,9 @@ The tables compare the documented capabilities of R packages for power, design s
 | Package | Target Measurement Question | Role Relative to `glmmplanr` |
 |---|---|---|
 | **irtsim** | Simulation-based IRT study planning with item-parameter recovery and missingness/booklet designs. | Independent planning workflow with a mirt backend. The [matched Rasch comparison](#item-pool-package-comparison) uses the same responses, scale and whole-bank success event ([manual](https://CRAN.R-project.org/package=irtsim/refman/irtsim.html)). |
-| **irtpwr** | Analytical/asymptotic sample size calculation for IRT model-comparison and item-fit hypotheses (e.g., Rasch vs. 2PL). | Suited to hypothesis testing of IRT model structure, whereas `plan_rasch_precision()` bounds parameter RMSE and variance recovery tolerances ([irtpwr vignette](https://CRAN.R-project.org/package=irtpwr/vignettes/demo.html)). |
+| **irtpwr** | Analytical/asymptotic sample size calculation for IRT model-comparison and item-fit hypotheses (e.g., Rasch vs. 2PL). | Suited to hypothesis testing of IRT model structure, whereas `plan_rasch(bank = "sampled")` bounds parameter RMSE and variance recovery tolerances ([irtpwr vignette](https://CRAN.R-project.org/package=irtpwr/vignettes/demo.html)). |
 | **pwrRasch** | Simulation-based power to detect Rasch model misfit via group-by-item interaction tests. | Addresses DIF / model-fit testing rather than individual item calibration error bounds ([pwrRasch manual](https://CRAN.R-project.org/package=pwrRasch/refman/pwrRasch.html)). |
-| **TAM** & **eRm** | Item calibration for operational item banks via Marginal Maximum Likelihood (`TAM`) or Conditional Maximum Likelihood (`eRm`). | `plan_rasch_fixed_bank()` cross-validates directly against `TAM::tam.mml()` on identical response matrices; `eRm` provides CML sensitivity checks ([TAM reference](https://search.r-project.org/CRAN/refmans/TAM/html/tam.mml.html); [Mair & Hatzinger, 2007](https://www.jstatsoft.org/article/view/v020i09)). |
+| **TAM** & **eRm** | Item calibration for operational item banks via Marginal Maximum Likelihood (`TAM`) or Conditional Maximum Likelihood (`eRm`). | `plan_rasch(bank = "fixed")` cross-validates directly against `TAM::tam.mml()` on identical response matrices; `eRm` provides CML sensitivity checks ([TAM reference](https://search.r-project.org/CRAN/refmans/TAM/html/tam.mml.html); [Mair & Hatzinger, 2007](https://www.jstatsoft.org/article/view/v020i09)). |
 | **mirt** & **eirm** | `mirt` simulates and estimates multidimensional 1PL–4PL IRT models; `eirm` fits explanatory IRT models linking item/person covariates to responses via `lme4`. | `mirt::simdata()` supports 2PL/3PL misspecification studies; `eirm` complements `glmmplanr`'s explanatory IRT sample-size planning at analysis time ([mirt::simdata](https://philchalmers.github.io/mirt/reference/simdata.html); [Bulut et al., 2021](https://doi.org/10.3390/psych3030023)). |
 | **optical** | Optimal item-to-examinee block assignment using preliminary item parameters to maximize calibration information. | Useful for adaptive/targeted incomplete-block routing, whereas `items_per_subject` in `glmmplanr` plans uniform random incomplete-block sampling ([optical CRAN page](https://CRAN.R-project.org/package=optical)). |
 | **gtheory** | Generalizability (G) and Decision (D) studies quantifying variance components and composite score reliability across items, raters, and occasions. | Preferred when planning rater counts for Classical Test / G-theory dependability coefficients rather than logit Rasch recovery ([gstudy](https://search.r-project.org/CRAN/refmans/gtheory/html/gstudy.html); [dstudy](https://search.r-project.org/CRAN/refmans/gtheory/html/dstudy.html)). |
@@ -1640,7 +1640,7 @@ The tables compare the documented capabilities of R packages for power, design s
 
 1. **Marginal vs. Conditional Input Probabilities.** Under a canonical logit GLMM with a $\mathcal{N}(0, 1^2)$ random intercept, setting $\beta_0 = \text{qlogis}(0.80) = 1.3863$ yields $80\%$ accuracy at zero random effect (`conditional_prob`) but shrinks the population-averaged accuracy (`quad_prob`) to $76.13\%$; achieving an $80\%$ population-averaged rate requires $\beta_0 = 1.6497$. Always verify simulated cell means when passing nominal percentages across packages.
 2. **Success Criteria and Failure Denominators.** Hypothesis-test power, mean CI width, CI-width assurance ($\Pr(\text{width} \le w)$), and empirical interval coverage answer distinct questions ([Pargent et al., 2024](https://doi.org/10.1177/25152459241287132)). Align link functions, contrast coding, interval estimators, and whether non-convergent replications remain in the denominator ([see 3AFC comparison above](#three-choice-precision)).
-3. **Target Item Population.** Calibrating a fixed 16-word list keeps item difficulties fixed across replications (`plan_rasch_fixed_bank()`), whereas generalizing to new lexical samples redraws item difficulties on every replication (`plan_rasch_precision()`; [Dunn, 2024](https://doi.org/10.1016/j.rmal.2024.100143)). Report both bank-average RMSE and all-item worst-case attainment.
+3. **Target Item Population.** Calibrating a fixed 16-word list keeps item difficulties fixed across replications (`plan_rasch(bank = "fixed")`), whereas generalizing to new lexical samples redraws item difficulties on every replication (`plan_rasch(bank = "sampled")`; [Dunn, 2024](https://doi.org/10.1016/j.rmal.2024.100143)). Report both bank-average RMSE and all-item worst-case attainment.
 
 <a id="package-calibration"></a>
 

@@ -3,9 +3,6 @@
 \name{parameter_reference}
 \alias{parameter_reference}
 \title{Public binary accuracy models for sensitivity analysis}
-\usage{
-parameter_reference(task = NULL, format = NULL)
-}
 \arguments{
 \item{task}{Optional \code{"l2_vocabulary"}, \code{"3afc"} or \code{"lexical_decision"}.}
 
@@ -13,7 +10,10 @@ parameter_reference(task = NULL, format = NULL)
 }
 \value{
 A data frame. \code{observed} is the proportion correct. \code{cell_probs}
-averages fitted probabilities over both random effects. The SDs are
+averages fitted probabilities over both random effects. Each row
+describes a task or format. \code{item_sd} measures spread across items.
+Calibrating a fixed bank requires individual item difficulties instead.
+The SDs are
 conditional logits with approximate observed-Hessian SEs. Each
 \verb{*_prob_range} list column gives a central 95\% interval varying only
 that random intercept at the fitted fixed intercept. These intervals
@@ -32,12 +32,20 @@ Lexicon Project, word and nonword items with serial numbers divisible by
 100, excluding duplicated participant-item pairs). These examples describe
 the selected populations, materials and scoring. They are not task norms.
 }
+\section{Task arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{reference_data(kind = "task", task = NULL, format = NULL)
+}\if{html}{\out{</div>}}
+}
+
 \examples{
-ref <- parameter_reference("l2_vocabulary", "recall")
+ref <- reference_data(kind = "task", "l2_vocabulary", "recall")
 g <- calibrate_dgp(design_crossed(list()), ref$cell_probs,
   chance = ref$chance, subj_sd = ref$subj_sd, item_sd = ref$item_sd)
 ref$subj_prob_range[[1]]
 }
 \seealso{
-\code{\link[=study_reference]{study_reference()}} for published condition effects and matched refits.
+\code{reference_data(kind = "study")} for published condition effects and matched refits.
 }
+\keyword{internal}

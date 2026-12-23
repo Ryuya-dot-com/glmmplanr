@@ -7,7 +7,7 @@
 synthesis_effect(x)
 }
 \arguments{
-\item{x}{A fixed-word direct plan from \code{\link[=evaluate_fixed_word_design]{evaluate_fixed_word_design()}}, or
+\item{x}{A fixed-word direct plan from \code{evaluate_design(type = "fixed_words")}, or
 a result of \code{\link[=specify_target]{specify_target()}} or \code{\link[=optimize_sample_size]{optimize_sample_size()}}.}
 }
 \value{

@@ -3,19 +3,8 @@
 \name{evaluate_prepost_meta_design}
 \alias{evaluate_prepost_meta_design}
 \title{Plan Independent Studies of Binary Pretest and Posttest Responses}
-\usage{
-evaluate_prepost_meta_design(
-  x,
-  studies,
-  pre0_sd_pp = 0,
-  width_pp = 8,
-  min_studies = nrow(studies),
-  nsim = 100L,
-  seed = 1L
-)
-}
 \arguments{
-\item{x}{A plan from \code{\link[=evaluate_prepost_design]{evaluate_prepost_design()}}. Its population, model and
+\item{x}{A plan from \code{evaluate_design(type = "prepost")}. Its population, model and
 fixed standardization weights apply to every study. Its saved draws and
 original sample sizes are not used to generate new studies.}
 
@@ -63,10 +52,19 @@ The two estimates from the same study overlap. Each synthesis contains
 only one estimate per study. Shared item banks, overlapping learners and
 joint inference for both targets require a different dependence model.
 }
+\section{Prepost meta arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{evaluate_design(type = "prepost_meta", x, studies, pre0_sd_pp = 0,
+  width_pp = 8, min_studies = nrow(studies), nsim = 100L, seed = 1L)
+}\if{html}{\out{</div>}}
+}
+
 \examples{
 if (requireNamespace("metafor", quietly = TRUE)) {
-  p <- evaluate_prepost_design(24, 20, .4, c(.30, .42), c(.80, .82), nsim = 1)
+  p <- evaluate_design(type = "prepost", 24, 20, .4, c(.30, .42), c(.80, .82), nsim = 1)
   studies <- data.frame(n_per_arm = c(24, 32, 24), n_item = c(16, 20, 20))
-  evaluate_prepost_meta_design(p, studies, pre0_sd_pp = 6, nsim = 1)$summary
+  evaluate_design(type = "prepost_meta", p, studies, pre0_sd_pp = 6, nsim = 1)$summary
 }
 }
+\keyword{internal}

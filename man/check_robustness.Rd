@@ -100,7 +100,7 @@ dgp <- calibrate_dgp(design, c(.45, .65), subj_sd = .4, item_sd = .4)
 regularized <- specify_target(dgp, "condition", scale = "pp")
 unpenalized <- specify_target(dgp, "condition", scale = "pp", engine = "cpp_laplace")
 set.seed(18)
-trials <- simulate_dgp_data(dgp, n_subj = 16, n_item = 8)
+trials <- simulate(dgp, n_subj = 16, n_item = 8)[[1]]
 result <- check_robustness(list(regularized = regularized, unpenalized = unpenalized), trials)
 summary(result)
 plot(result, threshold = 3)

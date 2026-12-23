@@ -16,9 +16,8 @@ three_choice_reference_dgp <- function() {
       intentional_distributed = 0.84
     ),
     chance = 1 / 3,
-    subj_prob_range = c(0.42, 0.84),
-    item_prob_range = c(0.45, 0.86),
-    slope_sd_ratio = 0.30,
+    subj_sd = c(convert_scale(to = "sd", c(0.42, 0.84), chance = 1 / 3), rep(0.30, 3L)),
+    item_sd = c(convert_scale(to = "sd", c(0.45, 0.86), chance = 1 / 3), rep(0.30, 3L)),
     corr_structure = 0.15
   )
 }
@@ -41,18 +40,17 @@ dgp_null <- calibrate_dgp(
     intentional_distributed = 0.73
   ),
   chance = 1 / 3,
-  subj_prob_range = c(0.42, 0.84),
-  item_prob_range = c(0.45, 0.86),
-  slope_sd_ratio = 0.30,
+  subj_sd = c(convert_scale(to = "sd", c(0.42, 0.84), chance = 1 / 3), rep(0.30, 3L)),
+  item_sd = c(convert_scale(to = "sd", c(0.45, 0.86), chance = 1 / 3), rep(0.30, 3L)),
   corr_structure = 0.15,
-  control = calibrate_control(seed = 1L)
+  control = plan_control(stage = "calibration", seed = 1L)
 )
 
 dgps <- list(null = dgp_null, planned = dgp_planned)
 specs <- lapply(dgps, function(g) {
   specify_target(
     g, effect = "exposure", scale = "logit", engine = "bayes_laplace",
-    control = target_control(on_singular = "flag_only")
+    control = plan_control(stage = "target", on_singular = "flag_only")
   )
 })
 # Strict conditional null (true conditional exposure coefficient = 0 logit)
@@ -75,7 +73,7 @@ for (e_id in seq_along(specs)) {
     reps <- lapply(seq_len(n_rep), function(tr_i) {
       sd_val <- 7510000L + 10000L * e_id + 1000L * c_i + tr_i
       set.seed(sd_val, kind = "L'Ecuyer-CMRG", normal.kind = "Inversion", sample.kind = "Rejection")
-      dat <- simulate_dgp_data(sp$dgp, schedule = sched)
+      dat <- simulate(sp$dgp, schedule = sched)[[1]]
       f <- glmmplanr:::fit_single_dataset(dat, sp, engine_use = "bayes_laplace")
       valid <- isTRUE(f$converged) && is.finite(f$est) && is.finite(f$se) && f$se > 0
       data.frame(

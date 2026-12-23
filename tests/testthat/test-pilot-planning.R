@@ -23,6 +23,9 @@ test_that("pilot conversion preserves the fitted predictor and slope covariance 
   h <- dgp_from_pilot(data, d, participant="id",item="item", source=src)
   expect_identical(h$source, src)
   expect_identical(h$pilot$n_trials, nrow(data))
+  expect_equal(h$pilot$n_pairs, nrow(unique(data[c("id", "item")])))
+  expect_match(parameter_description(h), "New pilot model")
+  expect_match(h$pilot$formula, "situ", fixed = TRUE)
   expect_null(h$pilot$replacement)
   expect_equal(h$pilot$fitted_probs, h$target_cell_probs)
   expect_error(dgp_from_pilot(subset(data, situ == "self"), d, participant="id",item="item"),
@@ -33,6 +36,8 @@ test_that("pilot conversion preserves the fitted predictor and slope covariance 
   expect_identical(specify_target(h,"situ")$analysis_re, "intercept_only")
   m <- lme4::glmer(y ~ situ + (1+situ|id) + (1|item), data, family=binomial())
   g <- dgp_from_fit(m,d,"id","item")
+  expect_match(parameter_description(g), "Supplied model")
+  expect_match(g$pilot$formula, "situ", fixed = TRUE)
   X <- model.matrix(m)[match(d$cells$situ, data$situ),]
   expect_equal(unname(g$mu_cells), unname(drop(X %*% lme4::fixef(m))), tolerance=1e-8)
   A <- d$Z_subj_cells
@@ -81,7 +86,7 @@ test_that("pilot conversion preserves the fitted predictor and slope covariance 
   expect_true(lme4::isSingular(flat))
   expect_error(dgp_from_fit(flat, d, "id", "item"), "singular")
   expect_error(dgp_from_fit(m,d,"item","item"),"distinct")
-  expect_error(dgp_from_fit(m,design_crossed(list()),"id","item"),"constant")
+  expect_error(dgp_from_fit(m,design_crossed(list()),"id","item"),"situ")
   expect_error(dgp_from_fit(list(),d),"binomial")
 })
 

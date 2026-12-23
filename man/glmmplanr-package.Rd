@@ -10,10 +10,9 @@ Helps researchers choose how many participants and items to sample for studies w
 }
 \details{
 A data-generating process (DGP) describes the responses you expect to
-observe. To plan participant and item counts, start with \code{\link[=design_crossed]{design_crossed()}} or
-\code{\link[=design_testlet]{design_testlet()}}. Supply expected response probabilities with
-\code{\link[=calibrate_dgp]{calibrate_dgp()}}, published coefficients with \code{\link[=dgp_from_parameters]{dgp_from_parameters()}},
-or pilot responses with \code{\link[=dgp_from_pilot]{dgp_from_pilot()}}. Inspect the resulting
+observe. To plan participant and item counts, start with \code{\link[=design_crossed]{design_crossed()}}. Supply expected response probabilities with
+\code{\link[=calibrate_dgp]{calibrate_dgp()}}, published coefficients with \code{dgp_from(from = "parameters")},
+or pilot responses with \code{dgp_from(from = "pilot")}. Inspect the resulting
 probabilities with \code{\link[=check_dgp]{check_dgp()}}.
 
 Define the effect and success criterion with \code{\link[=specify_target]{specify_target()}}.
@@ -21,8 +20,8 @@ Compare allocations with \code{\link[=optimize_sample_size]{optimize_sample_size
 design with fresh simulations using \code{\link[=validate_design_point]{validate_design_point()}}. For a
 range of plausible effects, see the experimental \code{\link[=plan_effect_range]{plan_effect_range()}}.
 
-For Rasch calibration of a known list of items, use \code{\link[=plan_rasch_fixed_bank]{plan_rasch_fixed_bank()}}.
-For new samples of both people and items, use \code{\link[=plan_rasch_precision]{plan_rasch_precision()}}.
+For Rasch calibration of a known list of items, use \code{plan_rasch(bank = "fixed")}.
+For new samples of both people and items, use \code{plan_rasch(bank = "sampled")}.
 
 See \code{vignette("planning-workflows", package = "glmmplanr")} for worked
 examples and \code{vignette("validation-and-scope", package = "glmmplanr")}

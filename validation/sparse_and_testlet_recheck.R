@@ -15,7 +15,7 @@
 #    Paired comparison of bayes_laplace (bootstrap B = 99), bayes_laplace (joint_delta), and
 #    external lme4::glmer parametric bootstrap (B = 99). Seeds: 30001-30096 (null), 31001-31096 (planned).
 # 2. partial_correlated_slopes: 64 subj x 24-item bank, 8 items/subj (512 trials), within-subj/item
-#    Latin square, chance = 0, subj_sd = 0.8, item_sd = 0.6, slope_sd_ratio = 0.30, corr = 0.20,
+#    Latin square, chance = 0, subj_sd = c(0.8, 0.30), item_sd = c(0.6, 0.30), corr = 0.20,
 #    planned 60% vs 70% (+10 pp) and null 60% vs 60% (0 pp). Evaluates maximal bayes_laplace on both
 #    conditional logit and marginal pp (bootstrap B = 99 & joint_delta). Seeds: 40001-40096, 41001-41096.
 # 3. testlet_nesting: 48 subj x 24 items (6 passages x 4 items = 1,152 trials), between-passage
@@ -168,7 +168,7 @@ run_regime2 <- function() {
     cfg <- conds[[cnm]]
     dgp <- calibrate_dgp(
       des, c(A = 0.60, B = cfg$p2), chance = 0,
-      subj_sd = 0.8, item_sd = 0.6, slope_sd_ratio = 0.30, corr_structure = 0.20
+      subj_sd = c(0.8, 0.30), item_sd = c(0.6, 0.30), corr_structure = 0.20
     )
     sp_bt <- specify_target(
       dgp, "condition", scale = "pp", engine = "bayes_laplace",

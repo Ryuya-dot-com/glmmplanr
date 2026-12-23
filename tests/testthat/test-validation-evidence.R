@@ -87,6 +87,8 @@ test_that("partial schedules, missing truth and all failures keep the correct de
   expect_match(summary(v)$reason, "null detection unverified")
   txt <- report_plan(v,FALSE)
   expect_match(txt,"True target unverified")
+  expect_match(txt,"Power requires a verified nonzero effect")
+  expect_false(grepl("NA NA|status was NA", txt))
   expect_match(txt,"Joint attainment")
   expect_false(grepl("Type I error", txt))
   for (policy in c("conditional", "effective")) {
@@ -194,4 +196,25 @@ test_that("the two nulls for the published interaction agree with direct integra
   expect_equal(report_interval_yield(504L,512L,469/504),
     "Usable intervals 504/512. Interval obtained and covering truth in 469/512 attempts.")
   expect_equal(report_mc_rate(111/512,512),"21.7% (111/512)")
+})
+
+test_that("zero and unverified effects cannot supply evidence for a power threshold", {
+  g <- calibrate_dgp(design_crossed(list(mode = c("a", "b"))), c(.65, .65),
+                     subj_sd = .8, item_sd = .6)
+  for (criterion in c("power", "both", "joint", "ci_width")) {
+    sp <- specify_target(g, "mode", "pp", criterion = criterion, ci_width = 100,
+                         prob_se_method = "joint_delta")
+    v <- validate_design_point(sp, 16, 8, nsim = 3L)
+    tab <- summary(unserialize(serialize(v, NULL)))
+    txt <- report_plan(v, FALSE)
+    expect_match(txt, "Type I error")
+    expect_false(grepl("NA NA|status was NA", txt))
+    if (criterion != "ci_width") {
+      expect_true(is.na(tab$target_status))
+      expect_equal(tab$decision, "hold")
+      expect_match(tab$reason, "not applicable at zero")
+      expect_false(grepl("Detection .*80% minimum|detection >= 80%", txt))
+    }
+    if (criterion %in% c("both", "ci_width")) expect_match(tab$target_evidence, "Width attainment")
+  }
 })

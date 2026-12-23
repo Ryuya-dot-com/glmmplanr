@@ -3,14 +3,6 @@
 \name{true_prob_effect}
 \alias{true_prob_effect}
 \title{Compute a Marginal or Conditional Probability Contrast}
-\usage{
-true_prob_effect(
-  dgp,
-  weights,
-  estimand = c("marginal", "conditional"),
-  schedule = NULL
-)
-}
 \arguments{
 \item{dgp}{A \code{"glmmplanr_dgp"} object.}
 
@@ -33,9 +25,18 @@ Apply contrast weights to the response probabilities implied by a
 calibrated model. Use the marginal contrast to average over random effects
 or the conditional contrast to set them to zero.
 }
+\section{Contrast arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{predict(object, weights = w, type = "marginal", schedule = NULL)
+}\if{html}{\out{</div>}}
+}
+
 \examples{
 des <- design_crossed(list(condition = c("a", "b")))
 dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
 w <- cell_contrast_weights(des, "condition")
-c(marginal = true_prob_effect(dgp, w), conditional = true_prob_effect(dgp, w, "conditional"))
+c(marginal = predict(dgp, weights = w),
+  conditional = predict(dgp, weights = w, type = "conditional"))
 }
+\keyword{internal}

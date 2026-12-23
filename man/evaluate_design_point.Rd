@@ -33,17 +33,22 @@ evaluate_design_point(
 \item{fast_stage}{Use the screening settings for faster approximate fits
 where supported. Leave \code{FALSE} for final verification.}
 
-\item{stream_seeds}{List of \code{nsim} L'Ecuyer-CMRG substream seeds (or integer
-master seed).}
+\item{stream_seeds}{Integer master seed or list of independent seven-integer
+L'Ecuyer-CMRG states. Duplicate states among the first \code{nsim} entries are
+rejected. Distinct user-supplied states need not be independent.}
 
 \item{data_fn}{Optional custom data-generating function \verb{function(schedule, spec)}
 returning a trial \code{data.frame} (starting from \code{schedule$trials} or
-\code{\link[=simulate_dgp_data]{simulate_dgp_data()}} with binary \code{y}, \code{subj_id}, \code{item_id}, and \code{cell_id})
+\code{\link[=simulate.glmmplanr_dgp]{simulate.glmmplanr_dgp()}} with binary \code{y}, \code{subj_id}, \code{item_id}, and \code{cell_id})
 for evaluating structural misspecification such as ability-dependent
 dropout, item-specific guessing, or non-normal random effects. Default
 \code{NULL} uses the model in \code{spec$dgp}.
 IDs must be positive integers within the scheduled subject, item and cell
-ranges. For testlet designs, omitted \code{testlet_id} values are recovered from
+ranges. Rows may be omitted or reordered. Extra occurrences of a subject,
+item and cell combination trigger a warning on the first affected
+replication per condition. All rows are fitted. Check for duplicate
+responses before interpreting precision or detection rates.
+For testlet designs, omitted \code{testlet_id} values are recovered from
 the scheduled item-to-passage mapping; supplied \code{testlet_id} or \code{testlet}
 columns must agree with that mapping.}
 
@@ -63,7 +68,10 @@ validation stores these by condition in its settings for \code{\link[=compare_al
 }
 \value{
 A single-row \code{data.frame} summarizing all evaluation and diagnostic
-layers. \code{power} concerns the target-scale interval excluding zero.
+layers. \code{power} is the rate at which the target interval excludes zero.
+At zero this estimates Type I error. For a custom generator with unknown
+truth it is a detection rate. In both cases \code{criterion_met} and
+\code{decision_status} are missing for power, both and joint criteria.
 \code{effective_logit_power} counts significant conditional coefficients among all
 replications. Error counts are in \code{attr(res, "error_summary")}.
 Absolute probability targets without a zero-difference null have \code{NA}

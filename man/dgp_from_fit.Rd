@@ -4,29 +4,6 @@
 \alias{dgp_from_fit}
 \alias{dgp_from_pilot}
 \title{Convert a pilot or an existing crossed binary model into planning assumptions}
-\usage{
-dgp_from_fit(
-  fit,
-  design,
-  participant = "subj",
-  item = "item",
-  cell_probs = NULL,
-  trial_process = NULL,
-  source = NULL
-)
-
-dgp_from_pilot(
-  data,
-  design,
-  response = "y",
-  participant = "subj_id",
-  item = "item_id",
-  chance = 0,
-  cell_probs = NULL,
-  trial_process = NULL,
-  source = NULL
-)
-}
 \arguments{
 \item{fit}{A converged binomial logit \code{lme4::glmer()} or \code{glmmTMB} fit.
 Models using \code{\link[=mafc_binomial]{mafc_binomial()}} in lme4 retain their guessing floor.}
@@ -53,8 +30,8 @@ Include assumptions for any quantities absent from the report.}
 \item{chance}{Guessing floor for the pilot model.}
 }
 \value{
-A calibrated DGP. \code{dgp_from_pilot()} fits crossed random intercepts.
-Fit slopes explicitly and use \code{dgp_from_fit()} when slopes are required.
+A calibrated DGP. \code{dgp_from(from = "pilot")} fits crossed random intercepts.
+Fit slopes explicitly and use \code{dgp_from(from = "fit")} when slopes are required.
 The \code{pilot} entry records the fitting engine, sample counts, fitted
 marginal probabilities and any replacement probabilities. The optional
 \code{source} and this summary carry through scenarios to \code{\link[=report_plan]{report_plan()}}.
@@ -69,10 +46,37 @@ nonsingular random-effect term per grouping factor. Offsets, weights,
 varying within-cell covariates, zero inflation and testlets are unsupported.
 Changing the planned allocation requires compatible grouping and slopes.
 }
+\details{
+The pilot route fits the design's fixed effects and their interactions
+with two random intercepts. Additional adjustment variables in the data
+are ignored. Use the fit route to retain an adjusted predictor. Include
+all predictors needed to identify the fitted value for each design cell.
+Compare the printed source formula and observed pairs with the planned
+presentations. Repeated observations in the pilot do not set the number
+of presentations in a new schedule.
+}
+\section{Fit arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{dgp_from(from = "fit", fit, design, participant = "subj", item = "item",
+  cell_probs = NULL, trial_process = NULL, source = NULL)
+}\if{html}{\out{</div>}}
+}
+
+\section{Pilot arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{dgp_from(from = "pilot", data, design, response = "y",
+  participant = "subj_id", item = "item_id", chance = 0, cell_probs = NULL,
+  trial_process = NULL, source = NULL)
+}\if{html}{\out{</div>}}
+}
+
 \examples{
 d <- design_crossed(list(situ = c("other", "self")), "between_item")
 pilot <- transform(lme4::VerbAgg, y = r2 == "Y")
-g <- dgp_from_pilot(pilot, d, participant = "id", item = "item",
+g <- dgp_from(from = "pilot", pilot, d, participant = "id", item = "item",
                     source = list(data = "lme4 Verbal Aggression", score = "r2 == Y"))
 g$target_cell_probs
 }
+\keyword{internal}

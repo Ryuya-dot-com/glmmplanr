@@ -3,22 +3,6 @@
 \name{evaluate_prepost_design}
 \alias{evaluate_prepost_design}
 \title{Plan a Two-Arm Study With One Binary Pretest and Posttest Per Learner and Item}
-\usage{
-evaluate_prepost_design(
-  n_per_arm,
-  n_item,
-  pre_prob,
-  post_pre0,
-  post_pre1,
-  reference_pre = pre_prob,
-  subj_sd = 0.6,
-  item_sd = 0.4,
-  pre_post_cor = 0,
-  nsim = 100L,
-  seed = 1L,
-  reporting = NULL
-)
-}
 \arguments{
 \item{n_per_arm}{Number of learners in each arm (at least two).}
 
@@ -74,8 +58,18 @@ incorrect response. Standardization weights are fixed, with no uncertainty
 from estimating a reference distribution. Gains divided by the available
 score range and the effects of dropout require different analyses.
 }
+\section{Prepost arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{evaluate_design(type = "prepost", n_per_arm, n_item, pre_prob, post_pre0,
+  post_pre1, reference_pre = pre_prob, subj_sd = .6, item_sd = .4,
+  pre_post_cor = 0, nsim = 100L, seed = 1L, reporting = NULL)
+}\if{html}{\out{</div>}}
+}
+
 \examples{
-p <- evaluate_prepost_design(24, 20, pre_prob = .4,
+p <- evaluate_design(type = "prepost", 24, 20, pre_prob = .4,
   post_pre0 = c(.30, .42), post_pre1 = c(.80, .82), nsim = 2)
 p$summary
 }
+\keyword{internal}

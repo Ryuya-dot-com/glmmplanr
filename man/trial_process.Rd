@@ -57,5 +57,5 @@ d <- design_crossed(list(condition = c("a","b")), order_seed = 42)
 g <- calibrate_dgp(d, c(.60,.70), chance = 1/3, subj_sd = .6, item_sd = .5,
   trial_process = trial_process(linear = -.4, lapse = c(.01,.08)))
 s <- generate_design_schedule(d, 24, 16)
-true_prob_effect(g, cell_contrast_weights(d, "condition"), schedule = s)
+predict(g, weights = cell_contrast_weights(d, "condition"), schedule = s)
 }

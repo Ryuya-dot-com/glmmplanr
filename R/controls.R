@@ -1,8 +1,8 @@
 #' Control Settings for Calibration, Target Specification, and Optimization
 #'
-#' Use [calibrate_control()] to set calibration and testlet assumptions,
-#' [target_control()] for estimation and decision rules, and
-#' [optimize_control()] to set screening and verification budgets. Pass
+#' Use `plan_control(stage = "calibration")` to set calibration and testlet assumptions,
+#' `plan_control(stage = "target")` for estimation and decision rules, and
+#' `plan_control(stage = "search")` to set screening and verification budgets. Pass
 #' each list to the corresponding function through its `control` argument.
 #'
 #' @param testlet_sd Optional numeric scalar or vector of conditional logit SDs
@@ -25,10 +25,17 @@
 #' @return A validated control list of class `"glmmplanr_calibrate_control"`,
 #'   `"glmmplanr_target_control"`, or `"glmmplanr_optimize_control"`.
 #' @examples
-#' calibrate_control(testlet_sd = 0.45, participant_testlet_sd = 0.30)
-#' target_control(failure_policy = "effective", prob_boot = 99L)
-#' optimize_control(nsim_init = 40L, nsim_sensitivity = 0L)
-#' @export
+#' plan_control(stage = "calibration", testlet_sd = 0.45, participant_testlet_sd = 0.30)
+#' plan_control(stage = "target", failure_policy = "effective", prob_boot = 99L)
+#' plan_control(stage = "search", nsim_init = 40L, nsim_sensitivity = 0L)
+#' @keywords internal
+#' @usage NULL
+#' @section Calibration arguments:
+#' ```r
+#' plan_control(stage = "calibration", testlet_sd = NULL,
+#'   testlet_prob_range = NULL, participant_testlet_sd = 0, n_quad = 21L,
+#'   check_nsim = 4000L, seed = 1L)
+#' ```
 calibrate_control <- function(
   testlet_sd = NULL,
   testlet_prob_range = NULL,
@@ -73,7 +80,9 @@ calibrate_control <- function(
 #'   effects).
 #' @param contrast_weights Optional custom numeric vector of cell contrast
 #'   weights of length `dgp$design$n_cells` (defaults to
-#'   [cell_contrast_weights()]).
+#'   [cell_contrast_weights()]). These weights apply to probability summaries.
+#'   Use `scale = "pp"` or `"prob"` to target that contrast. A logit target
+#'   always uses the conditional coefficient selected by `effect`.
 #' @param ci_assurance Target probability \eqn{\Pr(W \le w_{\max})} for AIPE
 #'   interval width assurance (default `0.80`).
 #' @param rope Numeric vector `c(low, high)` defining the Region of Practical
@@ -108,7 +117,18 @@ calibrate_control <- function(
 #' @param prob_boot Number of parametric bootstrap refits per marginal
 #'   probability-scale replication when `prob_se_method = "bootstrap"` (default
 #'   `99L`).
-#' @export
+#' @usage NULL
+#' @section Target arguments:
+#' ```r
+#' plan_control(stage = "target", prob_estimand = c("marginal", "conditional"),
+#'   contrast_weights = NULL, ci_assurance = 0.80, rope = NULL,
+#'   failure_policy = c("effective", "conditional"), min_valid_rate = 0.90,
+#'   mc_conf_level = 0.95, stage1_engine = NULL,
+#'   stage1_re = c("match", "uncorrelated"),
+#'   on_singular = c("flag_and_compare", "flag_only", "reduce_corr", "switch_bayes"),
+#'   analysis_link = c("match_dgp", "logit"), lkj_eta = 2.0, prior_beta_sd = 2.5,
+#'   prior_tau_sd = 1.5, prob_boot = 99L)
+#' ```
 target_control <- function(
   prob_estimand = c("marginal", "conditional"),
   contrast_weights = NULL,
@@ -181,6 +201,7 @@ target_control <- function(
       prob_estimand = prob_estimand,
       contrast_weights = contrast_weights,
       ci_assurance = as.numeric(ci_assurance),
+      assurance_supplied = !missing(ci_assurance),
       rope = rope,
       failure_policy = failure_policy,
       min_valid_rate = as.numeric(min_valid_rate),
@@ -227,7 +248,15 @@ target_control <- function(
 #'   are zero or no random-slope columns exist.
 #' @param parallel_backend Parallel execution engine: `"auto"` (default),
 #'   `"mirai"`, `"multicore"`, or `"sequential"`.
-#' @export
+#' @usage NULL
+#' @section Search arguments:
+#' ```r
+#' plan_control(stage = "search", n_eval_init = 16L, n_eval_adapt = 8L,
+#'   nsim_init = 80L, nsim_topup = 0L, topup_policy = c("independent", "pooled"),
+#'   mc_adjustment = c("none", "bonferroni"), n_verify = 4L, early_stop = TRUE,
+#'   nsim_sensitivity = 200L,
+#'   parallel_backend = c("auto", "mirai", "multicore", "sequential"))
+#' ```
 optimize_control <- function(
   n_eval_init = 16L,
   n_eval_adapt = 8L,

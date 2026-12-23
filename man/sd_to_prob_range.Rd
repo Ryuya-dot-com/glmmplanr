@@ -3,9 +3,6 @@
 \name{sd_to_prob_range}
 \alias{sd_to_prob_range}
 \title{Convert Random-Effect SD Back to Conditional Probability Interval}
-\usage{
-sd_to_prob_range(sd, intercept = 0, chance = 0, ci_level = 0.95)
-}
 \arguments{
 \item{sd}{Positive numeric standard deviation on the conditional logit scale.}
 
@@ -21,6 +18,14 @@ Numeric vector \code{c(low, high)} of response probabilities.
 \description{
 Convert Random-Effect SD Back to Conditional Probability Interval
 }
-\examples{
-sd_to_prob_range(sd = 0.5, intercept = qlogis(0.7))
+\section{Range arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{convert_scale(to = "range", sd, intercept = 0, chance = 0, ci_level = 0.95)
+}\if{html}{\out{</div>}}
 }
+
+\examples{
+convert_scale(to = "range", sd = 0.5, intercept = qlogis(0.7))
+}
+\keyword{internal}

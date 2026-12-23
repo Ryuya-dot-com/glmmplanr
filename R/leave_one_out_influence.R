@@ -46,7 +46,7 @@
 #'
 #'   For a saved plain list returned by `leave_one_out_influence()`, use
 #'   `summary(check_influence(saved_result))`. This uses the stored
-#'   estimates without refitting. `summarize_influence()` is deprecated.
+#'   estimates without refitting. Use `summary()` for new results.
 #' @return A list with `full` (the full-data fit) and `deletions` (one row
 #'   per unit with its original ID, observed and correct counts, response
 #'   pattern, and `change = estimate after omission - full estimate`).
@@ -107,7 +107,7 @@
 #' dgp <- calibrate_dgp(design, c(A = .5, B = .65), subj_sd = .4, item_sd = .4)
 #' spec <- specify_target(dgp, "condition", scale = "pp", analysis_re = "intercept_only")
 #' set.seed(18)
-#' trials <- simulate_dgp_data(dgp, n_subj = 12, n_item = 6)
+#' trials <- simulate(dgp, n_subj = 12, n_item = 6)[[1]]
 #' result <- check_influence(spec, trials, unit = "item")
 #' print(result)
 #' result$deletions[c("id", "n_observed", "estimate", "change", "status")]
@@ -117,7 +117,6 @@
 #' vcov(result)
 #' confint(result)
 #' confint(result, type = "target")
-#' @aliases leave_one_out_influence summarize_influence
 #' @export
 check_influence <- function(spec, data, unit = c("participant", "item"),
                             response = "y", participant = "subj_id",
@@ -162,7 +161,6 @@ check_influence <- function(spec, data, unit = c("participant", "item"),
   as_influence_result(result)
 }
 
-#' @export
 leave_one_out_influence <- function(spec, data, unit = c("participant", "item"),
                                     response = "y", participant = "subj_id",
                                     item = "item_id", testlet = "testlet_id") {
@@ -317,7 +315,6 @@ summary.glmmplanr_influence <- function(object, ...) {
   list(by_unit = by_unit, largest_changes = deletions[largest, , drop = FALSE])
 }
 
-#' @export
 summarize_influence <- function(x) {
   .Deprecated("summary", package = "glmmplanr", msg = paste(
     "summarize_influence() is deprecated. Use summary(result) for a check_influence() result.",

@@ -3,15 +3,6 @@
 \name{study_reference}
 \alias{study_reference}
 \title{Project a published word-learning GLMM onto a planned factorial design}
-\usage{
-study_reference(
-  id,
-  table = "S2",
-  block = NULL,
-  language = c("bilingual", "monolingual"),
-  estimates = c("reported", "refit")
-)
-}
 \arguments{
 \item{id}{Study identifier \code{"monaghan_2026"}.}
 
@@ -28,7 +19,7 @@ block 2 for Tables S2 and 4, or block 4 for Table 5.}
 refit. Compare both sets of estimates in \code{parameters}.}
 }
 \value{
-A \code{glmmplanr_study} for \code{\link[=dgp_from_parameters]{dgp_from_parameters()}}. \code{parameters}
+A \code{glmmplanr_study} for \code{dgp_from(from = "parameters")}. \code{parameters}
 retains both sets of odds ratios, variances and interaction test statistics.
 \code{beta} incorporates the numeric block and language offsets in the intercept.
 \code{effect} selects the mapping-by-training interaction for Tables S2 and 4,
@@ -44,9 +35,18 @@ The original binary logit uses participant and word random intercepts
 and no guessing floor. The published and independently refitted estimates
 concern the same participants and words.
 }
+\section{Study arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{reference_data(kind = "study", id, table = "S2", block = NULL,
+  language = c("bilingual", "monolingual"),
+  estimates = c("reported", "refit"))
+}\if{html}{\out{</div>}}
+}
+
 \examples{
-study <- study_reference("monaghan_2026")
-g <- dgp_from_parameters(study)
+study <- reference_data(kind = "study", "monaghan_2026")
+g <- dgp_from(from = "parameters", study)
 g$target_cell_probs
 scenarios <- scenario_dgps(g, effect_multiplier = c(half = .5, reported = 1))
 specify_target(g, effect = study$effect, scale = "logit")
@@ -55,3 +55,4 @@ specify_target(g, effect = study$effect, scale = "logit")
 \doi{10.1017/S136672892510059X},
 \href{https://osf.io/mdth6/}{study data} and \href{https://osf.io/t7z2j/}{analysis}.
 }
+\keyword{internal}
