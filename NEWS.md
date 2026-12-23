@@ -1,6 +1,8 @@
 # glmmplanr 0.1.0
 
 * Initial submission. Examples use one worker.
+* Accept L'Ecuyer-CMRG states that include the binomial generator code
+  on R versions that support it. Repeated stream states are still rejected.
 * Exclude unattainable all-person Rasch targets under participant dropout.
   Keep simulated counts and intervals visible.
 * Use the evaluated scenarios to determine eligible designs, trial counts

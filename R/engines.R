@@ -1020,10 +1020,16 @@ evaluate_design_point <- function(
     if (length(stream_seeds) < nsim) {
       cli::cli_abort("{.arg stream_seeds} list must contain at least {.arg nsim} substream seeds.")
     }
+    # R versions with binom.kind encode the binomial generator in the hundred-thousands place.
+    kinds <- c(7L, 107L, 207L, 407L, 507L)
+    kinds <- c(kinds, kinds + 10000L)
+    if ("binom.kind" %in% names(formals(base::RNGkind))) {
+      kinds <- c(kinds, kinds + 100000L)
+    }
     # Signed R integers encode unsigned states modulo 2^32 - 209 and 2^32 - 22853.
     states <- lapply(stream_seeds[seq_len(nsim)], function(s) {
       if (!is.integer(s) || length(s) != 7L || anyNA(s) || !is.null(dim(s)) ||
-          !s[1L] %in% c(7L, 107L, 207L, 407L, 507L, 10007L, 10107L, 10207L, 10407L, 10507L) || all(s[2:4] == 0L) || all(s[5:7] == 0L) ||
+          !s[1L] %in% kinds || all(s[2:4] == 0L) || all(s[5:7] == 0L) ||
           any(s[2:4] < 0L & s[2:4] >= -209L) || any(s[5:7] < 0L & s[5:7] >= -22853L)) {
         cli::cli_abort("Each entry of {.arg stream_seeds} must be a valid seven-integer L'Ecuyer-CMRG state.")
       }

@@ -65,6 +65,19 @@ test_that("search and validation streams are separate and malformed or repeated 
   expect_error(evaluate(list(1L, 1L)), "seven-integer")
   expect_error(evaluate(list(s$planned[[1L]], c(10407L, rep(0L, 6L)))), "seven-integer")
   expect_identical(evaluate(s$planned), evaluate(s$planned[1:2]))
+  # Changing a generator code does not make a second independent state.
+  with_header <- function(code) c(code, s$planned[[1L]][-1L])
+  expect_error(evaluate(list(with_header(10407L), with_header(10507L))), "Duplicate")
+  for (code in c(110403L, 110307L, 120407L, 210407L, -407L)) {
+    expect_error(evaluate(list(with_header(code), s$planned[[2L]])), "seven-integer")
+  }
+  newer <- list(with_header(110407L), s$planned[[2L]])
+  if ("binom.kind" %in% names(formals(base::RNGkind))) {
+    expect_equal(evaluate(newer)$nsim, 2L)
+    expect_error(evaluate(list(with_header(10407L), newer[[1L]])), "Duplicate")
+  } else {
+    expect_error(evaluate(newer), "seven-integer")
+  }
 })
 
 test_that("a zero contrast is a false-positive check and cannot be optimized for power", {
