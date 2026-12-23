@@ -534,3 +534,11 @@ classify_mc_threshold <- function(ci_lo, ci_hi, threshold) {
     "indeterminate"
   }
 }
+
+# Searches start at nextRNGStream(seed). Reserve the initial stream for
+# validation and interleave conditions to preserve prefixes as nsim increases.
+validation_streams <- function(seed, nsim) {
+  base <- with_rng_stream(seed, get(".Random.seed", .GlobalEnv), kind = "L'Ecuyer-CMRG")
+  streams <- derive_rep_substreams(base, 2L * nsim)
+  list(null = streams[c(TRUE, FALSE)], planned = streams[c(FALSE, TRUE)])
+}

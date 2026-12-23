@@ -1,10 +1,13 @@
-#' Render Sample Size Optimization or Stress-Test Results as a Publication-Ready `gt` Table
+#' Summarize Sample Size Plans or Model Comparisons in a `gt` Table
 #'
 #' Formats verified Pareto-frontier sample sizes, scheduled vs. post-attrition
 #' trial counts, effective and conditional power with Monte Carlo uncertainty
 #' intervals, percentage-point and logit 95% interval widths, convergence /
 #' singularity rates, multi-scenario robustness increments, and random-slope
-#' sensitivity analyses into a clean `gt` table.
+#' sensitivity analyses. At zero effect the detection column gives Type I
+#' error. Tables mixing zero and nonzero effects identify the quantity per row.
+#' Conditional decisions require the minimum valid-fit rate even when the
+#' interval alone would pass.
 #'
 #' @param x A GLMM optimization, Rasch planning, or stress-test result.
 #' @param which Which table section(s) to display for `"glmmplanr_result"`:
@@ -22,7 +25,30 @@ as_gt <- function(x, ...) {
   UseMethod("as_gt")
 }
 
-assess_inferential_validity <- function(cov, n_valid, alpha, has_null = TRUE) {
+selected_spec <- function(plan) {
+  scenario <- plan$optimal$scenario
+  if (length(scenario) && scenario[1L] %in% names(plan$robust$specs)) {
+    return(plan$robust$specs[[as.character(scenario[1L])]])
+  }
+  plan$spec
+}
+
+# The valid-fit requirement precedes the Wilson decision under conditional accounting.
+fit_requirement <- function(spec, rows) {
+  if (!identical(spec$failure_policy, "conditional")) return(rep("", nrow(rows)))
+  ifelse(rows$valid_rate < spec$min_valid_rate,
+    sprintf("%d of %d simulations produced valid fits (%.2f%%). The required minimum was %g%%.",
+      rows$n_valid, rows$nsim, 100 * rows$valid_rate, 100 * spec$min_valid_rate), "")
+}
+
+sensitivity_labels <- function(spec, rows) {
+  truth <- switch(spec$scale, logit = rows$true_beta, pp = rows$prob_diff_true_pp,
+                  prob = rows$prob_diff_true_pp / 100)
+  if (!length(truth)) return(rep(detection_label(spec), nrow(rows)))
+  vapply(truth, function(value) detection_label(spec, value), character(1L))
+}
+
+assess_inferential_validity <- function(cov, n_valid, alpha, detection = "Power") {
   nominal <- 1.0 - alpha
   if (is.null(cov) || is.null(n_valid) || length(cov) == 0L || length(n_valid) == 0L ||
       !is.finite(cov[1L]) || !is.finite(n_valid[1L]) || n_valid[1L] < 1L) {
@@ -50,7 +76,9 @@ assess_inferential_validity <- function(cov, n_valid, alpha, has_null = TRUE) {
       cov = cov1, cov_lo = cov_lo, cov_hi = cov_hi, nominal = nominal
     ))
   }
-  null_note <- if (isTRUE(has_null)) {
+  null_note <- if (identical(detection, "Type I error")) {
+    "Coverage at zero = %.1f%% [%.1f%%, %.1f%%]. Confirm false positives independently with validate_design_point()"
+  } else if (identical(detection, "Power")) {
     "Stage-2 H1 coverage = %.1f%% [%.1f%%, %.1f%%]; null Type I error not checked; confirm with validate_design_point()"
   } else {
     "Stage-2 coverage = %.1f%% [%.1f%%, %.1f%%]; confirm planned-condition coverage and width attainment on a fresh seed with validate_design_point()"
@@ -116,11 +144,7 @@ assess_boundary_sensitivity <- function(x) {
   }
   opt <- x$optimal[1L, , drop = FALSE]
   if (!identical(opt$decision_status, "pass")) return(NULL)
-  sp <- x$spec
-  if (!is.null(x$robust$specs) && !is.null(opt$scenario) &&
-      (opt$scenario %in% names(x$robust$specs))) {
-    sp <- x$robust$specs[[opt$scenario]]
-  }
+  sp <- selected_spec(x)
   margin_of_row <- function(r) {
     switch(
       sp$criterion,
@@ -191,6 +215,12 @@ as_gt.glmmplanr_result <- function(
   ...
 ) {
   which <- match.arg(which)
+  check_plan_targets(x)
+  sp_hdr <- selected_spec(x)
+  kinds <- vapply(plan_specs(x), detection_label, character(1L))
+  rate_kind <- function(rows) {
+    if (length(kinds) == 1L) rep(unname(kinds), nrow(rows)) else unname(kinds[as.character(rows$scenario)])
+  }
   ver <- x$verified[order(x$verified$n_item, x$verified$n_subj), , drop = FALSE]
 
   is_opt <- (ver$n_subj == x$optimal$n_subj) & (ver$n_item == x$optimal$n_item)
@@ -218,6 +248,11 @@ as_gt.glmmplanr_result <- function(
     )
   }
 
+  mc_label <- function(df) {
+    level <- df$mc_conf_level_used
+    if (is.null(level)) return(rep(NA_character_, nrow(df)))
+    ifelse(is.finite(level), sprintf("%.8g%%", level * 100), NA_character_)
+  }
   ver_cov <- if (x$spec$scale == "logit") ver$coverage else ver$prob_coverage
   ver_clean <- data.frame(
     section = "Stage-2 Verified Candidate & Pareto Designs",
@@ -227,6 +262,9 @@ as_gt.glmmplanr_result <- function(
     n_trials_scheduled = ver$n_trials_scheduled,
     n_trials_expected = ver$n_trials_expected,
     decision = toupper(ver$decision_status),
+    fit_reason = fit_requirement(sp_hdr, ver),
+    rate_kind = rate_kind(ver),
+    mc_level = mc_label(ver),
     eff_power_ci = fmt_mc_pow(ver$power, ver$power_mc_lo, ver$power_mc_hi),
     rope_ci = if ("rope_excl_prob" %in% names(ver)) fmt_mc_pow(ver$rope_excl_prob, ver$rope_mc_lo, ver$rope_mc_hi) else rep("-", nrow(ver)),
     conditional_power = ver$conditional_power,
@@ -269,6 +307,9 @@ as_gt.glmmplanr_result <- function(
       n_trials_scheduled = s$n_trials_scheduled,
       n_trials_expected = s$n_trials_expected,
       decision = toupper(s$decision_status),
+      fit_reason = fit_requirement(sp_hdr, s),
+      rate_kind = sensitivity_labels(sp_hdr, s),
+      mc_level = mc_label(s),
       eff_power_ci = fmt_mc_pow(s$power, s$power_mc_lo, s$power_mc_hi),
       rope_ci = if ("rope_excl_prob" %in% names(s)) fmt_mc_pow(s$rope_excl_prob, s$rope_mc_lo, s$rope_mc_hi) else rep("-", nrow(s)),
       conditional_power = s$conditional_power,
@@ -309,6 +350,9 @@ as_gt.glmmplanr_result <- function(
         n_trials_scheduled = pick_rows$n_trials_scheduled,
         n_trials_expected = pick_rows$n_trials_expected,
         decision = toupper(pick_rows$decision_status),
+        fit_reason = fit_requirement(sp_hdr, pick_rows),
+        rate_kind = rate_kind(pick_rows),
+        mc_level = mc_label(pick_rows),
         eff_power_ci = fmt_mc_pow(pick_rows$power, pick_rows$power_mc_lo, pick_rows$power_mc_hi),
         rope_ci = if ("rope_excl_prob" %in% names(pick_rows)) fmt_mc_pow(pick_rows$rope_excl_prob, pick_rows$rope_mc_lo, pick_rows$rope_mc_hi) else rep("-", nrow(pick_rows)),
         conditional_power = pick_rows$conditional_power,
@@ -347,6 +391,17 @@ as_gt.glmmplanr_result <- function(
     combined = do.call(rbind, Filter(Negate(is.null), list(ver_clean, rob_clean, sens_clean)))
   )
 
+  levels_used <- unique(tbl_df$mc_level)
+  single_level <- length(levels_used) == 1L && !is.na(levels_used)
+  mc_note <- if (single_level) {
+    tbl_df$mc_level <- NULL
+    paste(levels_used, "Wilson intervals")
+  } else if (all(is.na(levels_used))) {
+    tbl_df$mc_level <- NULL
+    "Wilson intervals (row levels unavailable in this saved plan)"
+  } else {
+    "Wilson intervals at the MC level shown in each row"
+  }
   if (all(is.na(tbl_df$aipe_prob))) {
     tbl_df$aipe_prob <- tbl_df$joint_prob <- NULL
     has_aipe <- FALSE
@@ -356,12 +411,17 @@ as_gt.glmmplanr_result <- function(
 
   size_cols <- c("n_subj", "n_item", "n_trials_scheduled", "n_trials_expected")
 
-  sp_hdr <- x$spec
+  shown <- unique(tbl_df$rate_kind)
+  if (!length(shown)) shown <- detection_label(sp_hdr)
+  mixed <- length(shown) > 1L
+  show_detection <- any(!is.na(shown))
+  rate_label <- if (mixed || !show_detection) "Detection" else shown
+  if (!mixed) tbl_df$rate_kind <- NULL
+  if (!any(nzchar(tbl_df$fit_reason))) tbl_df$fit_reason <- NULL
   scen_hdr_suffix <- ""
   if (!is.null(x$robust$specs) && !is.null(x$optimal$scenario) &&
       length(x$optimal$scenario) > 0L && (x$optimal$scenario[1L] %in% names(x$robust$specs))) {
     opt_sc <- as.character(x$optimal$scenario[1L])
-    sp_hdr <- x$robust$specs[[opt_sc]]
     scen_hdr_suffix <- sprintf(
       " | scenario = %s [evaluated: %s]",
       opt_sc, paste(names(x$robust$specs), collapse = ", ")
@@ -408,14 +468,14 @@ as_gt.glmmplanr_result <- function(
       n_trials_scheduled = "Sched. Trials",
       n_trials_expected = "Exp. Obs",
       decision = "Target Status",
-      eff_power_ci = if (sp_hdr$failure_policy == "effective") "Effective Power [MC CI]" else "Conditional Power [MC CI]",
-      conditional_power = "Cond. Power",
+      eff_power_ci = paste(if (sp_hdr$failure_policy == "effective") "Effective" else "Conditional", rate_label, "[MC CI]"),
+      conditional_power = paste("Cond.", rate_label),
       prob_ci_width_pp = "Mean width (pp)",
       logit_ci_width = "Mean width (logit)",
       validity_status = "Inferential Validity",
       valid_rate = "Valid",
       singular_rate = "Singular",
-      coverage = if (can_define_null_target(sp_hdr)) "H1 Coverage" else "Coverage"
+      coverage = if (identical(rate_label, "Power")) "H1 Coverage" else "Coverage"
     ) |>
     gt::tab_spanner(
       label = "Balanced Sample Size",
@@ -438,6 +498,9 @@ as_gt.glmmplanr_result <- function(
     gt::fmt_number(columns = "logit_ci_width", decimals = 3) |>
     gt::sub_missing(missing_text = "-")
 
+  if (mixed) gt_obj <- gt::cols_label(gt_obj, rate_kind = "Detection measures")
+  if (!is.null(tbl_df$fit_reason)) gt_obj <- gt::cols_label(gt_obj, fit_reason = "Valid-fit requirement")
+  if (!is.null(tbl_df$mc_level)) gt_obj <- gt::cols_label(gt_obj, mc_level = "MC level")
   if (has_rope) {
     rope_lbl <- sprintf(
       "%s ROPE Excl. [%g, %g %s] [MC CI]",
@@ -448,7 +511,7 @@ as_gt.glmmplanr_result <- function(
   }
 
   dec_cols <- c(
-    "decision", "eff_power_ci",
+    "decision", "fit_reason", "mc_level", "rate_kind", "eff_power_ci",
     if (has_rope) "rope_ci",
     "conditional_power", "prob_ci_width_pp", "logit_ci_width",
     if (has_aipe) c("aipe_prob", "joint_prob")
@@ -460,13 +523,16 @@ as_gt.glmmplanr_result <- function(
   }
   gt_obj <- gt_obj |>
     gt::tab_spanner(
-      label = if (can_define_null_target(sp_hdr)) "Power, Precision & MC Decision" else "Precision & MC Decision",
+      label = if (show_detection) paste0(rate_label, ", Precision & MC Decision") else "Precision & MC Decision",
       columns = intersect(dec_cols, names(tbl_df))
     )
 
-  if (!can_define_null_target(sp_hdr)) {
+  if (!show_detection) {
     gt_obj <- gt::cols_hide(gt_obj, columns = intersect(c("eff_power_ci", "conditional_power", "joint_prob"), names(tbl_df)))
   }
+  gate_note <- if (sp_hdr$failure_policy == "conditional") {
+    sprintf(" A valid-fit rate below %g%% gives FAIL regardless of the interval. Rates use valid fits.", 100 * sp_hdr$min_valid_rate)
+  } else " Failed fits count as misses."
   opt_sections_note <- if (identical(which, "combined")) {
     omitted <- c(
       if (is.null(rob_clean)) "multi-scenario robustness",
@@ -505,9 +571,10 @@ as_gt.glmmplanr_result <- function(
   gt_obj |>
     gt::tab_source_note(
       source_note = sprintf(
-        "Target Status uses %.0f%% Wilson intervals (Morris et al., 2019) for %s: PASS (MC lower >= target), INDETERMINATE (straddles target), FAIL (MC upper < target). Target PASS does not confirm interval coverage or null Type I error; verify inferential validity with validate_design_point().%s%s%s%s Seed = %d.",
-        sp_hdr$mc_conf_level * 100,
+        "Target Status uses %s (Morris et al., 2019) for %s: PASS (MC lower >= target), INDETERMINATE (straddles target), FAIL (MC upper < target or a required check failed).%s Confirm interval coverage and, where applicable, false positives independently with validate_design_point().%s%s%s%s Seed = %d.",
+        mc_note,
         crit_hdr,
+        gate_note,
         opt_sections_note,
         sing_note,
         exp_note,
@@ -521,6 +588,8 @@ as_gt.glmmplanr_result <- function(
 #' @export
 as_gt.glmmplanr_stress_test <- function(x, ...) {
   df <- as.data.frame(x)
+  label <- attr(x, "detection_label")
+  if (is.null(label)) label <- "Detection"
   gt::gt(df, rowname_col = "model") |>
     gt::tab_header(
       title = "GLMM Specification Mismatch Stress-Test",
@@ -528,10 +597,10 @@ as_gt.glmmplanr_stress_test <- function(x, ...) {
     ) |>
     gt::cols_hide(columns = c("n_subj", "n_item")) |>
     gt::cols_label(
-      power = "Eff. Power (H1)",
-      conditional_power = "Cond. Power",
+      power = paste(label, "(planned)"),
+      conditional_power = paste("Cond.", label),
       valid_rate = "Valid",
-      type1_error = "Type I Error (H0)",
+      type1_error = "Type I error (null simulation)",
       ci_width_mean = "CI (logit)",
       prob_ci_width_mean_pp = "CI (pp)",
       coverage = "Coverage",
@@ -577,6 +646,8 @@ style_plot_annotations <- function(p, show_annotations) {
 #'   on the target scale, `"prob_ci_width_pp"` for mean interval width in
 #'   percentage points, or `"aipe_prob"` for the probability of meeting
 #'   the width limit. Changing the displayed metric leaves decisions unchanged.
+#'   At zero effect, `"power"` displays Type I error. When scenarios mix zero
+#'   and nonzero effects, examine detection separately in `as_gt(x, "robust")`.
 #'   Predicted values alone cannot establish that a design passed.
 #'   Check `x$verified` for decisions. Only a selected design meeting
 #'   the target receives a diamond. Confirm it with [validate_design_point()].
@@ -610,6 +681,7 @@ plot.glmmplanr_result <- function(
   show_annotations = FALSE
 ) {
   type <- match.arg(type)
+  check_plan_targets(x)
   metric_missing <- missing(metric)
   if (type == "scenarios") {
     p <- plot_scenario_comparison(x, candidates)
@@ -618,12 +690,20 @@ plot.glmmplanr_result <- function(
       metric <- plan_rate_names(x$spec)
     } else {
       metric <- match.arg(metric)
-      if (metric == "power" && !can_define_null_target(x$spec)) {
-        cli::cli_abort("Detection power is undefined when the target has no attainable zero null; use {.code metric = 'ci_width'}, {.code 'prob_ci_width_pp'}, or {.code 'aipe_prob'}.")
-      }
       if (metric == "aipe_prob" && is.null(x$spec$ci_width)) {
         cli::cli_abort("{.code metric = 'aipe_prob'} requires a specification with a finite {.arg ci_width} bound.")
       }
+    }
+    if (type != "pareto" && "power" %in% metric) {
+      specs <- plan_specs(x)
+      labels <- vapply(specs, detection_label, character(1L))
+      if (anyNA(labels)) {
+        cli::cli_abort("Detection power is undefined when a target has no attainable zero null. Use {.code metric = 'ci_width'}.")
+      }
+      if (length(unique(labels)) > 1L) {
+        cli::cli_abort("Power and Type I error cannot share a surface. Inspect individual scenarios with {.code as_gt(x, 'robust')}.")
+      }
+      x$spec <- specs[[1L]]
     }
     p <- switch(type,
       contour = plot_contour_2d(x, metric = metric, show_pareto_frontier = show_pareto_frontier),
@@ -643,6 +723,10 @@ plan_rate_names <- function(spec) {
 }
 
 plan_plot_metric <- function(spec, metric) {
+  if (metric == "power" && identical(detection_label(spec), "Type I error")) {
+    return(list(label = "Type I error", target = spec$alpha, prediction = "pred_power",
+                observed = "power", rate = TRUE))
+  }
   label <- switch(metric,
     power = "Power", aipe_prob = "Width attainment",
     joint_prob = "Joint attainment", rope_excl_prob = "ROPE exclusion",
@@ -690,10 +774,10 @@ plot_scenario_comparison <- function(x, candidates) {
   ordered <- order(ev$scenario != robust$standard_scenario, match(ev$scenario, unique(ev$scenario)))
   logit <- identical(x$spec$scale, "logit")
   rate_panels <- lapply(plan_rate_names(x$spec), function(rate) {
-    info <- plan_plot_metric(x$spec, rate)
+    sp <- if (rate == "power") plan_specs(x)[[1L]] else x$spec
+    info <- plan_plot_metric(sp, rate)
     prefix <- sub("(_excl)?_prob$", "", rate)
-    label <- if (rate == "power") "Detection" else info$label
-    data.frame(panel = paste(label, "(%)"), value = 100 * ev[[rate]],
+    data.frame(panel = paste(info$label, "(%)"), value = 100 * ev[[rate]],
       lo = 100 * ev[[paste0(prefix, "_mc_lo")]], hi = 100 * ev[[paste0(prefix, "_mc_hi")]],
       target = 100 * info$target)
   })
@@ -803,7 +887,7 @@ plot.glmmplanr_validation <- function(x, type = c("rates", "patterns"), ...,
     det_panel <- ifelse(
       row_zero,
       "Type I error",
-      ifelse(x$condition == "null", "Null-input detection", "Power")
+      ifelse(x$condition == "null", "Null-input detection", ifelse(is.na(x$true_target), "Detection", "Power"))
     )
     det_target <- ifelse(
       row_zero,
@@ -832,7 +916,7 @@ plot.glmmplanr_validation <- function(x, type = c("rates", "patterns"), ...,
         points <- rbind(points, data.frame(
           panel = "Joint attainment", studies = sp_p,
           rate = xp$joint_attainment, lo = xp$joint_attainment_lo, hi = xp$joint_attainment_hi,
-          target = settings$power_min
+          target = if (row_zero[p_idx] || is.na(xp$true_target)) NA_real_ else settings$power_min
         ))
       } else if (settings$criterion == "rope" &&
                  all(c("rope_attainment", "rope_attainment_lo", "rope_attainment_hi") %in% names(xp))) {
@@ -858,7 +942,7 @@ plot.glmmplanr_validation <- function(x, type = c("rates", "patterns"), ...,
   }
   points$panel <- factor(
     points$panel,
-    levels = c("Power", "Type I error", "Null-input detection", "Interval coverage",
+    levels = c("Power", "Detection", "Type I error", "Null-input detection", "Interval coverage",
                "Width attainment", "Joint attainment", "ROPE exclusion")
   )
   points$studies <- factor(points$studies, levels = rev(unique(studies[order(x$condition != "null")])))
@@ -1115,7 +1199,7 @@ plot_surface_3d <- function(x, metric = "power") {
   hover_txt <- matrix("", nrow = length(i_vals), ncol = length(s_vals))
   value <- if (info$rate) sprintf("%.1f%%", 100 * Z_mat[cells]) else sprintf("%.2f", Z_mat[cells])
   extra <- if (length(metric) > 1L) {
-    z_title <- "Power (check width separately)"
+    z_title <- paste(info$label, "(check width separately)")
     sprintf("<br>Width attainment %.1f%%", 100 * surf$pred_aipe_prob)
   } else ""
   hover_txt[cells] <- sprintf(
@@ -1282,14 +1366,14 @@ report_plan <- function(x, print_output = TRUE) {
     cli::cli_abort("{.arg x} must be a {.cls glmmplanr_result} or {.cls glmmplanr_rasch} object.")
   }
   opt <- x$optimal
-  sp <- x$spec
-  if (!is.null(x$robust$specs) && !is.null(opt$scenario)) sp <- x$robust$specs[[opt$scenario]]
+  check_plan_targets(x)
+  sp <- selected_spec(x)
+  detection <- detection_label(sp)
   dgp <- sp$dgp
   des <- dgp$design
   unit_lbl <- switch(sp$scale, logit = "logit", pp = "percentage points", prob = "probability units")
 
   one_cell <- des$n_cells == 1L
-  no_null_target <- !can_define_null_target(sp)
   p_kind <- prob_target_kind(sp)
   is_abs_prob <- identical(p_kind, "absolute")
   prob_label <- switch(
@@ -1302,7 +1386,7 @@ report_plan <- function(x, print_output = TRUE) {
   if (!is.null(x$search_meta$n_grid_verified)) {
     total <- x$search_meta$n_grid_total
     verified <- x$search_meta$n_grid_verified
-    details <- sprintf("Final verification covered %d of %d lattice points.", verified, total)
+    details <- sprintf("Final verification covered %d of %d candidate designs.", verified, total)
   }
   details <- c(details, sprintf("The selected model-matrix column was `%s`.", sp$effect_col))
   if (any(sp$contrast_weights != cell_contrast_weights(des, sp$effect_col))) {
@@ -1358,12 +1442,18 @@ report_plan <- function(x, print_output = TRUE) {
       100 * x$search_meta$topup_mc_conf_level
     ))
   }
-  has_null <- can_define_null_target(sp)
+  has_null <- !is.na(detection)
   cov_val <- if (sp$scale == "logit") opt$coverage else opt$prob_coverage
-  val_info <- assess_inferential_validity(cov_val, opt$n_valid, sp$alpha, has_null = has_null)
+  val_info <- assess_inferential_validity(cov_val, opt$n_valid, sp$alpha, detection)
+  if (identical(detection, "Type I error")) {
+    details <- c(details, sprintf(
+      "At zero effect the Type I error rate was %.1f%% [%.1f%%, %.1f%%] using %s.",
+      100 * opt$power, 100 * opt$power_mc_lo, 100 * opt$power_mc_hi,
+      if (sp$failure_policy == "effective") "all simulations" else "valid fits"))
+  }
   if (identical(val_info$status, "caution_low_coverage")) {
     details <- c(details, sprintf(
-      "Target attainment status reflects only the specified power/precision targets and does not verify inferential validity. Caution: Stage-2 empirical coverage was %.1f%% (95%% Wilson CI %.1f%% to %.1f%%), below the nominal %.0f%% level; narrow intervals or high detection may reflect underestimated standard errors. Confirm interval coverage%s in independent simulations with validate_design_point() or an external estimator.",
+      "Target attainment does not verify inferential validity. Caution: Stage-2 empirical coverage was %.1f%% (95%% Wilson CI %.1f%% to %.1f%%), below the nominal %.0f%% level; narrow intervals or high detection may reflect underestimated standard errors. Confirm interval coverage%s in independent simulations with validate_design_point() or an external estimator.",
       100 * val_info$cov, 100 * val_info$cov_lo, 100 * val_info$cov_hi, 100 * val_info$nominal,
       if (has_null) " and null Type I error" else ""
     ))
@@ -1373,7 +1463,11 @@ report_plan <- function(x, print_output = TRUE) {
     } else {
       "NA"
     }
-    if (has_null) {
+    if (identical(detection, "Type I error")) {
+      details <- c(details, sprintf(
+        "Coverage at zero was %s. Confirm coverage and false positives in independent simulations with validate_design_point().",
+        cov_summary))
+    } else if (has_null) {
       details <- c(details, sprintf(
         "Target attainment status reflects only the specified power/precision targets and does not verify inferential validity (Stage-2 H1 coverage was %s; null Type I error was not evaluated). Confirm interval coverage and Type I error in independent simulations at the selected design with validate_design_point().",
         cov_summary
@@ -1484,6 +1578,8 @@ report_plan <- function(x, print_output = TRUE) {
       "The candidate is %d participants x %d items (%s, %d replications). ",
       "%s, and mean %s interval width was %.2f percentage points. Mean interval width for the conditional coefficient was %.3f logit."),
       opt$n_subj, opt$n_item, opt$decision_status, opt$nsim, infeas_att, prob_label, opt$prob_ci_width_mean_pp, opt$logit_ci_width_mean)
+    reason <- fit_requirement(sp, opt)
+    if (nzchar(reason)) txt <- paste(txt, reason)
     if (!is.null(x$robust)) {
       if (isTRUE(x$robust$schedules_differ)) {
         txt <- paste(txt, sprintf(
@@ -1527,7 +1623,7 @@ report_plan <- function(x, print_output = TRUE) {
     w_all <- s$prob_ci_width_mean_pp[is.finite(s$prob_ci_width_mean_pp)]
     lvl_word <- if (nrow(s) == 3L) "three" else as.character(nrow(s))
     if (length(w_all) > 0L) {
-      if (no_null_target) {
+      if (!all(sensitivity_labels(sp, s) %in% "Power")) {
         sens_txt <- sprintf(
           " Across %s random-slope sensitivity levels, mean CI width ranged from %.2f to %.2f percentage points.",
           lvl_word, min(w_all), max(w_all)
@@ -1585,12 +1681,12 @@ report_plan <- function(x, print_output = TRUE) {
     sp$criterion,
     power = sprintf("target-scale power = %.1f%% [%.1f%%, %.1f%%]", opt$power * 100, opt$power_mc_lo * 100, opt$power_mc_hi * 100),
     ci_width = sprintf(
-      "AIPE width-attainment probability P(CI width <= %.2f %s) = %.1f%% [%.1f%%, %.1f%%] (power = %.1f%%)",
-      sp$ci_width, unit_lbl, opt$aipe_prob * 100, opt$aipe_mc_lo * 100, opt$aipe_mc_hi * 100, opt$power * 100
+      "AIPE width-attainment probability P(CI width <= %.2f %s) = %.1f%% [%.1f%%, %.1f%%]",
+      sp$ci_width, unit_lbl, opt$aipe_prob * 100, opt$aipe_mc_lo * 100, opt$aipe_mc_hi * 100
     ),
     rope = sprintf(
-      "ROPE [%.2f, %.2f] %s exclusion probability = %.1f%% [%.1f%%, %.1f%%] (power = %.1f%%)",
-      sp$rope[1L], sp$rope[2L], unit_lbl, opt$rope_excl_prob * 100, opt$rope_mc_lo * 100, opt$rope_mc_hi * 100, opt$power * 100
+      "ROPE [%.2f, %.2f] %s exclusion probability = %.1f%% [%.1f%%, %.1f%%]",
+      sp$rope[1L], sp$rope[2L], unit_lbl, opt$rope_excl_prob * 100, opt$rope_mc_lo * 100, opt$rope_mc_hi * 100
     ),
     joint = sprintf(
       "same-replication detection-and-width probability = %.1f%% [%.1f%%, %.1f%%] (power = %.1f%%, width attainment = %.1f%%)",
@@ -1608,7 +1704,6 @@ report_plan <- function(x, print_output = TRUE) {
   } else {
     sprintf("singular-fit rate = %.1f%%", opt$singular_rate * 100)
   }
-  if (no_null_target) crit_att <- sub(" [(]power = [^)]*[)]", "", crit_att)
   opt_mc_lvl <- if ("mc_conf_level_used" %in% names(opt) &&
                     length(opt$mc_conf_level_used) == 1L &&
                     is.finite(opt$mc_conf_level_used)) {
@@ -1625,18 +1720,12 @@ report_plan <- function(x, print_output = TRUE) {
   } else {
     sprintf("%.2f%%", opt_mc_pct)
   }
+  conditional <- if (identical(detection, "Power") && sp$failure_policy == "effective") {
+    sprintf(" Conditional power among valid fits was %s.", fmt_pct_or_na(opt$conditional_power))
+  } else ""
   mc_clause <- sprintf(
-    "Monte Carlo decision status (Morris et al., 2019; %s Wilson CI) was `%s`: %s (valid-fit conditional power = %s across %.1f%% strictly converged replications; %s).",
-    opt_mc_str, toupper(opt$decision_status),
-    crit_att,
-    fmt_pct_or_na(opt$conditional_power),
-    opt$valid_rate * 100, sing_clause
-  )
-
-  if (no_null_target) {
-    mc_clause <- sprintf("Monte Carlo decision status (Morris et al., 2019; %s Wilson CI) was `%s`: %s (%.1f%% strictly converged replications; %s).",
-      opt_mc_str, toupper(opt$decision_status), crit_att, opt$valid_rate * 100, sing_clause)
-  }
+    "Monte Carlo decision status (Morris et al., 2019, %s Wilson CI) was `%s`. %s. Valid fits accounted for %.1f%% of simulations (%s).%s",
+    opt_mc_str, toupper(opt$decision_status), crit_att, opt$valid_rate * 100, sing_clause, conditional)
 
   sched_clause <- if (!is.null(x$robust) && isTRUE(x$robust$schedules_differ)) {
     sprintf("scheduled trials by scenario: %s", format_scenario_counts(x$robust$robust_trials_by_scenario))
@@ -1652,7 +1741,7 @@ report_plan <- function(x, print_output = TRUE) {
   txt <- paste0(
     "### Sample Size Justification (glmmplanr)\n\n",
     sprintf(
-      "Sample size was planned a priori via two-dimensional simulation-based optimization for crossed binary GLMMs using `glmmplanr` (seed = %d, disjoint L'Ecuyer-CMRG stage/point streams). We specified a balanced `%s` (%s) design with `%s` contrasts (multiples of %d participants x %d items) and %.1f%% random trial attrition.\n\n",
+      "Sample size was evaluated by simulating crossed binary GLMMs using `glmmplanr` (seed = %d, disjoint L'Ecuyer-CMRG stage/point streams). We specified a balanced `%s` (%s) design with `%s` contrasts (multiples of %d participants x %d items) and %.1f%% random trial attrition.\n\n",
       x$search_meta$seed, des$allocation, fac_str, des$contrast,
       des$k_subj, des$k_item, des$attrition * 100
     ),
@@ -1665,7 +1754,7 @@ report_plan <- function(x, print_output = TRUE) {
       fmt_re_sds(dgp$tau_item)
     ),
     sprintf(
-      "Targeting %s under `%s` failure accounting (`%s` engine, `%s` search, `prefer = \"%s\"`, %d Stage-2 replications), the balanced design meeting the target was N_subj = %d participants and N_item = %d items (%s; %s). %s Mean interval width for the %s %s was %.2f percentage points. Mean interval width for the conditional coefficient was %.3f logit. %s = %s.%s%s%s\n",
+      "Targeting %s under `%s` failure accounting (`%s` engine, `%s` search, `prefer = \"%s\"`, %d Stage-2 replications), the selected design meeting the target was N_subj = %d participants and N_item = %d items (%s; %s). %s Mean interval width for the %s %s was %.2f percentage points. Mean interval width for the conditional coefficient was %.3f logit. %s = %s.%s%s%s\n",
       crit, sp$failure_policy, sp$engine, x$search_meta$method, x$prefer, opt$nsim,
       opt$n_subj, opt$n_item,
       sched_clause,
@@ -1677,7 +1766,7 @@ report_plan <- function(x, print_output = TRUE) {
   )
 
   if (!is.null(x$robust) && !is.null(opt$scenario)) {
-    txt <- paste(txt, sprintf("The reported power and interval width refer to the %s scenario.", opt$scenario))
+    txt <- paste(txt, sprintf("The reported estimates and interval width refer to the %s scenario.", opt$scenario))
   }
   txt <- paste(c(txt, details), collapse = " ")
   if (print_output) {

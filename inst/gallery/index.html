@@ -144,7 +144,7 @@
       <span class="badge">Interactive Package Showcase</span>
       <h1><code>glmmplanr</code> Interactive Design &amp; Precision Gallery</h1>
       <p class="subtitle">
-        Explore four verified sample size and precision planning workflows bridging crossed binary experiments and Explanatory Item Response Models — powered by real Monte Carlo evaluations from <code>glmmplanr</code>.
+        Compare four examples of sample size planning for binary responses. The numbers are specific to the assumptions in each example.
       </p>
     </div>
     <div style="display:flex; gap:8px; align-items:center;">
@@ -183,13 +183,13 @@
         <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; align-items:center;">
           <div>
             <h2>Interactive 2D Trade-Off Surface (2&times;2 Latin-Square, 3AFC <i>g</i> = 1/3)</h2>
-            <div class="muted">Click or hover any <code>(N_subj, N_item)</code> cell. Cyan border = Non-dominated Pareto frontier; Red outline = Selected winner.</div>
+            <div class="muted">These 135 saved designs use earlier simulation results. The cyan border marks the Pareto frontier. The red outline marks the selected design. The code uses the current calculation, so results can differ.</div>
           </div>
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:12px;">
           <span class="muted" style="align-self:center; font-weight:600; margin-right:4px;">Surface Metric:</span>
           <button class="btn active" id="m-power" onclick="setR1Metric('power')">Power (%)</button>
-          <button class="btn" id="m-width" onclick="setR1Metric('width')">Mean 95% CI (pp)</button>
+          <button class="btn" id="m-width" onclick="setR1Metric('width')">Mean 95% CI width (pp)</button>
           <button class="btn" id="m-aipe" onclick="setR1Metric('aipe')">Width Assurance (%)</button>
           <button class="btn" id="m-joint" onclick="setR1Metric('joint')">Joint Power+Width (%)</button>
         </div>
@@ -231,15 +231,16 @@ spec1 &lt;- specify_target(
 )
 res1 &lt;- optimize_sample_size(
   spec1, n_subj_range = c(24, 80), n_item_range = c(16, 48),
-  prefer = "balanced", method = "grid", nsim_final = 180,
+  prefer = "<span id="r1Rule">balanced</span>", method = "grid", nsim_final = 180,
   workers = 1L, seed = 810101,
   control = optimize_control(nsim_init = 60L, nsim_topup = 80L)
-)</pre>
+)
+report_plan(res1)</pre>
         </div>
       </div>
     </div>
     <div class="card" style="margin-top:16px;">
-      <h3>Sample Size Justification (<code>report_plan(res1)</code>)</h3>
+      <h3>Selected Design in the Saved Example</h3>
       <div class="report-box" id="r1Report"></div>
     </div>
   </section>
@@ -280,7 +281,7 @@ res1 &lt;- optimize_sample_size(
       <div style="display:flex; flex-direction:column; gap:14px;">
         <div class="card">
           <h3>Incomplete-Block Pre-Registration Check (<code>validate_design_point</code>)</h3>
-          <p class="muted">32-item stimulus bank, <code>items_per_subject = 16</code> (50% partial presentation), 4% participant dropout + 5% trial missingness (140 replications/point). At 96 participants the lower power bound is 79.8%, leaving the 80% target unresolved.</p>
+          <p class="muted">32-item stimulus bank, <code>items_per_subject = 16</code> (50% partial presentation), 4% participant dropout + 5% trial missingness (140 replications/point). At 96 participants the power interval spans the 80% target. At 120 participants 14 of 140 null studies detected a difference. Check false positives separately.</p>
           <table class="data-tbl" id="r2Table"></table>
         </div>
         <div class="card">
@@ -312,6 +313,7 @@ validate_design_point(spec2, n_subj = 96, n_item = 32, nsim = 140, seed = 820030
     <div class="grid-2">
       <div class="card">
         <h2>Testlet-Nested Reading Passages &amp; Multi-Scenario Robustness</h2>
+        <p class="muted">The displayed results are from an earlier simulation. Run the example for current decisions and Monte Carlo bounds.</p>
         <p class="muted">
           4 comprehension items per reading passage (4AFC, <i>g</i> = 0.25), shared passage SD = 0.45, plus reader-by-passage local dependence (<code>participant_testlet_sd = 0.30</code>).
         </p>
@@ -417,8 +419,8 @@ res3 &lt;- optimize_sample_size(
         <div class="card">
           <h3>Key Methodological Takeaway</h3>
           <p class="muted" style="margin:0;">
-            <strong>1. Generalizing to new items (<code>plan_rasch_precision</code>)</strong> requires sufficient item count (<i>N</i><sub>item</sub> &ge; 24) to estimate the population item SD (&sigma;<sub>item</sub>); adding examinees alone cannot rescue a 16-item test (plateaus at 48.3%).<br/><br/>
-            <strong>2. Calibrating a fixed item bank (<code>plan_rasch_fixed_bank</code>)</strong> separates bank-wide average accuracy from anchor-level accuracy: while Random-Item EB reaches 100% attainment on bank RMSE &le; 0.45 at <i>N</i> = 80, unpenalized <strong>Fixed-Item MML</strong> passes worst-item |err| &le; 0.60 earlier (<i>N</i> = 180, 90.0% PASS) because EB shrinks &plusmn;3.0 logit anchors toward zero.
+            <strong>1. Generalizing to new items.</strong> Of 16, 24 and 36 items, 24 was the smallest tested count that met all three precision targets at any tested sample size. With 16 items, 48.3% of simulated studies met all three targets at 160 examinees. Other item counts and samples may behave differently.<br/><br/>
+            <strong>2. Calibrating a fixed bank.</strong> At 80 examinees, all simulated studies met the bank RMSE target with random-item EB, but only 35% met the maximum error target. At 180 examinees, the maximum error target passed for fixed-item MML and remained uncertain for EB.
           </p>
         </div>
         <div class="card">
@@ -594,15 +596,12 @@ const GRID_R1 = [
   {s:80,i:48,tr:3840,ex:3648,p:1.000,lo:0.979,hi:1.000,w:6.72,aipe:1.000,jt:1.000,st:"pass",par:false}
 ];
 
-const R1_REPORT = `Sample size was planned a priori via two-dimensional simulation-based optimization for crossed binary GLMMs using glmmplanr (seed = 810101, disjoint L'Ecuyer-CMRG stage/point streams). We specified a balanced latin_square (exposure x spacing) design with sum contrasts (multiples of 4 participants x 4 items) and 5.0% random trial attrition.
-
-Expected marginal cell accuracies corresponded to a focal exposure marginal accuracy difference of +9.00 percentage points (calibrated conditional beta = 0.661 logit via 21x21 Gauss-Hermite quadrature accounting for a lower guessing asymptote of g = 0.333).
-
-Targeting separate thresholds: statistical power >= 80% (alpha = 0.05) and interval width <= 12.00 percentage points (>= 80% assurance) under effective failure accounting (bayes_laplace engine, 180 replications), the recommended balanced design was N_subj = 44 participants and N_item = 32 items (1,408 scheduled trials; 1,338 expected post-attrition observations). Monte Carlo decision status (95% Wilson CI) was PASS: target-scale power = 91.1% [86.0%, 94.5%], width-attainment probability = 91.7% [86.7%, 94.9%], mean 95% CI width = 11.06 pp, singular-fit rate = 0.0%.`;
+// Selections computed by switch_preference() on the saved grid.
+const R1_SELECTED = {"balanced":[44,32],"fewer_subj":[32,44],"fewer_items":[72,20],"fewer_trials":[44,32]};
 
 let r1Metric = "power";
 let r1Prefer = "balanced";
-let r1Selected = {s: 44, i: 32};
+let r1Selected = getPreferWinner(r1Prefer);
 let guessFloor = 0;
 
 function toggleTheme() {
@@ -625,15 +624,8 @@ function copyCode(id, btn) {
 }
 
 function getPreferWinner(prefer) {
-  const pareto = GRID_R1.filter(d => d.par);
-  return pareto.slice().sort((a, b) => {
-    if (prefer === "fewer_subj") return a.s - b.s || a.i - b.i;
-    if (prefer === "fewer_items") return a.i - b.i || a.s - b.s;
-    if (prefer === "fewer_trials") return a.tr - b.tr || a.s - b.s;
-    const sa = (a.s / 80) + (a.i / 48) + 0.5 * (a.tr / 3840);
-    const sb = (b.s / 80) + (b.i / 48) + 0.5 * (b.tr / 3840);
-    return sa - sb;
-  })[0];
+  const [s, i] = R1_SELECTED[prefer];
+  return GRID_R1.find(row => row.s === s && row.i === i);
 }
 
 function colorForR1(d) {
@@ -650,6 +642,11 @@ function colorForR1(d) {
 
 function renderR1() {
   const win = getPreferWinner(r1Prefer);
+  document.getElementById("r1Rule").textContent = r1Prefer;
+  document.getElementById("r1Report").textContent =
+    `The saved results select ${win.s} participants and ${win.i} items (${win.tr.toLocaleString("en-US")} scheduled trials) under ${r1Prefer}. ` +
+    `Estimated power was ${(100 * win.p).toFixed(1)}%. The 95% interval was at most 12 percentage points wide in ${(100 * win.aipe).toFixed(1)}% of simulations. ` +
+    "These are separate 80% targets. The saved Monte Carlo bounds are historical. The code shown here uses 97.5% Wilson intervals for each of two planned looks. Run it for a current decision.";
   const subjs = [24,28,32,36,40,44,48,52,56,60,64,68,72,76,80];
   const items = [48,44,40,36,32,28,24,20,16];
   let html = `<table class="hm-table"><thead><tr><th>Items \\ Subj</th>`;
@@ -681,12 +678,12 @@ function inspectR1(s, it) {
       <span class="pill ${pillCls}">${d.st.toUpperCase()}</span>
     </div>
     <div class="muted" style="margin-bottom:8px;">
-      ${d.par ? "&#9733; Non-dominated Pareto-optimal design" : "Candidate lattice point"}
+      ${d.par ? "&#9733; Non-dominated Pareto-optimal design" : "Evaluated design"}
       ${(win.s === d.s && win.i === d.i) ? ` • <strong>Selected (${r1Prefer})</strong>` : ""}
     </div>
     <div class="kpi-row">
-      <div class="kpi"><div class="kpi-label">Power [95% MC]</div><div class="kpi-val">${(d.p*100).toFixed(1)}%</div><div class="kpi-sub">[${(d.lo*100).toFixed(1)}%, ${(d.hi*100).toFixed(1)}%]</div></div>
-      <div class="kpi"><div class="kpi-label">Mean 95% CI</div><div class="kpi-val">${d.w.toFixed(2)} pp</div><div class="kpi-sub">Target &le; 12.0 pp</div></div>
+      <div class="kpi"><div class="kpi-label">Power [saved MC]</div><div class="kpi-val">${(d.p*100).toFixed(1)}%</div><div class="kpi-sub">[${(d.lo*100).toFixed(1)}%, ${(d.hi*100).toFixed(1)}%]</div></div>
+      <div class="kpi"><div class="kpi-label">Mean 95% CI width</div><div class="kpi-val">${d.w.toFixed(2)} pp</div><div class="kpi-sub">Target &le; 12.0 pp</div></div>
       <div class="kpi"><div class="kpi-label">Width Assurance</div><div class="kpi-val">${(d.aipe*100).toFixed(1)}%</div><div class="kpi-sub">Joint: ${(d.jt*100).toFixed(1)}%</div></div>
       <div class="kpi"><div class="kpi-label">Trials</div><div class="kpi-val">${d.tr}</div><div class="kpi-sub">${d.ex} post-attrition</div></div>
     </div>
@@ -774,13 +771,13 @@ function updateNC() {
 
 function renderR2andR3() {
   const r2 = [
-    {n:48, pPow:"54.3% [46.0, 62.3]", cov:"94.3%", t1:"7.9%"},
-    {n:72, pPow:"67.9% [59.7, 75.0]", cov:"94.3%", t1:"7.1%"},
-    {n:96, pPow:"86.4% [79.8, 91.1]", cov:"92.1%", t1:"6.4%"},
-    {n:120, pPow:"92.9% [87.4, 96.1]", cov:"93.6%", t1:"10.7%"}
+    {n:48, pPow:"51.4% [43.2, 59.6]", cov:"96.4%", t1:"7.1%"},
+    {n:72, pPow:"65.7% [57.5, 73.1]", cov:"90.7%", t1:"7.1%"},
+    {n:96, pPow:"75.7% [68.0, 82.1]", cov:"93.6%", t1:"4.3%"},
+    {n:120, pPow:"85.0% [78.2, 90.0]", cov:"91.4%", t1:"10.0%"}
   ];
   document.getElementById("r2Table").innerHTML = `
-    <thead><tr><th>N_subj</th><th>Planned Power (+12 pp)</th><th>95% CI Coverage</th><th>Null Type I (0 pp)</th></tr></thead>
+    <thead><tr><th>N_subj</th><th>Power at +12 pp [95% Wilson interval]</th><th>95% CI Coverage</th><th>Null Type I (0 pp)</th></tr></thead>
     <tbody>${r2.map(r => `<tr><td><strong>${r.n}</strong> (${r.n*16} trials)</td><td>${r.pPow}</td><td>${r.cov}</td><td>${r.t1}</td></tr>`).join("")}</tbody>
   `;
 
@@ -821,7 +818,7 @@ function setRaschMode(mode) {
       {n:240, ex:"0 / 120", mmlR:"100.0% (PASS)", ebR:"100.0% (PASS)", mmlM:"90.8% (PASS)", ebM:"90.8% (PASS)"}
     ];
     document.getElementById("raschContent").innerHTML = `
-      <p class="muted">16 fixed items (14 core items in [&minus;1.1, +1.1] plus 2 extreme anchors at &plusmn;3.0 logits; 120 replications/point, 80% Wilson lower-bound assurance).</p>
+      <p class="muted">16 fixed items (14 core items in [&minus;1.1, +1.1] plus 2 extreme anchors at &plusmn;3.0 logits; 120 replications/point, target assurance 80% assessed using a 95% Wilson interval).</p>
       <table class="data-tbl">
         <thead><tr><th>N_subj</th><th>Extreme-Item Reps</th><th>MML Bank RMSE &le; 0.45</th><th>EB Bank RMSE &le; 0.45</th><th>MML All 16 |err| &le; 0.60</th><th>EB All 16 |err| &le; 0.60</th></tr></thead>
         <tbody>${rows.map(r => `<tr><td><strong>${r.n}</strong></td><td>${r.ex}</td><td>${r.mmlR}</td><td>${r.ebR}</td><td><strong>${r.mmlM}</strong></td><td>${r.ebM}</td></tr>`).join("")}</tbody>
@@ -844,7 +841,6 @@ function setRaschMode(mode) {
   }
 }
 
-document.getElementById("r1Report").innerText = R1_REPORT;
 renderR1();
 updateNC();
 renderR2andR3();

@@ -1,6 +1,21 @@
 # glmmplanr 0.1.0
 
-* Initial submission. Examples now use one worker.
+* Initial submission. Examples use one worker.
+* Exclude unattainable all-person Rasch targets under participant dropout.
+  Keep simulated counts and intervals visible.
+* Use the evaluated scenarios to determine eligible designs, trial counts
+  and plot reference lines. Report the highest false positive rate when
+  all effects are zero. Warn about extra trials from custom generators.
+* Display false positives separately from power, including across scenarios.
+  Explain failed valid-fit requirements in reports and tables.
+* Recheck saved targets before re-ranking or adding simulations. Align the
+  interactive example with the R selection rules for tied trial counts.
+* Refine fixed-bank MML integration and check individual posterior scores.
+  Unstable fits count as misses. Clarify all-person targets under dropout.
+* Check ROPE bounds in every scenario and reject zero-effect power searches.
+  Report the actual Monte Carlo confidence levels used for decisions.
+* Reject duplicate replication states. Separate fixed-design validation from
+  search streams. Validation results from previous seeds can change.
 * Match planning plots and summaries to the chosen success criterion.
   Show a selected design only when it meets the target. Clarify validation
   column names, allocation bounds and the denominator for fixed-bank precision.
@@ -15,7 +30,7 @@
   (`design_testlet()`) binary response studies, including Latin-square,
   between-within, and incomplete-block (`items_per_subject`) schedules with
   separate trial-level attrition and participant dropout.
-* Exact 1D Gauss-Hermite quadrature calibration (`calibrate_dgp()`,
+* One-dimensional Gauss-Hermite quadrature calibration (`calibrate_dgp()`,
   `cell_probs_from_diffs()`, `check_dgp()`) mapping population-averaged
   condition probabilities and $m$-AFC guessing asymptotes (`chance`) to
   conditional GLMM parameters.

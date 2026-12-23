@@ -39,6 +39,8 @@ normalized distance from \verb{(min_subj, min_item)}.
 \item \code{"fewer_subj"}: Minimizes participant count \code{N_subj} first, then \code{N_item}.
 \item \code{"fewer_items"}: Minimizes stimulus/item count \code{N_item} first, then \code{N_subj}.
 \item \code{"fewer_trials"}: Minimizes scheduled total trials (\code{N_trials_scheduled}).
+Ties favor a more balanced allocation of participants and items after
+comparing maximum and mean trial counts across scenarios.
 }}
 
 \item{scenarios}{Optional named list of \code{"glmmplanr_dgp"} objects (e.g., from
@@ -46,8 +48,15 @@ normalized distance from \verb{(min_subj, min_item)}.
 planning}. When supplied, identifies both the standard-scenario design and
 the all-scenario robust design along with the sample-size increments
 (\code{+delta_subj}, \code{+delta_item}, \code{+delta_trials}).
+Only the supplied scenarios constrain list balance and bank size. The
+search uses their common multiples and the largest required bank minimum.
+On \code{surface}, scheduled and expected trial counts are the respective maxima
+across scenarios. See \code{robust$scenario_evaluations} for individual counts.
 Exploratory searches first select a common candidate set. Fresh verification
-streams then evaluate every candidate-by-scenario pair before any top-up.}
+streams then evaluate every candidate-by-scenario pair before any top-up.
+For nonzero effects, the comparison reports the lowest power. For all-zero
+effects it reports the highest Type I error rate. With both kinds of effect,
+use \code{as_gt(plan, "robust")} to inspect rates separately.}
 
 \item{standard_scenario}{Optional character name selecting the reference
 \code{"standard"} scenario inside \code{scenarios}.}
@@ -90,6 +99,9 @@ Carlo uncertainty (\code{"pass"} / \code{"indeterminate"} / \code{"fail"}), opti
 pre-specified independent top-up replications, and multi-scenario robustness.
 For person abilities, item difficulties, or population variance components
 in a random-item Rasch model, use \code{\link[=plan_rasch_precision]{plan_rasch_precision()}}.
+Power-based searches require a nonzero planned effect in every scenario.
+Use \code{\link[=validate_design_point]{validate_design_point()}} to evaluate false positives at zero. For
+ROPE exclusion each scenario must admit values in the proposed region.
 }
 \examples{
 des <- design_crossed(list(condition = c("a", "b")))

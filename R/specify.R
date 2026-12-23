@@ -88,6 +88,10 @@
 #'   * `"joint_delta"`: Analytical Gauss-Hermite delta method propagating joint
 #'     uncertainty in fixed effects \eqn{\beta} and random-effect log-SDs
 #'     \eqn{\theta = \log \tau} (also used automatically in Stage-1 screening).
+#'     For `lme4`, `lme4_fast` and `glmmTMB`, missing log-SD variances are
+#'     approximated by `1 / max(1, 0.8 * G)` for G observed groups, without
+#'     fixed-effect/log-SD cross terms. Check coverage at the intended design.
+#'     Stan intervals use a normal approximation from posterior means and SDs.
 #' @param control Control list created by [target_control()] holding advanced
 #'   settings (`prob_estimand`, `contrast_weights`, `ci_assurance`, `rope`,
 #'   `failure_policy`, `min_valid_rate`, `mc_conf_level`, `stage1_engine`,
@@ -198,12 +202,7 @@ specify_target <- function(
         "i" = "Specify an explicit region on the target scale with {.code target_control(rope = ...)} or use {.code criterion = 'ci_width'} for precision."
       ))
     }
-    rope <- switch(
-      scale,
-      logit = c(-0.18, 0.18),
-      prob = c(-0.03, 0.03),
-      pp = c(-3.0, 3.0)
-    )
+    rope <- default_rope(scale)
   }
 
   if (!is.numeric(power_min) || length(power_min) != 1L || is.na(power_min) ||
@@ -230,16 +229,7 @@ specify_target <- function(
   if (!is.numeric(rope) || length(rope) != 2L || anyNA(rope) || rope[1L] >= rope[2L]) {
     cli::cli_abort("{.arg rope} must be a numeric vector c(low, high) with low < high.")
   }
-  if (criterion == "rope" && scale != "logit") {
-    units <- if (scale == "pp") 100 else 1
-    pos <- sum(c_weights[c_weights > 0])
-    neg <- sum(c_weights[c_weights < 0])
-    lower <- (dgp$chance * pos + neg) * units
-    upper <- (pos + dgp$chance * neg) * units
-    if (rope[2L] <= lower || rope[1L] >= upper) {
-      cli::cli_abort("The ROPE must overlap the attainable target range ({lower} to {upper} on the {.val {scale}} scale).")
-    }
-  }
+  check_rope_range(rope, dgp, c_weights, scale, criterion)
   if (!is.numeric(alpha) || length(alpha) != 1L || is.na(alpha) || alpha <= 0 || alpha >= 0.5) {
     cli::cli_abort("{.arg alpha} must be a significance level strictly in (0, 0.5).")
   }
@@ -285,6 +275,7 @@ specify_target <- function(
       ci_width = ci_width,
       ci_assurance = ci_assurance,
       rope = rope,
+      rope_explicit = !is.null(control$rope),
       alpha = alpha,
       failure_policy = failure_policy,
       min_valid_rate = min_valid_rate,
@@ -447,4 +438,23 @@ print.glmmplanr_spec <- function(x, ...) {
   cli::cli_text("{analysis_description(x)}")
   cli::cli_text("Model: {.code {deparse1(stats::formula(x))}}")
   invisible(x)
+}
+
+default_rope <- function(scale) {
+  switch(scale, logit = c(-0.18, 0.18), prob = c(-0.03, 0.03), pp = c(-3, 3))
+}
+
+# Probability targets can have different attainable ranges across scenarios.
+check_rope_range <- function(rope, dgp, weights, scale, criterion, context = "") {
+  if (scale == "logit") return(TRUE)
+  units <- if (scale == "pp") 100 else 1
+  pos <- sum(weights[weights > 0])
+  neg <- sum(weights[weights < 0])
+  lower <- (dgp$chance * pos + neg) * units
+  upper <- (pos + dgp$chance * neg) * units
+  overlap <- rope[2L] > lower && rope[1L] < upper
+  if (!overlap && criterion == "rope") {
+    cli::cli_abort("{context}The ROPE must overlap the attainable target range ({lower} to {upper} on the {.val {scale}} scale).")
+  }
+  overlap
 }

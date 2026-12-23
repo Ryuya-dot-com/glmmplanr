@@ -19,7 +19,7 @@ test_that("scenario plots use verified rates and identify full and partial prese
   expect_true(all(c("full\n8 items per participant", "partial\n4 items per participant") %in%
                   as.character(figure$data$scenario)))
   evaluated <- plan$robust$scenario_evaluations
-  detection <- subset(figure$data, panel == "Detection (%)")
+  detection <- subset(figure$data, panel == "Power (%)")
   expect_equal(detection$value, 100 * evaluated$power)
   expect_equal(detection$lo, 100 * evaluated$power_mc_lo)
   expect_equal(detection$hi, 100 * evaluated$power_mc_hi)

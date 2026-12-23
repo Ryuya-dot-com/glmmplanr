@@ -113,7 +113,7 @@ check[c("condition", "n_valid", "nsim", "detection", "detection_lo",
         "detection_hi", "coverage", "coverage_lo", "coverage_hi", "decision_status")]
 ```
 
-Read `detection` under `null` as the false-positive rate and under `planned` as power. Check both intervals, the valid-fit counts and coverage against your study's requirements. Changing the estimator or interval method requires a fresh check.
+Read `detection` as the false-positive rate at zero effect and as power at a nonzero planned effect. Reusing a validation seed repeats the sequence. Validation and search use separate random streams. Check both intervals, the valid-fit counts and coverage against your study's requirements. Changing the estimator or interval method requires a fresh check.
 
 ### How to Read the Result
 
@@ -126,6 +126,8 @@ Choose the success criterion before exploring designs. For a percentage-point ta
 | Does each rate meet its own target? | `both` | Both rows above | Both rows above |
 | Do both events occur in the same study? | `joint` | `joint_prob` | `joint_attainment` |
 | Is the interval entirely outside the specified region? | `rope` | `rope_excl_prob` | `rope_attainment` |
+
+At zero effect, the `power` column measures false positives. When a custom generator's true effect is unknown, interpret the result as a detection rate. In both cases power-based decisions are unavailable. Use `as_gt(plan, "robust")` to distinguish zero and nonzero scenarios. With `failure_policy = "conditional"` check the valid-fit rate first. For example, 77 valid fits out of 80 (96.25%) fall short of a required 98%, even when every valid fit meets the width limit.
 
 A width limit is needed for width and joint attainment. Without one, these rates are unavailable. Coverage can still be calculated when the true effect is known. It measures how often the interval contains that effect among valid fits. Excluding a region cannot establish equivalence.
 
@@ -153,7 +155,13 @@ Explore four worked examples with figures, R scripts, and sample size justificat
   browseURL(system.file("gallery", "index.html", package = "glmmplanr"))
   ```
 
-![2D Power & Precision Surface and Non-Dominated Pareto Frontier](man/figures/gallery_01_latin_square_3afc.png)
+**Figure 1**
+
+*Power and Precision in a Three-Choice Vocabulary Study*
+
+![Saved detection and interval width results and non-dominated allocations](inst/gallery/figures/gallery_01_latin_square_3afc.png)
+
+*Note.* This figure shows saved results from an earlier calculation. Use the current example code to assess your own design.
 
 ---
 
@@ -191,6 +199,8 @@ report_plan(bank)
 ```
 
 For a fixed word list, read the joint row. The number of fits without an error (`n_valid_fit`) can exceed the number with every required estimate (`n_evaluable`). The success rate is `n_met / nsim`. If all items must be calibrated, a study with an unestimable word counts as a miss. A low average error can hide an extreme word. These item checks do not establish the accuracy of individual scores or pass/fail decisions.
+
+If you include `ability`, **every recruited person must have a score**. With independent 5% dropout, all 100 recruits remain with probability 0.95^100, about 0.59%. The ability and joint decisions then fail an 80% assurance target, even if all simulated studies happened to retain everyone. Increasing enrollment lowers this ceiling further. If the question is item calibration alone, use item error limits. Check `bank$replications$fit_error` if the built-in MML integration fails to stabilize.
 
 ### Example B: Random-Item Generalization (`plan_rasch_precision()`)
 
@@ -328,7 +338,7 @@ connects the plots to research on presenting simulation results.
 ## Key Capabilities
 
 - **Flexible Crossed, Incomplete-Block & Testlet Designs (`design_crossed()`, `design_testlet()`)**: Supports Latin-square, between-subject (`between_subj`), between-item (`between_item`), full crossed, partial item-bank presentation (`items_per_subject`), and passage/testlet nesting with optional local-dependence stress testing (`participant_testlet_sd`). Tracks trial-level missingness (`attrition`) and whole-participant dropout (`participant_dropout`) separately.
-- **Exact Marginal Probability & $m$-AFC Calibration (`calibrate_dgp()`, `check_dgp()`)**: Inverts population-averaged cell probabilities into conditional GLMM fixed effects via exact 1D Gauss-Hermite quadrature over the combined cell normal variance, correcting logistic non-collapsibility and lower guessing asymptotes (`chance = 1/m`).
+- **Marginal Probability & $m$-AFC Calibration (`calibrate_dgp()`, `check_dgp()`)**: Inverts population-averaged cell probabilities into conditional GLMM fixed effects by reducing the combined normal variance to one dimension and checking numerical quadrature against adaptive integration, correcting logistic non-collapsibility and lower guessing asymptotes (`chance = 1/m`).
 - **Percentage-Point Power, Precision (AIPE) & ROPE (`specify_target()`)**: Plan on `"pp"`, `"prob"`, or `"logit"` scales using `"power"`, `"ci_width"`, `"both"`, `"joint"` (same-replication detection + width), or `"rope"` criteria, with either fast analytical `joint_delta` SEs or C++ batch parametric `bootstrap` SEs.
 - **Multiple Backends & Conservative Monte Carlo Decisions**: Built-in compiled C++ engines (`cpp_laplace`, regularized `bayes_laplace` using Half-Student-$t_3$ log-SD MAP updates) plus `lme4`, `glmmTMB`, and Stan HMC (`stan_hmc`). Offers optional Bonferroni multiplicity adjustment (`mc_adjustment = "bonferroni"`), independent fresh-batch top-ups (`topup_policy = "independent"`), and `mirai` parallel workers.
 - **Extreme Response Pattern Diagnostics (`response_patterns()`)**: Summarizes `all_correct`, `all_incorrect`, and `unobserved` participants/items alongside observation counts (`n_observed`), while unpenalized GLMM engines automatically flag separation when an entire fixed-effect cell has only one outcome.
@@ -340,7 +350,7 @@ For detailed coverage checks, 3AFC estimator comparisons (Laplace vs. Stan HMC),
 ## Validation Status & Modeling Assumptions
 
 - **Benchmarked vs. exploratory scope**: External cross-validation and pre-specified confirmation benchmarks currently cover complete-presentation canonical logit GLMMs (`lme4`, `simr`, `PowRPriori`, floor-checked), complete-presentation $2 \times 2$ 3AFC conditional-logit models (`rstan`, `bayes_laplace`, including an $N = 512$ strict conditional-null calibration check and boundary analysis), and complete-presentation random-item and fixed-bank Rasch models (`TAM`, `lme4`, floor-checked). **Partial presentation (`items_per_subject`), sparse designs with correlated random slopes, testlet local dependence (`design_testlet()`), and higher-order interactions are currently exploratory**—verify coverage and null Type I error at your planned design with `validate_design_point()` (and an external estimator when feasible). Full reproduction scripts and CSVs live in the repository [`validation/` directory](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation); see the [Validation Status Matrix](inst/validation-guide.md#validation-status).
-- **Generating-model assumptions & custom DGPs**: Built-in data generation assumes multivariate normal participant/item random effects, a shared lower guessing asymptote (`chance`), and random trial attrition / participant dropout independent of latent ability and responses (MCAR). Multi-scenario planning (`scenario_dgps()`) assesses parameter sensitivity within this model family, not structural misspecification; pass a custom `data_fn(schedule, spec)` to `evaluate_design_point()` or `validate_design_point()` to test ability-dependent dropout, item-specific guessing, or non-normal random effects. See [Generating-Model Assumptions and Custom Misspecification Testing](inst/validation-guide.md#modeling-assumptions).
+- **Generating-model assumptions & custom DGPs**: Built-in data generation assumes multivariate normal participant/item random effects, a shared lower guessing asymptote (`chance`), and random trial attrition / participant dropout independent of latent ability and responses (MCAR). Multi-scenario planning (`scenario_dgps()`) assesses parameter sensitivity within this model family, not structural misspecification; pass a custom `data_fn(schedule, spec)` to `evaluate_design_point()` or `validate_design_point()` to test ability-dependent dropout, item-specific guessing, or non-normal random effects. If a warning reports extra trials, check the number of responses per participant, item and condition before using the estimates. See [Generating-Model Assumptions and Custom Misspecification Testing](inst/validation-guide.md#modeling-assumptions).
 
 ---
 

@@ -35,7 +35,9 @@ all maximal random slopes active.}
 \item{seed}{Integer RNG seed (default \code{2026L}).}
 }
 \value{
-A \code{data.frame} of class \code{"glmmplanr_stress_test"}.
+A \code{data.frame} of class \code{"glmmplanr_stress_test"}. At a zero
+planned effect, \code{power} and \code{conditional_power} describe false positives
+under the planned input. \code{type1_error} uses a separate null simulation.
 }
 \description{
 Generates paired datasets from the maximal correlated data-generating process

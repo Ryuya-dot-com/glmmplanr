@@ -9,6 +9,9 @@
 #' pre-specified independent top-up replications, and multi-scenario robustness.
 #' For person abilities, item difficulties, or population variance components
 #' in a random-item Rasch model, use [plan_rasch_precision()].
+#' Power-based searches require a nonzero planned effect in every scenario.
+#' Use [validate_design_point()] to evaluate false positives at zero. For
+#' ROPE exclusion each scenario must admit values in the proposed region.
 #'
 #' @param spec A `"glmmplanr_spec"` object produced by [specify_target()].
 #' @param n_subj_range Candidate participant counts. Use `c(min, max)` for
@@ -25,13 +28,22 @@
 #'   * `"fewer_subj"`: Minimizes participant count `N_subj` first, then `N_item`.
 #'   * `"fewer_items"`: Minimizes stimulus/item count `N_item` first, then `N_subj`.
 #'   * `"fewer_trials"`: Minimizes scheduled total trials (`N_trials_scheduled`).
+#'     Ties favor a more balanced allocation of participants and items after
+#'     comparing maximum and mean trial counts across scenarios.
 #' @param scenarios Optional named list of `"glmmplanr_dgp"` objects (e.g., from
 #'   [scenario_dgps()] or [sensitivity_dgps()]) for **robust multi-scenario
 #'   planning**. When supplied, identifies both the standard-scenario design and
 #'   the all-scenario robust design along with the sample-size increments
 #'   (`+delta_subj`, `+delta_item`, `+delta_trials`).
+#'   Only the supplied scenarios constrain list balance and bank size. The
+#'   search uses their common multiples and the largest required bank minimum.
+#'   On `surface`, scheduled and expected trial counts are the respective maxima
+#'   across scenarios. See `robust$scenario_evaluations` for individual counts.
 #'   Exploratory searches first select a common candidate set. Fresh verification
 #'   streams then evaluate every candidate-by-scenario pair before any top-up.
+#'   For nonzero effects, the comparison reports the lowest power. For all-zero
+#'   effects it reports the highest Type I error rate. With both kinds of effect,
+#'   use `as_gt(plan, "robust")` to inspect rates separately.
 #' @param standard_scenario Optional character name selecting the reference
 #'   `"standard"` scenario inside `scenarios`.
 #' @param method Search strategy: `"surrogate_gp"` (default) or `"grid"`.
@@ -90,6 +102,7 @@ optimize_sample_size <- function(
   if (!inherits(spec, "glmmplanr_spec")) {
     cli::cli_abort("{.arg spec} must be a {.cls glmmplanr_spec} object.")
   }
+  if (is.null(scenarios)) check_search_target(spec)
   prefer <- match.arg(prefer)
   method <- match.arg(method)
   n_eval_init <- control$n_eval_init
@@ -129,20 +142,7 @@ optimize_sample_size <- function(
   }
 
   des <- spec$dgp$design
-  s_grid <- valid_multiples(n_subj_range, des$k_subj, "n_subj_range")
-  i_grid <- valid_multiples(n_item_range, des$k_item, "n_item_range")
-  for (arg in c("n_subj_range", "n_item_range")) {
-    requested <- if (arg == "n_subj_range") n_subj_range else n_item_range
-    grid <- if (arg == "n_subj_range") s_grid else i_grid
-    if (length(requested) != 2L && any(!requested %in% grid)) {
-      cli::cli_warn("List balance adjusted {.arg {arg}} from {.val {requested}} to {.val {grid}}. Check the available sample size.")
-    }
-  }
-  if (!is.null(des$items_per_subject)) {
-    i_grid <- i_grid[i_grid >= des$items_per_subject]
-    if (!length(i_grid)) cli::cli_abort("No candidate item bank can supply {.arg items_per_subject}.")
-  }
-
+  designs <- list(des)
   if (!is.null(scenarios)) {
     if (!is.list(scenarios) || length(scenarios) < 2L ||
         !all(vapply(scenarios, inherits, logical(1L), "glmmplanr_dgp"))) {
@@ -156,19 +156,34 @@ optimize_sample_size <- function(
       if (spec$scale == "logit" && !identical(des$X_cells, d$X_cells)) {
         cli::cli_abort("A logit-scale comparison requires the same coefficient coding in all scenarios.")
       }
-      s_grid <- s_grid[s_grid %% d$k_subj == 0L]
-      i_grid <- i_grid[i_grid %% d$k_item == 0L]
-      if (!is.null(d$items_per_subject)) i_grid <- i_grid[i_grid >= d$items_per_subject]
     }
-    if (!length(s_grid) || !length(i_grid)) cli::cli_abort("No candidate satisfies the allocation requirements in every scenario.")
+    designs <- lapply(scenarios, `[[`, "design")
   }
+
+  s_grid <- valid_multiples(n_subj_range, common_balance(designs, "k_subj"), "n_subj_range")
+  i_grid <- valid_multiples(n_item_range, common_balance(designs, "k_item"), "n_item_range")
+  for (arg in c("n_subj_range", "n_item_range")) {
+    requested <- if (arg == "n_subj_range") n_subj_range else n_item_range
+    grid <- if (arg == "n_subj_range") s_grid else i_grid
+    if (length(requested) != 2L && any(!requested %in% grid)) {
+      cli::cli_warn("List balance adjusted {.arg {arg}} from {.val {requested}} to {.val {grid}}. Check the available sample size.")
+    }
+  }
+  min_items <- max(1L, unlist(lapply(designs, `[[`, "items_per_subject")))
+  i_grid <- i_grid[i_grid >= min_items]
+  if (!length(i_grid)) cli::cli_abort("No candidate item bank can supply {.arg items_per_subject}.")
 
   grid_df <- expand.grid(n_subj = s_grid, n_item = i_grid, KEEP.OUT.ATTRS = FALSE)
   n_grid_stride <- nrow(grid_df)
   grid_df$orig_grid_id <- seq_len(n_grid_stride)
   grid_df$grid_id <- seq_len(n_grid_stride)
-  grid_df$n_trials_scheduled <- compute_scheduled_trials(des, grid_df$n_subj, grid_df$n_item)
-  grid_df$n_trials_expected <- compute_expected_trials(des, grid_df$n_subj, grid_df$n_item)
+  scheduled <- lapply(designs, compute_scheduled_trials, grid_df$n_subj, grid_df$n_item)
+  grid_df$n_trials_scheduled <- Reduce(pmax, scheduled)
+  grid_df$n_trials_expected <- Reduce(pmax, lapply(designs, compute_expected_trials, grid_df$n_subj, grid_df$n_item))
+  if (!is.null(scenarios)) {
+    grid_df$n_trials_scheduled_max <- grid_df$n_trials_scheduled
+    grid_df$n_trials_scheduled_mean <- Reduce(`+`, lapply(scheduled, as.numeric)) / length(designs)
+  }
   grid_df$preference_score <- compute_preference_score(grid_df, prefer = prefer)
 
   t_start <- proc.time()
@@ -185,10 +200,7 @@ optimize_sample_size <- function(
       "i" = "Increase {.arg n_eval_init} in {.fn optimize_control} or use {.code method = 'grid'}."
     ))
   }
-  run_base <- is.null(scenarios) ||
-    (!full_grid_confirm && any(vapply(scenarios, function(sc) dgp_is_equivalent(spec$dgp, sc), logical(1L))))
-
-  core_res <- if (run_base) {
+  run_primary <- function() {
     run_single_spec_search(
       spec = spec,
       grid_df = grid_df,
@@ -210,8 +222,6 @@ optimize_sample_size <- function(
       stage_offset = 0L,
       verbose = verbose
     )
-  } else {
-    NULL
   }
 
   robust_info <- NULL
@@ -233,7 +243,8 @@ optimize_sample_size <- function(
       mc_adjustment = mc_adjustment,
       n_verify = as.integer(n_verify),
       early_stop = early_stop,
-      core_res = core_res,
+      # Leave this promise unevaluated until all scenario targets have been checked.
+      core_res = run_primary(),
       workers = workers,
       parallel_backend = parallel_backend,
       seed = seed,
@@ -248,6 +259,7 @@ optimize_sample_size <- function(
     verified_df <- robust_info$verified
     verified_pareto <- extract_2d_pareto(verified_df[verified_df$decision_status == "pass", , drop = FALSE])
   } else {
+    core_res <- run_primary()
     optimal <- core_res$optimal
     optimal_hc <- core_res$optimal_high_confidence
     feasible <- core_res$feasible
@@ -374,6 +386,9 @@ optimize_sample_size <- function(
 
 #' Switch the Preferred Trade-Off Rule Without Re-Running Simulations
 #'
+#' The saved target must still be valid in every evaluated scenario.
+#' Revise incompatible targets and rerun [optimize_sample_size()] first.
+#'
 #' Re-ranks already verified Pareto-optimal `(N_subj, N_item)` candidates under
 #' a different `prefer` rule (`"balanced"`, `"fewer_subj"`, `"fewer_items"`, or
 #' `"fewer_trials"`).
@@ -398,26 +413,7 @@ switch_preference <- function(
     cli::cli_abort("{.arg result} must be a {.cls glmmplanr_result} object.")
   }
   if (!rlang::is_bool(verbose)) cli::cli_abort("{.arg verbose} must be TRUE or FALSE.")
-  all_specs <- Filter(Negate(is.null), c(list(result$spec), result$robust$specs))
-  for (sp_chk in all_specs) {
-    validate_factor_names_vec(sp_chk$dgp$design$factor_names)
-    if (is.null(sp_chk$prob_boot) && sp_chk$scale %in% c("pp", "prob")) {
-      cli::cli_abort("Rerun this probability-scale plan to verify the target contrast under the current interval method.")
-    }
-  }
-  incompat <- diagnose_saved_plan_incompatibility(result)
-  if (length(incompat) > 0L) {
-    ver_lbl <- if (is.null(result$search_meta$simulation_version)) {
-      "unversioned (< 3)"
-    } else {
-      as.character(result$search_meta$simulation_version)
-    }
-    cli::cli_warn(c(
-      "Re-ranking candidates from an earlier {.pkg glmmplanr} simulation contract ({.code simulation_version = {ver_lbl}}).",
-      "!" = incompat[1L],
-      "i" = "Stored candidate decisions reflect that earlier calculation; rerun {.fn optimize_sample_size} for a current recommendation."
-    ))
-  }
+  check_compatible_saved_plan(result, rerank = TRUE)
   prefer <- match.arg(prefer)
 
   result$prefer <- prefer
@@ -427,10 +423,9 @@ switch_preference <- function(
   if (!is.null(result$robust)) {
     rc <- result$robust
     ev <- attach_grid_meta(rc$scenario_evaluations, result$surface)
-    scen_ord <- if (!is.null(rc$specs)) names(rc$specs) else NULL
     ranked <- rank_scenarios(
       ev, rc$standard_scenario, rc$toughest_scenario, result$spec,
-      prefer = prefer, scen_order = scen_ord
+      prefer = prefer, scen_specs = rc$specs
     )
     ranked$specs <- rc$specs
     ranked$exploratory_evaluations <- rc$exploratory_evaluations
@@ -689,7 +684,7 @@ run_single_spec_search <- function(
     init_idx <- select_initial_lhs_points(grid_df, n_init = n_eval_init, seed = seed)
     if (verbose) {
       cli::cli_inform(
-        "Stage 1a: Evaluating {length(init_idx)}/{n_grid} space-filling LHS points ({nsim_init} sims/pt, engine = {.val {spec$stage1_engine}})..."
+        "Screening {length(init_idx)} of {n_grid} designs with {nsim_init} simulations each ({.val {spec$stage1_engine}})..."
       )
     }
     eval_s1 <- evaluate_grid_batch(
@@ -701,7 +696,7 @@ run_single_spec_search <- function(
       fast_stage = TRUE,
       workers = workers,
       parallel_backend = parallel_backend,
-      stage_label = "Stage 1a (LHS)",
+      stage_label = "Initial screening",
       verbose = verbose
     )$summary
     eval_s1 <- attach_pref(eval_s1)
@@ -713,7 +708,7 @@ run_single_spec_search <- function(
     batch_sz <- max(1L, min(2L, n_adapt_rem))
     if (n_adapt_rem > 0L && verbose) {
       cli::cli_inform(
-        "Stage 1b: Running {n_adapt_rem} adaptive GP contour-focused evaluations..."
+        "Checking {n_adapt_rem} more designs near the target..."
       )
     }
     adapt_done <- 0L
@@ -733,7 +728,7 @@ run_single_spec_search <- function(
         fast_stage = TRUE,
         workers = workers,
         parallel_backend = parallel_backend,
-        stage_label = sprintf("Stage 1b (%d/%d pts)", adapt_done + length(next_idx), adapt_total),
+        stage_label = sprintf("Further screening (%d/%d designs)", adapt_done + length(next_idx), adapt_total),
         verbose = verbose
       )$summary
       batch_res <- attach_pref(batch_res)
@@ -1002,9 +997,8 @@ pool_replications <- function(initial, extra, spec, row, extra_summary) {
   out
 }
 
-diagnose_saved_plan_incompatibility <- function(result) {
+diagnose_saved_plan_incompatibility <- function(result, old_specs) {
   meta <- result$search_meta
-  old_specs <- Filter(Negate(is.null), c(list(result$spec), result$robust$specs))
   reasons <- character(0)
   if (is.null(meta$simulation_version) &&
       any(vapply(old_specs, function(sp) isTRUE(sp$dgp$design$attrition > 0), logical(1L)))) {
@@ -1034,7 +1028,7 @@ diagnose_saved_plan_incompatibility <- function(result) {
     if (any(used_old_partial_fastpath)) {
       reasons <- c(
         reasons,
-        "Earlier versions skipped cell-identifiability checks on zero-attrition partial-presentation schedules."
+        "When each participant saw only some items and no trials were missing, the earlier analysis skipped a check for estimable cell effects."
       )
     }
   }
@@ -1065,42 +1059,67 @@ diagnose_saved_plan_incompatibility <- function(result) {
     if (any(used_pos_chance)) {
       reasons <- c(
         reasons,
-        "Earlier versions (simulation_version < 5) clamped positive-chance starting intercepts and mafc_binomial() link evaluations, changing valid-fit counts and pass/fail decisions."
+        "The earlier fit limited the starting intercept and link values for tasks with a guessing floor. This can change the number of valid fits and the decision."
       )
     }
     if (any(used_nondefault_assurance)) {
       reasons <- c(
         reasons,
-        "Earlier versions (simulation_version < 5) stored the ci_assurance quantile rather than the 80th percentile in ci_width_q80."
+        "The saved ci_width_q80 used your chosen assurance level. Recompute the plan to obtain the 80th percentile of interval widths."
       )
     }
     if (isTRUE(used_cond_zero_valid)) {
       reasons <- c(
         reasons,
-        "Earlier versions (simulation_version < 5) computed non-missing conditional Wilson intervals from nsim when n_valid == 0."
+        "The saved plan reports conditional intervals even where no fit was valid. Those intervals are undefined."
       )
     }
   }
   reasons
 }
 
-check_compatible_saved_plan <- function(result) {
-  old_specs <- Filter(Negate(is.null), c(list(result$spec), result$robust$specs))
-  for (sp in old_specs) {
+# A template need not be one of the scenarios that were actually evaluated.
+plan_specs <- function(result) {
+  if (length(result$robust$specs)) result$robust$specs else list(result$spec)
+}
+
+check_plan_targets <- function(result) {
+  specs <- plan_specs(result)
+  for (i in seq_along(specs)) {
+    scenario <- if (length(specs) > 1L) paste0("Scenario '", names(specs)[i], "'. ") else ""
+    check_search_target(specs[[i]], paste0(scenario, "Revise this target and rerun optimize_sample_size(). "))
+  }
+  invisible(TRUE)
+}
+
+check_compatible_saved_plan <- function(result, rerank = FALSE) {
+  check_plan_targets(result)
+  specs <- Filter(Negate(is.null), c(list(result$spec), result$robust$specs))
+  for (sp in specs) {
     validate_factor_names_vec(sp$dgp$design$factor_names)
+    if (is.null(sp$prob_boot) && sp$scale %in% c("pp", "prob")) {
+      cli::cli_abort("Rerun this probability-scale plan with {.fn optimize_sample_size} to verify the target contrast under the current interval method.")
+    }
   }
-  if (any(vapply(old_specs, function(sp) is.null(sp$prob_boot) && sp$scale %in% c("pp", "prob"), logical(1L)))) {
-    cli::cli_abort("Rerun this probability-scale plan with {.fn optimize_sample_size} before top-up verification; saved candidates used an earlier interval specification.")
-  }
-  reasons <- diagnose_saved_plan_incompatibility(result)
-  if (length(reasons) > 0L) {
-    cli::cli_abort(paste(c("Rerun this plan with {.fn optimize_sample_size} before top-up verification.", reasons), collapse = " "))
+  reasons <- diagnose_saved_plan_incompatibility(result, specs)
+  if (!length(reasons)) return(invisible(TRUE))
+
+  # Re-ranking can describe old decisions. Combining draws requires the same method.
+  if (rerank) {
+    cli::cli_warn(c(
+      "This ranking uses the saved decisions.",
+      "!" = reasons[1L],
+      "i" = "Rerun {.fn optimize_sample_size} before choosing a design."
+    ))
+  } else {
+    cli::cli_abort(c("Rerun this plan with {.fn optimize_sample_size} before adding simulations.", reasons))
   }
   invisible(TRUE)
 }
 
 #' Run Additional Independent Top-Up Replications on Borderline Candidates
 #'
+#' All evaluated scenarios are checked for valid targets before any simulation.
 #' Executes `nsim_extra` fresh, independent Monte Carlo replications (using a
 #' new L'Ecuyer-CMRG top-level stage slot) on any `"indeterminate"` candidates in
 #' an existing `"glmmplanr_result"` object to narrow simulation uncertainty near
@@ -1998,7 +2017,9 @@ select_stage2_candidates <- function(surf, spec, prefer = "balanced", n_verify =
     }
   }
 
-  p_fallback <- ifelse(is.na(surf$pred_power), -Inf, surf$pred_power)
+  p_fallback <- if (isTRUE(spec$criterion %in% c("power", "both"))) {
+    ifelse(is.na(surf$pred_power), -Inf, surf$pred_power)
+  } else rep(0, nrow(surf))
   pref_rk <- integer(nrow(surf))
   pref_rk[preference_order(surf, prefer = prefer)] <- seq_len(nrow(surf))
   ord <- order(-surf$prob_feasible, -p_fallback, surf$pred_ci_width, pref_rk)
@@ -2057,13 +2078,9 @@ extract_pareto_frontier <- function(surf, spec) {
 #' @rdname print.glmmplanr_design
 #' @export
 print.glmmplanr_result <- function(x, ...) {
+  check_plan_targets(x)
   opt <- x$optimal
-  sp_opt <- if (!is.null(x$robust$specs) && !is.null(opt$scenario) &&
-                length(opt$scenario) > 0L && (opt$scenario[1L] %in% names(x$robust$specs))) {
-    x$robust$specs[[opt$scenario[1L]]]
-  } else {
-    x$spec
-  }
+  sp_opt <- selected_spec(x)
   cli::cli_h2("glmmplanr 2D Sample Size Optimization Result")
   cli::cli_text("{analysis_description(sp_opt)}")
   unit_lbl <- switch(sp_opt$scale, logit = "logit", pp = "pp", prob = "prob")
@@ -2081,8 +2098,9 @@ print.glmmplanr_result <- function(x, ...) {
 
   role <- if (identical(opt$decision_status[1L], "pass")) "Design meeting the target" else "Unconfirmed candidate"
   cov_show <- if (sp_opt$scale == "logit") opt$coverage else opt$prob_coverage
-  has_null <- can_define_null_target(sp_opt)
-  val_info <- assess_inferential_validity(cov_show, opt$n_valid, sp_opt$alpha, has_null = has_null)
+  detection <- detection_label(sp_opt)
+  reason <- fit_requirement(sp_opt, opt)
+  val_info <- assess_inferential_validity(cov_show, opt$n_valid, sp_opt$alpha, detection)
   p_kind <- prob_target_kind(sp_opt)
   acc_line <- switch(
     p_kind,
@@ -2126,16 +2144,17 @@ print.glmmplanr_result <- function(x, ...) {
   bullets <- c(
     "Target attainment: {.strong {status_txt}}",
     "{target_line}",
-    if (sp_opt$failure_policy == "conditional" && isTRUE(opt$valid_rate < sp_opt$min_valid_rate))
-      "Valid fits below the required minimum of {sprintf('%g%%', 100 * sp_opt$min_valid_rate)}.",
+    if (nzchar(reason)) reason,
     "Inferential validity: {val_info$detail}",
     "{role} ({.code prefer = '{x$prefer}'}): N_subj = {.strong {opt$n_subj}}, N_item = {.strong {opt$n_item}} ({sched_txt} | {exp_txt})",
-    if (has_null) "Power ({sp_opt$failure_policy}) = {.strong {pow_str}} | Conditional Power = {ifelse(is.na(opt$conditional_power), 'NA', sprintf('%.1f%%', opt$conditional_power * 100))} (Valid fits: {sprintf('%.1f%%', opt$valid_rate * 100)})",
+    if (!is.na(detection)) "{detection} ({sp_opt$failure_policy}) = {.strong {pow_str}} (Valid fits: {opt$n_valid}/{opt$nsim})",
+    if (identical(detection, "Power") && sp_opt$failure_policy == "effective")
+      "Conditional Power = {ifelse(is.na(opt$conditional_power), 'NA', sprintf('%.1f%%', opt$conditional_power * 100))}",
     acc_line,
     "Conditional coefficient {.val {sp_opt$effect_col}}: mean CI width = {sprintf('%.3f', opt$logit_ci_width_mean)} logit",
     "Decision scale: {.val {sp_opt$scale}}"
   )
-  exp_regimes <- detect_exploratory_regimes(x$spec)
+  exp_regimes <- detect_exploratory_regimes(sp_opt)
   if (length(exp_regimes) > 0L) {
     exp_str <- paste(exp_regimes, collapse = "; ")
     bullets <- c(
@@ -2161,7 +2180,7 @@ print.glmmplanr_result <- function(x, ...) {
       )
     )
   }
-  if (has_null && x$spec$criterion %in% c("both", "joint") && !is.null(opt$joint_prob) && !is.na(opt$joint_prob)) {
+  if (!is.na(detection) && sp_opt$criterion %in% c("both", "joint") && !is.null(opt$joint_prob) && !is.na(opt$joint_prob)) {
     bullets <- c(bullets, sprintf("Detection and width attainment in the same replication = %.1f%% [%.1f%%, %.1f%%]",
       100 * opt$joint_prob, 100 * opt$joint_mc_lo, 100 * opt$joint_mc_hi))
   }
@@ -2201,13 +2220,17 @@ print.glmmplanr_result <- function(x, ...) {
     "Diagnostics: Singular = {sing_str} | Non-conv/Fail = {sprintf('%.1f%%', opt$nonconv_rate * 100)} (MaxIter = {sprintf('%.1f%%', opt$max_iter_rate * 100)}) | Stage-2 Coverage = {ifelse(is.na(cov_show), 'NA', sprintf('%.1f%%', cov_show * 100))}"
   )
   if (nzchar(opt$top_error_reason)) {
-    bullets <- c(bullets, "Top non-conv/error reason: {.val {opt$top_error_reason}}")
+    if (grepl("non_pd_hessian", opt$top_error_reason, fixed = TRUE)) {
+      bullets <- c(bullets, "Fits that failed the curvature check had no usable interval. {.val {opt$top_error_reason}}")
+    } else {
+      bullets <- c(bullets, "Most frequent fitting problem: {.val {opt$top_error_reason}}")
+    }
   }
   if (!is.null(x$optimal_high_confidence) && opt$decision_status == "indeterminate") {
     hc <- x$optimal_high_confidence
     bullets <- c(
       bullets,
-      "High-confidence PASS alternative: N_subj = {hc$n_subj}, N_item = {hc$n_item} (Power = {sprintf('%.1f%%', hc$power * 100)} [{sprintf('%.1f%%', hc$power_mc_lo * 100)}, {sprintf('%.1f%%', hc$power_mc_hi * 100)}])"
+      "Confirmed alternative: N_subj = {hc$n_subj}, N_item = {hc$n_item}."
     )
   }
   if (!is.null(x$robust)) {
@@ -2256,7 +2279,7 @@ print.glmmplanr_result <- function(x, ...) {
     bullets <- c(
       bullets,
       sprintf(
-        "MC multiplicity adjustment: Bonferroni across %d Stage-2 decision(s) (per-decision Wilson level = %.2f%%)",
+        "MC multiplicity adjustment: Bonferroni across %d Stage-2 decision(s) (initial per-decision Wilson level = %.2f%%)",
         as.integer(x$search_meta$n_stage2_decisions),
         100 * x$search_meta$mc_conf_level_effective
       )
@@ -2298,7 +2321,11 @@ summary.glmmplanr_result <- function(object, ...) {
   }
   if (!is.null(object$robust)) {
     cli::cli_h3("Multi-Scenario Robust vs Standard Plan Comparison")
-    print(object$robust$comparison, row.names = FALSE)
+    comparison <- object$robust$comparison
+    kind <- scenario_detection(object$robust$specs)
+    if (!identical(kind, "Power")) comparison$worst_case_power <- NULL
+    print(comparison, row.names = FALSE)
+    if (is.na(kind)) cli::cli_inform("No common detection rate. Inspect individual scenarios with {.code as_gt(x, 'robust')}.")
   }
   if (!is.null(object$sensitivity)) {
     cli::cli_h3("Random-Slope Sensitivity Analysis at Selected (N_subj, N_item)")

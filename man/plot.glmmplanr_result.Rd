@@ -37,6 +37,8 @@ Choose \code{"power"} for detection, \code{"ci_width"} for mean interval width
 on the target scale, \code{"prob_ci_width_pp"} for mean interval width in
 percentage points, or \code{"aipe_prob"} for the probability of meeting
 the width limit. Changing the displayed metric leaves decisions unchanged.
+At zero effect, \code{"power"} displays Type I error. When scenarios mix zero
+and nonzero effects, examine detection separately in \code{as_gt(x, "robust")}.
 Predicted values alone cannot establish that a design passed.
 Check \code{x$verified} for decisions. Only a selected design meeting
 the target receives a diamond. Confirm it with \code{\link[=validate_design_point]{validate_design_point()}}.}

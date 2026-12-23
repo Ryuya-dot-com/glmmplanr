@@ -53,6 +53,17 @@ summary.glmmplanr_rasch <- function(object, ...) {
   as.data.frame(object)
 }
 
+rasch_dropout_text <- function(x) {
+  note <- "Ability requires scores for all recruits. Any participant dropout counts as a miss."
+  n <- sort(unique(x$summary$n_subj))
+  upper <- (1 - x$participant_dropout)^n
+  i <- which(upper < x$assurance)[1L]
+  if (is.na(i)) return(note)
+  paste(note, sprintf(paste0("At %d recruits, the probability of retaining everyone is %.6g%%. ",
+    "The required %g%% is unreachable at this or any larger sample size, ",
+    "regardless of the simulation interval."), n[i], 100 * upper[i], 100 * x$assurance))
+}
+
 rasch_decision_text <- function(x) {
   joint <- x$summary[x$summary$target == "joint", , drop = FALSE]
   if (!any(joint$decision == "pass")) {
@@ -74,6 +85,9 @@ print.glmmplanr_rasch <- function(x, ...) {
   cat(if (is.null(x$item_summary)) "Random-item" else "Fixed-bank",
       "Rasch plan | Joint assurance target", sprintf("%g%%\n", 100 * x$assurance))
   cat(rasch_decision_text(x), "\n")
+  if ("ability" %in% names(x$max_error) && isTRUE(x$participant_dropout > 0)) {
+    cat(rasch_dropout_text(x), "\n")
+  }
   cols <- c("n_subj", "n_item", "n_valid_fit", "n_evaluable", "n_met", "nsim",
             "mc_lo", "mc_hi", "decision")
   print(utils::head(joint[cols], 10L), digits = 3, row.names = FALSE)
@@ -105,6 +119,9 @@ rasch_report <- function(x) {
   }
   if (length(sched_parts) > 0L) {
     setup <- paste(setup, sprintf("Schedule/missingness settings: %s.", paste(sched_parts, collapse = ", ")))
+  }
+  if ("ability" %in% names(x$max_error) && isTRUE(x$participant_dropout > 0)) {
+    setup <- paste(setup, rasch_dropout_text(x))
   }
   # Report the smallest passing bank design or the non-dominated random-item pairs.
   # Without a pass, identify the tested candidate with the largest lower bound.
@@ -261,13 +278,17 @@ analysis_description <- function(sp) {
     sp$engine
   }
   method <- if (stan) {
-    "posterior draws"
+    "normal approximation using the posterior mean and SD"
   } else if (sp$scale == "logit") {
     "coefficient standard error"
   } else if (sp$prob_estimand == "conditional") {
     "conditional delta method"
   } else if (identical(sp$prob_se_method, "joint_delta")) {
-    "joint delta method"
+    if (sp$engine %in% c("lme4", "lme4_fast", "glmmTMB")) {
+      "joint delta approximation using group counts for log-SD variances and omitting fixed-effect/log-SD cross terms"
+    } else {
+      "joint delta method"
+    }
   } else {
     sprintf("parametric bootstrap (%d refits per successful replication)", if (is.null(sp$prob_boot)) 99L else sp$prob_boot)
   }

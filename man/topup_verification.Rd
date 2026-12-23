@@ -53,6 +53,7 @@ or \code{"sequential"}).}
 Updated \code{"glmmplanr_result"} object with refined candidate diagnostics.
 }
 \description{
+All evaluated scenarios are checked for valid targets before any simulation.
 Executes \code{nsim_extra} fresh, independent Monte Carlo replications (using a
 new L'Ecuyer-CMRG top-level stage slot) on any \code{"indeterminate"} candidates in
 an existing \code{"glmmplanr_result"} object to narrow simulation uncertainty near

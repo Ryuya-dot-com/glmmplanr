@@ -3,7 +3,8 @@
 An end-to-end showcase of **four domain-specific sample size and precision planning workflows** for crossed binary Generalized Linear Mixed Models (GLMMs) and Explanatory Item Response Models:
 
 - **Interactive Browser Gallery**: Explore online at <https://ryuya-dot-com.github.io/glmmplanr/> or open [`index.html`](index.html) locally (`browseURL(system.file("gallery", "index.html", package = "glmmplanr"))`) to compare sample size combinations, explore trade-offs, and see the R code and example sample size justifications.
-- **Full Reproducibility**: Regenerate the figures and underlying simulation payload from scratch via [`build_gallery.R`](build_gallery.R) (`Rscript --vanilla inst/gallery/build_gallery.R`).
+- **Using the examples**. Figures 1 and 3 show saved results from an earlier calculation. The accompanying code uses the current estimator and decision rules, so numerical results can differ. Run `Rscript --vanilla inst/gallery/build_gallery.R` from a source checkout to generate new figures and simulation data. Use a separate checkout to keep the original figures.
+
 
 ---
 
@@ -11,8 +12,8 @@ An end-to-end showcase of **four domain-specific sample size and precision plann
 
 | # | Research Domain | Core Design & Statistical Challenge | Key `glmmplanr` Functions | Design illustrated |
 |---|---|---|---|---|
-| [1](#recipe-1-psycholinguistics--balanced-2x2-latin-square-3afc-experiment) | **Psycholinguistics** | Counterbalanced $2 \times 2$ Latin-square, 3AFC guessing floor ($g = 1/3$), simultaneous power $\ge 80\%$ and 95% CI width $\le 12\text{ pp}$ | `design_crossed()`, `cell_probs_from_diffs()`, `calibrate_dgp()`, `specify_target()`, `optimize_sample_size()`, `switch_preference()` | **44 subjects $\times$ 32 items** (Power 91.1%, Mean CI 11.06 pp) |
-| [2](#recipe-2-behavioral-experiments--between-subject-incomplete-block--scale-calibration) | **Behavioral Experiments** | Two-arm intervention, 50% incomplete-block item sampling (16 of 32 items/participant), dropout + attrition, logistic non-collapsibility | `design_crossed(items_per_subject = 16)`, `check_dgp()`, `validate_design_point()` | **96 subjects $\times$ 32-item bank** (power 86.4%, lower bound 79.8%; 80% target unresolved) |
+| [1](#recipe-1-psycholinguistics--balanced-2x2-latin-square-3afc-experiment) | **Psycholinguistics** | Counterbalanced $2 \times 2$ Latin-square, 3AFC guessing floor ($g = 1/3$), separate targets for power $\ge 80\%$ and 95% CI width $\le 12\text{ pp}$ | `design_crossed()`, `cell_probs_from_diffs()`, `calibrate_dgp()`, `specify_target()`, `optimize_sample_size()`, `switch_preference()` | **44 subjects $\times$ 32 items** (Power 91.1%, Mean CI 11.06 pp) |
+| [2](#recipe-2-behavioral-experiments--between-subject-incomplete-block--scale-calibration) | **Behavioral Experiments** | Two-arm intervention, 50% incomplete-block item sampling (16 of 32 items/participant), dropout + attrition, logistic non-collapsibility | `design_crossed(items_per_subject = 16)`, `check_dgp()`, `validate_design_point()` | **96 subjects $\times$ 32-item bank** (power 75.7%, lower bound 68.0%, 80% target unresolved) |
 | [3](#recipe-3-reading-comprehension--explanatory-irt--testlet-nested-passages--multi-scenario-robustness) | **Reading & Explanatory IRT** | 4 comprehension items nested per passage (`testlet`), 4AFC ($g = 0.25$), reader-by-passage local dependence, 6 / 8 / 10 pp multi-scenario robustness | `design_testlet()`, `scenario_dgps()`, `report_plan()` | Standard (8 pp): **52 $\times$ 32**<br>All-scenario robust: **70 $\times$ 40** (`+18` subj, `+8` items) |
 | [4](#recipe-4-psychometrics--language-assessment--random-item-vs-fixed-item-bank-rasch-calibration) | **Psychometrics & Assessment** | Random-item generalization vs. calibrating a fixed 16-item anchor bank containing extreme $\pm 3.0$ logit items | `plan_rasch_precision()`, `plan_rasch_fixed_bank()` | Random-item: **120 $\times$ 24** or **90 $\times$ 36**<br>Fixed bank (all 16 items $\le 0.60$): **180 examinees** (MML) |
 
@@ -81,16 +82,22 @@ res1 <- optimize_sample_size(
   control      = optimize_control(nsim_topup = 80L)
 )
 
-plot(res1, type = "contour", metric = "power")
+plot(res1, type = "contour")
 plot(res1, type = "pareto")
 ```
 
 ### Visual Output & Interpretation
 
-![Recipe 1: 2D Power & Precision Surface and Non-Dominated Pareto Frontier](../../man/figures/gallery_01_latin_square_3afc.png)
+**Figure 1**
 
-- **Panel A (2D Surface)**: Notice how the **dashed black CI-width assurance contour** ($\le 12\text{ pp}$ in $\ge 80\%$ of replications) lies *above and to the right* of the **solid white 80% power contour**. Planning for power alone would select an under-precise design (e.g., $48 \times 20$ achieves $81.1\%$ power, but its 95% CI width meets $\le 12\text{ pp}$ in only $1.1\%$ of studies!).
-- **Panel B (Pareto Frontier)**: Seven non-dominated designs simultaneously pass both Wilson lower-bound gates: `(72, 20)`, `(60, 24)`, `(52, 28)`, **`(44, 32)`** (balanced recommendation: `1,408` scheduled trials, Power = `91.1% [86.0%, 94.5%]`, Mean CI = `11.06 pp`, Singular rate = `0.0%`), `(40, 36)`, `(36, 40)`, and `(32, 44)`.
+*Power, Interval Width and Participant–Item Allocations in a Three-Choice Study*
+
+![Saved results for the vocabulary study and non-dominated designs](figures/gallery_01_latin_square_3afc.png)
+
+*Note.* In the saved simulation, 48 participants and 20 items gave estimated power of 81.1%, but only 1.1% of intervals met the 12-point width limit. A point estimate above 80% alone does not establish a pass. The current code displays separate panels for power and width attainment and uses 97.5% Wilson intervals for each of two planned looks.
+
+Among the seven non-dominated designs in the saved grid, 44 participants with 32 items and 32 participants with 44 items both require 1,408 trials. The fewest-trials rule selects 44 participants and 32 items after breaking the tie using the balance of the two counts. Prioritizing fewer participants selects 32 participants and 44 items.
+
 
 ---
 
@@ -139,10 +146,16 @@ validate_design_point(spec2, n_subj = 96, n_item = 32, nsim = 140, seed = 820030
 
 ### Visual Output & Interpretation
 
-![Recipe 2: Scale Non-Collapsibility and Incomplete-Block Validation](../../man/figures/gallery_02_incomplete_block_dgp.png)
+**Figure 2**
 
-- **Panel A (Scale Non-Collapsibility)**: To achieve a true marginal **60.0% vs. 72.0%** (+12.0 pp) effect across future participants and items, `calibrate_dgp()` solves for conditional $\beta = 0.708$ (corresponding to $63.2\%$ vs. $77.7\%$ at $\mathbf{u} = \mathbf{0}$). Naive logit transformation ($\beta = 0.539$) yields only $57.5\%$ vs. $67.1\%$ (+9.5 pp).
-- **Panel B (Paired Null & Planned Validation)**: `validate_design_point()` evaluates disjoint RNG substreams under both $H_0$ (`0 pp`) and $H_1$ (`+12 pp`). At **96 recruited participants** (48 per arm $\times$ 16 scheduled items = 1,536 scheduled trials, accounting for 4% dropout and 5% trial missingness), empirical power reaches **86.4% [79.8%, 91.1%]** while maintaining 95% CI coverage at **92.1%** and null Type I error at **6.4%**. The lower bound for power (79.8%) falls below the 80% target, so these 140 studies leave attainment unresolved.
+*Marginal and Conditional Probabilities and Operating Characteristics Under Partial Presentation*
+
+![Marginal and conditional probabilities alongside power, coverage and Type I error for 48 to 120 participants](figures/gallery_02_incomplete_block_dgp.png)
+
+*Note.* The right panel shows 95% Wilson intervals for 140 studies per condition at each sample size. Reference lines mark 5%, 80% and 95%. Each participant was assigned 16 of 32 items.
+
+- **Left panel.** To achieve a true marginal **60.0% vs. 72.0%** (+12.0 pp) effect across future participants and items, `calibrate_dgp()` solves for conditional $\beta = 0.708$ (corresponding to $63.2\%$ vs. $77.7\%$ at $\mathbf{u} = \mathbf{0}$). Naive logit transformation ($\beta = 0.539$) yields only $57.5\%$ vs. $67.1\%$ (+9.5 pp).
+- **Right panel.** At 96 recruits, 106 of 140 studies detected the 12-point effect (75.7%, 95% Wilson interval 68.0% to 82.1%). The interval spans the 80% target. Planned coverage was 93.6%. Under the null, 6 of 140 studies detected a difference (4.3%). At 120 recruits, 14 of 140 null studies detected a difference. Check false positives separately before choosing a design.
 
 ---
 
@@ -206,10 +219,14 @@ report_plan(res3)
 
 ### Visual Output & Interpretation
 
-![Recipe 3: Multi-Scenario Testlet Power and Random-Slope Sensitivity](../../man/figures/gallery_03_testlet_robustness.png)
+**Figure 3**
 
-- **Panel A (Multi-Scenario Robustness Increment)**: Satisfying the standard **+8 pp** assumption requires **52 readers $\times$ 32 items** (8 passages, `1,664` scheduled trials). Guaranteeing `PASS` across *all three* scenarios down to **+6 pp** requires **70 readers $\times$ 40 items** (10 passages, `2,800` trials) — an explicit robustness increment of **`+18` participants and `+8` items** (`+2` passages).
-- **Panel B (Random-Slope Sensitivity)**: At `(70, 40)` under the conservative +6 pp effect, `optimize_sample_size()` automatically checks $0.70\times$, $1.00\times$, and $1.35\times$ random-slope SD multipliers (`85.0%`, `82.0%`, and `75.5%` power), warning researchers if steeper individual-difference slopes could erode conservative power.
+*Detection Across Passage Designs and Random-Slope Assumptions*
+
+![Saved testlet simulation and random-slope sensitivity](figures/gallery_03_testlet_robustness.png)
+
+*Note.* In this earlier simulation, the standard scenario selected 52 readers and 32 items. Requiring a pass across the three scenarios selected 70 readers and 40 items. At this allocation under the six-point contrast, multiplying the random-slope SDs by 1.35 gave estimated power of 75.5%. Check all assumptions relevant to the planned study.
+
 
 ---
 
@@ -262,9 +279,14 @@ report_plan(bank_mml4)
 
 ### Visual Output & Interpretation
 
-![Recipe 4: Random-Item vs. Fixed-Item-Bank Rasch Calibration](../../man/figures/gallery_04_rasch_calibration.png)
+**Figure 4**
 
-- **Panel A (Random-Item Generalization)**: With only **16 items** (red curve), joint attainment plateaus below **49%** even at 160 examinees because 16 items cannot pin down $\sigma_{\text{item}}$ within $\pm 0.22\text{ logit}$. Increasing the item sample to **24 items** passes at **120 examinees** (`90.0% [83.3%, 94.2%]`), and **36 items** passes at **90 examinees** (`94.2% [88.4%, 97.1%]`).
+*Precision for Random Items and a Fixed Bank*
+
+![Joint attainment for random items and separate error targets for a fixed bank](figures/gallery_04_rasch_calibration.png)
+
+*Note.* The random-item example tested 16, 24 and 36 items. At 160 examinees, 48.3% of simulated studies with 16 items met all three error limits together. With 24 items, the design passed at 120 examinees. Counts between 16 and 24 were not evaluated.
+
 - **Panel B (Fixed 16-Item Bank with $\pm 3.0$ Logit Anchors)**:
   - **Bank-wide RMSE $\le 0.45$** (solid lines) passes already at **80 examinees** (`95.8%` Fixed-Item MML; `100.0%` Random-Item EB).
   - **Worst-item max absolute error $\le 0.60$ across all 16 items** (dashed lines) is far stricter: at $N = 40$, $14/120$ replications produce all-correct or all-incorrect extreme anchor items (`4.2%` attainment). Fixed-Item MML passes at **180 examinees** (`90.0% [83.3%, 94.2%]`), whereas Random-Item Empirical Bayes pulls the $\pm 3.0\text{ logit}$ anchors toward the bank mean and requires **240 examinees** (`90.8%`) to clear the 80% Wilson lower bound.

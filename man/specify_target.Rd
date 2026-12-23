@@ -105,6 +105,10 @@ built-in engines.
 \item \code{"joint_delta"}: Analytical Gauss-Hermite delta method propagating joint
 uncertainty in fixed effects \eqn{\beta} and random-effect log-SDs
 \eqn{\theta = \log \tau} (also used automatically in Stage-1 screening).
+For \code{lme4}, \code{lme4_fast} and \code{glmmTMB}, missing log-SD variances are
+approximated by \code{1 / max(1, 0.8 * G)} for G observed groups, without
+fixed-effect/log-SD cross terms. Check coverage at the intended design.
+Stan intervals use a normal approximation from posterior means and SDs.
 }}
 
 \item{control}{Control list created by \code{\link[=target_control]{target_control()}} holding advanced

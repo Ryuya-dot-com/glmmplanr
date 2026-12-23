@@ -29,6 +29,11 @@ pre, div.sourceCode {
   box-sizing: border-box;
 }
 img { max-width: 100%; height: auto; }
+figure { margin: 1.3em 0; break-inside: avoid; }
+figcaption strong, figcaption em { display: block; margin-bottom: .45em; }
+figure div { overflow-x: auto; }
+figure img { min-width: 480px; }
+@media print { figure img { min-width: 0; } }
 :not(pre) > code { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   table { display: block; max-width: 100%; overflow-x: auto; }
@@ -297,8 +302,24 @@ check <- validate_design_point(target, n_subj = 54L, n_item = 30L,
                                nsim = 16L, seed = 731L)
 check[c("condition", "true_target", "nsim", "n_valid",
         "detection", "detection_lo", "detection_hi", "coverage")]
+```
+
+Figure 1 separates the false-positive rate under the null from detection
+under the planned effect. Both conditions have their own coverage estimate.
+
+<figure lang="en" id="fig-validate">
+<figcaption><strong>Figure 1</strong><em>Detection and Interval Coverage for 54 Learners and 30 Words</em></figcaption>
+<div tabindex="0">
+
+```{r validate-plot, echo=FALSE, fig.width=6.5, fig.height=4.5, fig.alt="Type I error at zero difference, power at an eight-point difference and coverage in both conditions."}
 plot(check)
 ```
+
+</div>
+<p><em>Note.</em> Each condition uses 16 simulated studies. Bars show 95% Wilson intervals for the rates. Coverage uses valid fits.</p>
+</figure>
+
+Use `plot(check)` to reproduce Figure 1.
 
 The lower Monte Carlo bound for power is
 `r sprintf("%.1f%%", 100 * check$detection_lo[check$condition == "planned"])`.
@@ -1062,6 +1083,13 @@ subset(calibration$item_summary, n_subj == 40L,
 ```
 
 Item-level RMSE summarizes replications with a finite estimate for that item.
+If you also require `ability`, every recruit must have a score. With 5% independent
+dropout, the chance that all 100 recruits remain is only about 0.59%.
+If this upper bound is below the required assurance, the ability and joint
+decisions fail even when the simulation happened to retain everyone.
+This bound does not apply when only item difficulties are of interest.
+Check `calibration$replications$fit_error` for numerical failures. The built-in
+solver refines the integral until item estimates, ability SD and scores stabilize.
 Respondents who endorse every item or none still contribute through their
 marginal posterior distribution over estimable items (unless all items they
 answered were constant). For random-item calibration (`method = "random_item"`),
@@ -1071,17 +1099,28 @@ check shrinkage bias at the extremes of the bank.
 For a study sampling **new items** from a population on every replication
 (rather than calibrating one fixed operational bank), use
 `plan_rasch_precision()`, whose default is the built-in `cpp_laplace` engine.
-Fixed-item banks use the built-in `mml` engine by default. To reproduce older
-random-item runs made with the previous default, specify `engine = "lme4"`.
+Fixed-item banks use the built-in `mml` engine by default. To reproduce random-item
+analyses originally fitted with lme4, set `engine = "lme4"`.
 For external comparisons against `TAM` and `mirt`, larger
 simulation runs, and Monte Carlo intervals, see the
 [validation and scope vignette](validation-and-scope.html).
 
-```{r rasch-plot, fig.width=6.5, fig.height=4.5, fig.alt="Item RMSE and finite-estimate counts by true item difficulty and examinee count."}
+Figure 2 shows where high error or missing item estimates limit calibration.
+
+<figure lang="en" id="fig-rasch-plot">
+<figcaption><strong>Figure 2</strong><em>Item Difficulty Errors and Finite Estimates by Sample Size</em></figcaption>
+<div tabindex="0">
+
+```{r rasch-plot, echo=FALSE, fig.width=6.5, fig.height=4.5, fig.alt="Item RMSE and finite-estimate counts by true item difficulty and examinee count."}
 plot(calibration, type = "items", metric = "rmse")
 ```
 
-Use `plot(calibration)` for joint attainment with Monte Carlo bounds, or
+</div>
+<p><em>Note.</em> Item error uses finite estimates only. A study with any missing item difficulty is a miss for the full-bank target.</p>
+</figure>
+
+Use `plot(calibration, type = "items", metric = "rmse")` for Figure 2,
+`plot(calibration)` for joint attainment with Monte Carlo bounds, or
 `metric = "bias"` in the item plot to check error direction.
 `report_plan(calibration, print_output = FALSE)` generates a draft English
 methods paragraph. The scale origin is the examinee population mean of zero;

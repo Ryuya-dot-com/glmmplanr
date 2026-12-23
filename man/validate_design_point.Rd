@@ -24,7 +24,10 @@ validate_design_point(
 
 \item{nsim}{Number of Monte Carlo replications.}
 
-\item{seed}{Integer seed for this independent fixed-size validation.}
+\item{seed}{Integer seed for fixed-size validation. Use a fresh seed for
+each independent confirmation. Validation now uses alternating null and
+planned substreams of the initial stream, separate from search streams.
+Reusing a validation seed repeats the same simulation sequence.}
 
 \item{data_fn}{Optional custom data-generating function \verb{function(schedule, spec)}
 returning a trial \code{data.frame} (starting from \code{schedule$trials} or
@@ -33,7 +36,11 @@ for evaluating structural misspecification such as ability-dependent
 dropout, item-specific guessing, or non-normal random effects. Default
 \code{NULL} uses the built-in parametric DGP in \code{spec$dgp}.
 IDs must be positive integers within the scheduled subject, item and cell
-ranges. For testlet designs, omitted \code{testlet_id} values are recovered from
+ranges. Rows may be omitted or reordered. Extra occurrences of a subject,
+item and cell combination trigger a warning on the first affected
+replication per condition. All rows are fitted. Check for duplicate
+responses before interpreting precision or detection rates.
+For testlet designs, omitted \code{testlet_id} values are recovered from
 the scheduled item-to-passage mapping; supplied \code{testlet_id} or \code{testlet}
 columns must agree with that mapping.}
 
@@ -61,6 +68,11 @@ null and as power under a nonzero planned effect. Among valid fits,
 The other rates are \code{width_attainment} (interval within the width limit),
 \code{joint_attainment} (detection and width in the same study), and
 \code{rope_attainment} (interval entirely outside the specified region).
+ROPE rates are missing when the region is unattainable or a probability
+target without a zero null has no explicit region. A zero planned effect
+has no power-based decision. Read its detection rate as Type I error.
+If the planned truth is unknown, detection is descriptive and power-based
+decisions are missing.
 Each rate has Wilson Monte Carlo bounds ending in \verb{_lo} and \verb{_hi}.
 Without a width limit, width and joint attainment are unavailable.
 Coverage can still be evaluated when the true target is known.

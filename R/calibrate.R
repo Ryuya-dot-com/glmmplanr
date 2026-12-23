@@ -3,10 +3,13 @@
 #' Numerically inverts researcher-specified marginal cell response probabilities
 #' \eqn{P(Y = 1 \mid X)} into data-generating conditional fixed-effect
 #' coefficients \eqn{\beta} on the guessing-adjusted logit scale using
-#' exact 1D Gauss-Hermite quadrature over the combined normal random-effect
+#' one-dimensional Gauss-Hermite quadrature over the combined normal random-effect
 #' variance per cell and `nleqslv`, correcting both non-collapsibility
 #' (random-effect attenuation toward the midpoint) and lower guessing
 #' asymptotes (\eqn{g = 1/m} in forced-choice tasks).
+#'
+#' The reduction to a single normal variance per cell is exact. The integral
+#' is evaluated numerically and checked against adaptive integration.
 #'
 #' @param design A `"glmmplanr_design"` object created by [design_crossed()] or
 #'   [design_testlet()].
@@ -213,7 +216,7 @@ calibrate_dgp <- function(
   sd_subj_cell <- sqrt(pmax(var_subj_cell, 0))
   sd_item_tot_cell <- sqrt(pmax(var_item_cell + var_testlet_cell, 0))
 
-  # Solve for conditional beta via exact 1D Gauss-Hermite quadrature + nleqslv.
+  # The normal variance reduction is exact. Check quadrature against adaptive integration.
   # Independent normal participant, item, and testlet effects sum to N(0, sd_total^2) in each cell.
   if (!is.numeric(n_quad) || length(n_quad) != 1L || !is.finite(n_quad) ||
       n_quad < 1 || n_quad != floor(n_quad)) {

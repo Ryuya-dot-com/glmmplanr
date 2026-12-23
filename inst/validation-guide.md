@@ -9,14 +9,20 @@ intercept; its one-dimensional quadrature MML solver is a separate numerical
 path from crossed-GLMM Laplace estimation. A correction or validation of one
 path does not establish the accuracy of the other.
 
+**Reproducing older results.** Fixed-bank MML now refines its integration
+rule and checks individual scores as well as parameter estimates. Earlier
+fixed-bank benchmarks below used the previous rule. Fixed-design validation
+now reserves a separate random stream. Record the package build and seed
+when comparing simulations with the earlier results.
+
 TAM and mirt are the primary external references for fixed-bank IRT checks.
 Match the response matrix, latent scale, discrimination and variance
 constraints, and failure denominators. Crossed random-item effects require
 a matching mixed model for external comparison. Previous binary special-case
 comparisons with mfrmr remain supporting evidence; its main application is
 many-facet Rasch measurement. Existing results keep their recorded engines.
-To reproduce earlier random-item planning with the previous default, specify
-`engine = "lme4"` explicitly.
+To reproduce random-item analyses originally fitted with lme4, set
+`engine = "lme4"`.
 
 The [native covariance-update correction](#l2-uncertainty-correction) changes
 the zero-correlation, zero-guessing crossed-GLMM path. Earlier GLMM benchmarks
@@ -38,32 +44,24 @@ at a saddle is rejected. Do not use intermediate values from failed fits as
 objective evaluations. These checks do not certify a global mode for the
 nonconcave guessing-adjusted model or nominal interval calibration.
 
-The curvature guard rejects a deterministic four-person/two-item 3AFC saddle
-that previously returned a finite likelihood. On the saved medium-study
-responses, all 2,048 native final/coarse fits and 84 selected profiles remain
-valid with unchanged point estimates, SEs and decisions relative to the
-preceding roundoff repair. This is a numerical regression check, not a new
-independent assessment of inference.
+**What changed when the same responses were fitted again?** A four-person,
+two-item example had a saddle point. The curvature check correctly rejected
+it. Rechecking 2,048 saved datasets left all detection, coverage and width
+decisions unchanged. Reusing the same responses checks numerical stability.
+Independent simulations are still needed to assess calibration.
 
-The conditional-mode line search now accounts for floating-point roundoff
-only when a small Newton step has predicted improvement below that scale.
-It then rechecks the original 2e-7 mode tolerance; neither this tolerance nor
-the iteration budget is relaxed. The study below used the preceding source;
-its raw records retain the old zero diagnostic sentinel and failed returns.
-The same-response repair replay is recorded separately in the validation
-suite. All 69 previously failed diagnostic optimizations recovered under the
-same acceptance rules, and 15 selected valid controls remained valid. Native
-replays of all 2,048 responses changed no coverage, detection or width decision.
-Three fits exceeded the predeclared 1e-4pp numerical comparison tolerance:
-maximum point/SE changes were .000222/.000381pp. Independent likelihood and
-mode checks passed for those exceptions; they are not reported as bitwise
-identical fits. This change does not turn the moment updates into exact joint
-MAP estimation or introduce a new public estimator. The selected repair
-replay is not an independent confirmation of nominal inference.
+The conditional-mode search accounts for floating-point error near a solution
+and checks the original tolerance of 2e-7 without increasing the iteration
+limit. All 69 previously failed diagnostic optimizations recovered and 15
+selected valid controls remained valid. Three native fits exceeded the
+prespecified comparison tolerance of 0.0001 percentage points. The largest
+changes in estimates and standard errors were 0.000222 and 0.000381 percentage
+points. Independent likelihood and mode checks passed for these three fits.
+The covariance updates still use an approximation.
 
 <a id="covariance-review-medium"></a>
 
-## Planning and Input Contracts
+## Choosing a Target and Checking Inputs
 
 Random-slope sensitivity is skipped when all participant, item and testlet
 slope SDs are zero. Multiplying zero by the sensitivity factors would repeat
@@ -84,35 +82,37 @@ explicit ROPE). Its detection-power and joint detection/width fields are `NA`;
 coverage and precision remain meaningful. Reports distinguish accuracy from
 an accuracy difference, rather than interpreting an interval above 0% as power.
 
-Custom `data_fn` responses must use positive integer subject, item and cell IDs
-within the schedule (when `subj_id` or `item_id` is omitted, character/factor
-`subj` and `item` labels are matched against `schedule$trials` rather than
-re-numbered within observed rows). Experimental factor names cannot use
-reserved internal schedule or formula identifiers (`subj_id`, `item_id`,
-`testlet_id`, etc.), positive integer sample-size ranges and `testlet_size` /
-`items_per_subject` counts are validated before coercion, and schedules passed to
-`simulate_dgp_data()` must match `dgp$design`'s factor levels, cell ordering,
-testlet structure, allocation (`crossed`, `latin_square`, `between_subj`,
-`between_item`), `items_per_subject`, trial counts, per-subject item quotas,
-distinct within-pair conditions (`(subj_id, item_id, cell_id)`), and
-between/within-unit balance. Named random-effect SD vectors (`subj_sd`,
-`item_sd`, `testlet_sd`, `slope_sd_ratio`) and named correlation matrices in
-`calibrate_dgp()` are aligned by random-effect column or single-df term name
-rather than position, `mafc_binomial()` uses IEEE-754 machine-precision bounds
-strictly inside `(chance, 1)` rather than fixed `1e-6` / `1e-10` clamping, and
-`cell_probs_from_diffs()` rejects duplicate, conflicting, or `"(Intercept)"`
-specifications. Parallel `mirai` execution verifies that all active daemons load
-the exact `.glmmplanr_source_md5` build of the parent session before returning
-results, and `simulation_version = 5L` ensures `topup_verification()` blocks and
-`switch_preference()` warns when re-ranking incompatible pre-v5 saved candidate
-tables (including `simulation_version = 4` positive-`chance` plans). Under `failure_policy = "conditional"`, `n_valid == 0` returns
-`NA` for conditional rates, `power_mcse`, and Wilson intervals while keeping
-effective rates at `0` (`fail`); `ci_width_q80` remains fixed at the 80th
-percentile alongside `ci_width_q_assurance` at `ci_assurance`; `as_gt()`
-displays ROPE exclusion rates for `criterion = "rope"` plans and aborts if
-uncomputed `"sensitivity"` or `"robust"` tables are requested; and validation
-figures plot `"planned"` rows with verified zero truth as `"Type I error"`
-against `alpha`. For testlets, omitted passage IDs are recovered from the
+**How should I read a decision?** With `failure_policy = "conditional"`,
+check the fraction of valid fits first. A design fails if this falls below
+`min_valid_rate`, even when every valid fit meets the width limit. With
+no valid fits the conditional rates and their Wilson bounds are unavailable.
+Under effective accounting failed fits count as misses.
+
+At a zero planned effect, the rate of intervals excluding zero estimates
+Type I error. With a custom generator and unknown truth, it describes
+detection only. Neither gives a power decision. To compare a zero and a
+nonzero scenario, read the rates separately with `as_gt(plan, "robust")`.
+For a saved plan, check that the region of practical equivalence (ROPE)
+is attainable in every scenario before reusing the results. If the package
+flags an incompatible target, revise it and rerun `optimize_sample_size()`.
+Use the same package build on all parallel workers.
+
+**What must match the design?** For custom `data_fn` responses, use the
+positive integer subject, item and cell IDs from the schedule. When numeric
+subject or item IDs are omitted, labels must match `schedule$trials`. Keep
+reserved names such as `subj_id`, `item_id` and `testlet_id` for those IDs.
+Rows may be omitted or reordered. Check that each subject, item and cell
+combination occurs no more often than scheduled. A warning gives the excess
+row count in the first affected replication per condition. The fit still uses
+all rows. Duplicating answers can inflate apparent power even when the total
+trial count looks correct.
+
+Use positive integer counts. Schedules supplied to `simulate_dgp_data()`
+must retain factor levels, cell order, allocation, trial counts, distinct
+within-pair conditions and per-participant item quotas. Named random-effect
+SDs and correlations are matched by column or single-degree-of-freedom term.
+
+For testlets, omitted passage IDs are recovered from the
 scheduled item mapping; supplied labels/IDs must agree with it. Fixed-bank MML
 requires unique person-item rows, nonconstant responses for items marked
 estimable, and at least one participant with two or more observed responses on
@@ -125,17 +125,12 @@ partial-presentation (`items_per_subject`, `item_seed`) and missingness
 `item_difficulties` and `item_summary$item_name`, diagnose constant/unobserved
 items, and retain them as failures of a full-bank precision requirement.
 
-Native GLMM polishing and derivative calculations require unmodified observed
-curvature, and starting intercepts initialize strictly inside the above-chance
-probability interval `[chance + 0.05(1 - chance), chance + 0.95(1 - chance)]`
-for all `chance` in `[0, 1)`. Failed curvature checks return `non_pd_hessian`,
-`converged = FALSE` and `logLik = NA`; ordinary iteration nonconvergence remains
-a separate diagnosis. A fresh isolated replay of all 2,048 saved native fits,
-168 reference fits and 84 selected profiles leaves point estimates, SEs and
-decisions numerically unchanged from the preceding curvature repair (maximum
-point/SE difference zero, no decision changes). This is a regression check, not
-new evidence of nominal coverage or null rejection. Details and reproduction are
-in the repository's `validation/README.md`, section `planning-contract-repair`.
+A fit marked `non_pd_hessian` failed a curvature check, so its estimated
+uncertainty cannot be used. Such fits return `converged = FALSE` and
+`logLik = NA`. Reaching the iteration limit is a separate diagnosis.
+A comparison of 2,048 saved native fits, 168 reference fits and 84 selected
+profiles found no further changes in estimates, standard errors or decisions
+after the final curvature check.
 
 ## Focused Check of Covariance Paths
 
@@ -644,10 +639,9 @@ are not public interval options. With 99 refits, percentile intervals reduce
 162×30 null rejection from 40/512 to 32/512 (95% MC interval 4.46–8.69%),
 while 72×60 joint attainment falls from 395/512 to 318/512; planned coverage
 there remains 489/512. These tradeoffs do not justify an automatic method
-switch. The results use the covariance-corrected executable before the
-mode-roundoff repair and are not new independent confirmation of current
-inference. Defaults and the need to match planning/analysis settings remain
-unchanged. [Detailed saved-draw audit](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#interval-mechanism-audit).
+switch. These saved draws predate the change to floating-point checks
+near the conditional mode. Use fresh simulations that match the intended analysis
+to assess the current estimator. [Detailed saved-draw audit](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#interval-mechanism-audit).
 
 [Protocol, paired results, retained inner counts and figure](https://github.com/Ryuya-dot-com/glmmplanr/tree/main/validation#default-bootstrap-confirmation).
 
@@ -669,8 +663,8 @@ successful controls retained exactly the same item RMSE and person SD.
 On 564 common valid pairs with archived TAM results, all bank pass/fail
 decisions agreed. Parameter and likelihood differences remain, especially
 near the boundary; neither package is treated as the truth. Direct marginal
-likelihood optimization and mirt checks are saved separately. This repair
-does not validate crossed-GLMM intervals or all possible item banks.
+likelihood optimization and mirt checks are saved separately. This comparison
+covers only the item banks and estimation settings studied here.
 
 <a id="cross-field-designs"></a>
 

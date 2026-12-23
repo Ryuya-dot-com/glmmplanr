@@ -678,7 +678,32 @@ fit_via_cpp_cached <- function(
   )
 }
 
-validate_custom_data <- function(df_b, schedule) {
+# Cache the planned multiplicities across replications. A deliberate change
+# to the sampling process is allowed, but flag its first occurrence per run.
+custom_trial_check <- function(planned) {
+  warned <- FALSE
+  keys <- function(x) paste(x$subj_id, x$item_id, x$cell_id)
+  planned_keys <- keys(planned)
+  ids <- unique(planned_keys)
+  counts <- tabulate(match(planned_keys, ids), length(ids))
+  function(df) {
+    if (warned || !nrow(df)) return(invisible(NULL))
+    if (identical(df$subj_id, planned$subj_id) && identical(df$item_id, planned$item_id) &&
+        identical(df$cell_id, planned$cell_id)) return(invisible(NULL))
+    at <- match(keys(df), ids)
+    extra <- sum(is.na(at)) + sum(pmax(tabulate(at, length(ids)) - counts, 0L))
+    if (extra > 0L) {
+      warned <<- TRUE
+      cli::cli_warn(c(
+        "{.arg data_fn} returned {extra} excess trial row{?s} for the scheduled subject, item and cell combinations.",
+        "i" = "Check for duplicated responses or unplanned assignments. Repeated rows can narrow intervals and inflate detection rates.",
+        "i" = "All rows are included. This warning shows the first affected replication."
+      ))
+    }
+  }
+}
+
+validate_custom_data <- function(df_b, schedule, check_trials = custom_trial_check(schedule$trials)) {
   if (!is.data.frame(df_b)) {
     cli::cli_abort("{.arg data_fn} must return a {.cls data.frame}.")
   }
@@ -790,6 +815,7 @@ validate_custom_data <- function(df_b, schedule) {
     }
     df_b$testlet <- factor(df_b$testlet_id, levels = seq_len(schedule$n_testlet))
   }
+  check_trials(df_b)
   df_b
 }
 
@@ -803,7 +829,8 @@ execute_single_replication <- function(
   re_primary,
   fast_stage,
   do_compare,
-  data_fn = NULL
+  data_fn = NULL,
+  check_trials = custom_trial_check(schedule$trials)
 ) {
   if (!is.null(cpp_cache) && is.null(data_fn)) {
     sim_dat <- simulate_fast_y_keep(cpp_cache)
@@ -855,7 +882,7 @@ execute_single_replication <- function(
   df_b <- if (is.null(data_fn)) {
     simulate_dgp_data(spec$dgp, schedule = schedule)
   } else {
-    validate_custom_data(data_fn(schedule, spec), schedule)
+    validate_custom_data(data_fn(schedule, spec), schedule, check_trials)
   }
   primary <- fit_single_dataset(
     df_b, spec = spec, engine_use = engine_use,
@@ -910,8 +937,9 @@ execute_single_replication <- function(
 #' @param engine_use Estimation backend to execute (`spec$stage1_engine` or
 #'   `spec$engine`).
 #' @param fast_stage Logical; whether to use Stage-1 fast tolerances.
-#' @param stream_seeds List of `nsim` L'Ecuyer-CMRG substream seeds (or integer
-#'   master seed).
+#' @param stream_seeds Integer master seed or list of independent seven-integer
+#'   L'Ecuyer-CMRG states. Duplicate states among the first `nsim` entries are
+#'   rejected. Distinct user-supplied states need not be independent.
 #' @param data_fn Optional custom data-generating function `function(schedule, spec)`
 #'   returning a trial `data.frame` (starting from `schedule$trials` or
 #'   [simulate_dgp_data()] with binary `y`, `subj_id`, `item_id`, and `cell_id`)
@@ -919,7 +947,11 @@ execute_single_replication <- function(
 #'   dropout, item-specific guessing, or non-normal random effects. Default
 #'   `NULL` uses the built-in parametric DGP in `spec$dgp`.
 #'   IDs must be positive integers within the scheduled subject, item and cell
-#'   ranges. For testlet designs, omitted `testlet_id` values are recovered from
+#'   ranges. Rows may be omitted or reordered. Extra occurrences of a subject,
+#'   item and cell combination trigger a warning on the first affected
+#'   replication per condition. All rows are fitted. Check for duplicate
+#'   responses before interpreting precision or detection rates.
+#'   For testlet designs, omitted `testlet_id` values are recovered from
 #'   the scheduled item-to-passage mapping; supplied `testlet_id` or `testlet`
 #'   columns must agree with that mapping.
 #' @param verbose Logical; display a live `cli` progress bar with ETA across
@@ -931,7 +963,10 @@ execute_single_replication <- function(
 #'   `type_m_error`, `type_s_error`, and `prob_diff_true_pp`) are returned as
 #'   `NA_real_` rather than evaluated against `spec$true_effect_target`.
 #' @return A single-row `data.frame` summarizing all evaluation and diagnostic
-#'   layers. `power` concerns the target-scale interval excluding zero.
+#'   layers. `power` is the rate at which the target interval excludes zero.
+#'   At zero this estimates Type I error. For a custom generator with unknown
+#'   truth it is a detection rate. In both cases `criterion_met` and
+#'   `decision_status` are missing for power, both and joint criteria.
 #'   `effective_logit_power` counts significant conditional coefficients among all
 #'   replications. Error counts are in `attr(res, "error_summary")`.
 #'   Absolute probability targets without a zero-difference null have `NA`
@@ -981,8 +1016,22 @@ evaluate_design_point <- function(
     stream_seeds <- validate_integer_seed(stream_seeds, "stream_seeds")
     base_st <- allocate_stage_point_streams(stream_seeds, stage_slot = 1L, grid_ids = 1L, stride = 1L)
     stream_seeds <- derive_rep_substreams(base_st[[1L]], nsim = nsim, offset = 0L)
-  } else if (length(stream_seeds) < nsim) {
-    cli::cli_abort("{.arg stream_seeds} list must contain at least {.arg nsim} substream seeds.")
+  } else {
+    if (length(stream_seeds) < nsim) {
+      cli::cli_abort("{.arg stream_seeds} list must contain at least {.arg nsim} substream seeds.")
+    }
+    # Signed R integers encode unsigned states modulo 2^32 - 209 and 2^32 - 22853.
+    states <- lapply(stream_seeds[seq_len(nsim)], function(s) {
+      if (!is.integer(s) || length(s) != 7L || anyNA(s) || !is.null(dim(s)) ||
+          !s[1L] %in% c(7L, 107L, 207L, 407L, 507L, 10007L, 10107L, 10207L, 10407L, 10507L) || all(s[2:4] == 0L) || all(s[5:7] == 0L) ||
+          any(s[2:4] < 0L & s[2:4] >= -209L) || any(s[5:7] < 0L & s[5:7] >= -22853L)) {
+        cli::cli_abort("Each entry of {.arg stream_seeds} must be a valid seven-integer L'Ecuyer-CMRG state.")
+      }
+      as.integer(s)[-1L]
+    })
+    if (anyDuplicated(states)) {
+      cli::cli_abort("Duplicate RNG states in {.arg stream_seeds}. Use independent substreams or a single integer seed.")
+    }
   }
   true_override <- NULL
   if (!is.null(true_target)) {
@@ -1002,6 +1051,7 @@ evaluate_design_point <- function(
   }
 
   schedule <- generate_design_schedule(spec$dgp$design, n_subj = n_subj, n_item = n_item)
+  check_trials <- if (!is.null(data_fn)) custom_trial_check(schedule$trials)
   re_primary <- if (fast_stage && !is.null(spec$stage1_re)) spec$stage1_re else spec$analysis_re
   cpp_cache <- if (is.null(data_fn) && engine_use %in% c("cpp_laplace", "bayes_laplace")) {
     prepare_cpp_schedule_cache(spec, schedule)
@@ -1050,7 +1100,7 @@ evaluate_design_point <- function(
         re_primary = re_primary,
         fast_stage = fast_stage,
         do_compare = do_compare,
-        data_fn = data_fn
+        data_fn = data_fn, check_trials = check_trials
       )
     )
 
@@ -1285,7 +1335,7 @@ summarize_mc_metrics <- function(
       stringsAsFactors = FALSE
     )
     attr(out0, "error_summary") <- err_tab
-    return(mask_undefined_detection(out0, spec))
+    return(mask_undefined_detection(out0, spec, true_override))
   }
 
   e_v <- est[valid]
@@ -1415,15 +1465,8 @@ summarize_mc_metrics <- function(
 
   nonzero_truth <- if (!is.null(true_override)) {
     is.finite(true_target) && (true_target != 0)
-  } else if (isTRUE(spec$calibrated_null)) {
-    FALSE
   } else {
-    w_sc <- if (identical(spec$scale, "logit")) {
-      1.0
-    } else {
-      max(abs(spec$contrast_weights)) * (if (identical(spec$scale, "pp")) 100.0 else 1.0)
-    }
-    is.finite(true_target) && (abs(true_target) > 1e-10 * w_sc)
+    is.finite(true_target) && !zero_target(spec, true_target)
   }
   if (any(sig_v) && nonzero_truth) {
     e_sig <- est_target_v[sig_v]
@@ -1508,7 +1551,7 @@ summarize_mc_metrics <- function(
     stringsAsFactors = FALSE
   )
   attr(out, "error_summary") <- err_tab
-  mask_undefined_detection(out, spec)
+  mask_undefined_detection(out, spec, true_override)
 }
 
 check_criterion_met <- function(spec, power, aipe_prob, rope_excl_prob, joint_prob = NA_real_) {
@@ -1545,7 +1588,17 @@ compute_decision_status <- function(spec, valid_gate_ok, mc_pow, mc_aipe, mc_rop
   )
 }
 
-mask_undefined_detection <- function(out, spec) {
+mask_undefined_detection <- function(out, spec, true_override = NULL) {
+  if (spec$criterion %in% c("power", "both", "joint") &&
+      !identical(detection_label(spec, override = true_override), "Power")) {
+    out$criterion_met <- NA
+    out$decision_status <- NA_character_
+  }
+  if ((!can_define_null_target(spec) && !isTRUE(spec$rope_explicit) && spec$criterion != "rope") ||
+      !check_rope_range(spec$rope, spec$dgp, spec$contrast_weights, spec$scale, spec$criterion)) {
+    out[c("rope_excl_prob", "effective_rope_prob", "conditional_rope_prob",
+          "rope_mc_lo", "rope_mc_hi")] <- NA_real_
+  }
   if (!can_define_null_target(spec)) {
     cols <- c("power", "effective_power", "effective_logit_power", "conditional_power",
       "power_mcse", "power_mc_lo", "power_mc_hi", "power_nonsingular",
@@ -1728,7 +1781,10 @@ null_target_spec <- function(spec) {
 #' participant/item effects, missingness, and responses; evaluate multiple
 #' `item_seed` values if item assignment will be re-randomized at execution.
 #' @inheritParams evaluate_design_point
-#' @param seed Integer seed for this independent fixed-size validation.
+#' @param seed Integer seed for fixed-size validation. Use a fresh seed for
+#'   each independent confirmation. Validation now uses alternating null and
+#'   planned substreams of the initial stream, separate from search streams.
+#'   Reusing a validation seed repeats the same simulation sequence.
 #' @param true_target Optional numeric vector on `spec$scale` giving known true
 #'   target values when a custom `data_fn` modifies the data-generating process
 #'   (e.g., `c(null = 0, planned = 12)` or `c(planned = 12)`). Cannot be
@@ -1748,6 +1804,11 @@ null_target_spec <- function(spec) {
 #'   The other rates are `width_attainment` (interval within the width limit),
 #'   `joint_attainment` (detection and width in the same study), and
 #'   `rope_attainment` (interval entirely outside the specified region).
+#'   ROPE rates are missing when the region is unattainable or a probability
+#'   target without a zero null has no explicit region. A zero planned effect
+#'   has no power-based decision. Read its detection rate as Type I error.
+#'   If the planned truth is unknown, detection is descriptive and power-based
+#'   decisions are missing.
 #'   Each rate has Wilson Monte Carlo bounds ending in `_lo` and `_hi`.
 #'   Without a width limit, width and joint attainment are unavailable.
 #'   Coverage can still be evaluated when the true target is known.
@@ -1788,11 +1849,10 @@ validate_design_point <- function(
   n_item <- validate_positive_int(n_item, "n_item", 1L)
   nsim <- validate_positive_int(nsim, "nsim", 1L)
   seed <- validate_integer_seed(seed, "seed")
-  bases_pair <- allocate_stage_point_streams(seed, stage_slot = 1L, grid_ids = 1:2, stride = 2L)
+  validation <- validation_streams(seed, nsim)
   has_null <- can_define_null_target(spec)
   if (has_null) {
     specs <- list(null = null_target_spec(spec), planned = spec)
-    bases <- bases_pair
   } else {
     p_kind <- prob_target_kind(spec)
     null_st_v <- probability_contrast_null_status(
@@ -1816,7 +1876,6 @@ validate_design_point <- function(
       ))
     }
     specs <- list(planned = spec)
-    bases <- bases_pair[2L]
   }
   true_targets <- resolve_validation_truth(true_target, specs, data_fn, spec$scale)
   rows <- lapply(seq_along(specs), function(i) {
@@ -1828,7 +1887,7 @@ validate_design_point <- function(
     }
     ev <- evaluate_design_point(
       sp, n_subj, n_item, nsim,
-      stream_seeds = derive_rep_substreams(bases[[i]], nsim),
+      stream_seeds = validation[[cond_nm]],
       data_fn = data_fn,
       verbose = verbose,
       true_target = if (is.null(data_fn)) NULL else tt_i
@@ -1868,16 +1927,8 @@ validate_design_point <- function(
   zero_truth_verified <- stats::setNames(vapply(names(specs), function(cnm) {
     sp_c <- specs[[cnm]]
     tt_c <- unname(true_targets[[cnm]])
-    if (!is.null(data_fn)) {
-      return(is.finite(tt_c) && (tt_c == 0))
-    }
-    if (isTRUE(sp_c$calibrated_null)) return(TRUE)
-    w_sc <- if (identical(sp_c$scale, "logit")) {
-      1.0
-    } else {
-      max(abs(sp_c$contrast_weights)) * (if (identical(sp_c$scale, "pp")) 100.0 else 1.0)
-    }
-    is.finite(tt_c) && (abs(tt_c) <= 1e-10 * w_sc)
+    override <- if (!is.null(data_fn)) list(target = tt_c)
+    identical(detection_label(sp_c, tt_c, override), "Type I error")
   }, logical(1L)), names(specs))
   null_verified <- if ("null" %in% names(zero_truth_verified)) {
     isTRUE(zero_truth_verified[["null"]])
@@ -1944,7 +1995,9 @@ resolve_validation_truth <- function(true_target, specs, data_fn, scale) {
 #'   all maximal random slopes active.
 #' @param alpha Significance level (default `0.05`).
 #' @param seed Integer RNG seed (default `2026L`).
-#' @return A `data.frame` of class `"glmmplanr_stress_test"`.
+#' @return A `data.frame` of class `"glmmplanr_stress_test"`. At a zero
+#'   planned effect, `power` and `conditional_power` describe false positives
+#'   under the planned input. `type1_error` uses a separate null simulation.
 #' @examples
 #' des <- design_crossed(list(condition = c("a", "b")))
 #' dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
@@ -2019,10 +2072,52 @@ stress_test_models <- function(
       )
       out_row$type1_error <- null_res$power
     }
+    attr(out_row, "detection_label") <- detection_label(sp)
     out_row
   })
 
   res_df <- do.call(rbind, rows)
+  attr(res_df, "detection_label") <- attr(rows[[1L]], "detection_label")
   class(res_df) <- c("glmmplanr_stress_test", "data.frame")
   res_df
+}
+
+zero_target <- function(spec, truth = spec$true_effect_target) {
+  if (isTRUE(spec$calibrated_null)) return(TRUE)
+  if (length(truth) != 1L || !is.finite(truth)) return(FALSE)
+  scale <- if (identical(spec$scale, "logit")) 1 else {
+    max(abs(spec$contrast_weights)) * (if (identical(spec$scale, "pp")) 100 else 1)
+  }
+  abs(truth) <= 1e-10 * scale
+}
+
+detection_label <- function(spec, truth = spec$true_effect_target, override = NULL) {
+  if (!can_define_null_target(spec)) return(NA_character_)
+  if (!is.null(override)) truth <- override$target
+  if (length(truth) != 1L || !is.finite(truth)) return("Detection")
+  zero <- if (is.null(override)) zero_target(spec, truth) else truth == 0
+  if (zero) "Type I error" else "Power"
+}
+
+check_search_target <- function(spec, context = "") {
+  null <- probability_contrast_null_status(spec$dgp, spec$contrast_weights, spec$scale, spec$prob_estimand)
+  if (spec$criterion == "rope") {
+    check_rope_range(spec$rope, spec$dgp, spec$contrast_weights, spec$scale, spec$criterion, context)
+    # A non-default region is unambiguous even in plans saved before the flag existed.
+    explicit <- isTRUE(spec$rope_explicit) ||
+      (is.null(spec$rope_explicit) && !identical(as.numeric(spec$rope), default_rope(spec$scale)))
+    if (!null$ok && !explicit) {
+      cli::cli_abort("{context}Specify an explicit ROPE for a target without a zero-difference null.")
+    }
+  }
+  if (!null$ok && spec$criterion %in% c("power", "both", "joint")) {
+    cli::cli_abort(c("{null$reason}", "i" = "{context}Check the target scale and contrast weights."))
+  }
+  if (spec$criterion %in% c("power", "both", "joint") && zero_target(spec)) {
+    cli::cli_abort(c(
+      "{context}The planned effect is zero. Detection measures Type I error.",
+      "i" = "Use {.fn validate_design_point} to check false positives or specify a nonzero effect for power planning."
+    ))
+  }
+  invisible(null$ok)
 }

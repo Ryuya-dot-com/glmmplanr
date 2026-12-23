@@ -70,6 +70,10 @@ unevaluable. Failed fits and unevaluable errors count as misses in the
 assurance denominator. Converged singular fits are included. Joint success
 requires every selected tolerance to be met in the same replication.
 A pass requires the lower Monte Carlo bound to reach \code{assurance}.
+When \code{ability} is required, all recruits must be scored. If the probability
+of retaining everyone, \code{(1 - participant_dropout)^n_subj}, is below
+\code{assurance}, the ability and joint decisions fail regardless of the
+simulated counts. The reported Wilson intervals still describe those counts.
 }
 \description{
 Evaluates each proposed allocation of people and items with the same set of
