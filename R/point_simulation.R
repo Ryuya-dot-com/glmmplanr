@@ -59,3 +59,17 @@ point_progress_batches <- function(indices, workers, simulate, progress) {
   }
   out
 }
+
+# The collector reads in order. Keep only the current block, even when resuming.
+point_block_reader <- function(nsim, size, simulate_block, checkpoint, key, verbose) {
+  block <- NULL
+  function(i) {
+    offset <- (i - 1L) %% size
+    if (offset == 0L) {
+      indices <- seq.int(i, min(i + size - 1, nsim))
+      block <<- if (is.null(checkpoint)) simulate_block(indices) else
+        checkpoint_block(checkpoint, key, indices, simulate_block, verbose)
+    }
+    block[[offset + 1L]]
+  }
+}

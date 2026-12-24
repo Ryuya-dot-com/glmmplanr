@@ -1103,25 +1103,7 @@ evaluate_design_point <- function(
     NULL
   }
 
-  est_vec <- rep(NA_real_, nsim)
-  se_vec <- rep(NA_real_, nsim)
-  pest_vec <- rep(NA_real_, nsim)
-  pse_vec <- rep(NA_real_, nsim)
-  sing_vec <- rep(NA, nsim)
-  conv_vec <- rep(FALSE, nsim)
-  status_vec <- rep("engine_error", nsim)
-  err_vec <- rep("", nsim)
-  nobs_vec <- rep(0L, nsim)
-  patterns <- empty_pattern_totals
-
   do_compare <- (spec$on_singular == "flag_and_compare") && (re_primary == "maximal")
-  red_est_vec <- rep(NA_real_, nsim)
-  red_se_vec <- rep(NA_real_, nsim)
-  red_pest_vec <- rep(NA_real_, nsim)
-  red_pse_vec <- rep(NA_real_, nsim)
-  red_conv_vec <- rep(FALSE, nsim)
-  red_status_vec <- rep("engine_error", nsim)
-
   pb_id <- if (isTRUE(verbose) && nsim >= 2L) {
     cli::cli_progress_bar(
       format = "Simulating ({n_subj}x{n_item}) {cli::pb_bar} {cli::pb_current}/{cli::pb_total} [{cli::pb_percent} | ETA: {cli::pb_eta}]",
@@ -1148,8 +1130,8 @@ evaluate_design_point <- function(
       )
     )
   }
-  if (!is.null(checkpoint)) {
-    key <- open_checkpoint(checkpoint, spec, data_fn, engine_use,
+  key <- if (!is.null(checkpoint)) {
+    open_checkpoint(checkpoint, spec, data_fn, engine_use,
       list("point", n_subj, n_item, nsim, engine_use, fast_stage, stream_seeds[seq_len(nsim)]))
   }
   # A worker constructs its own workspace. Never serialize an external pointer.
@@ -1173,89 +1155,22 @@ evaluate_design_point <- function(
   size <- if (!is.null(checkpoint)) 25L else if (workers == 1L) 1L else 25 * workers
   if (workers > 1L && start_point_pool(workers))
     on.exit(try(mirai::daemons(0L), silent = TRUE), add = TRUE)
-  for (b in seq_len(nsim)) {
-    if (workers == 1L && is.null(checkpoint)) {
-      rep_out <- simulate_one(b)
-    } else {
-      offset <- (b - 1L) %% size
-      if (offset == 0L) {
-        indices <- seq.int(b, min(b + size - 1, nsim))
-        block <- if (is.null(checkpoint)) simulate_block(indices) else
-          checkpoint_block(checkpoint, key, indices, simulate_block, verbose)
-      }
-      rep_out <- block[[offset + 1L]]
-    }
-    est_vec[b] <- rep_out$primary$est
-    se_vec[b] <- rep_out$primary$se
-    pest_vec[b] <- rep_out$primary$prob_est
-    pse_vec[b] <- rep_out$primary$prob_se
-    sing_vec[b] <- rep_out$sing_init
-    conv_vec[b] <- isTRUE(rep_out$primary$converged)
-    status_vec[b] <- rep_out$primary$status
-    err_vec[b] <- rep_out$primary$error_reason
-    nobs_vec[b] <- rep_out$nobs
-    patterns <- combine_pattern_totals(patterns, rep_out$patterns)
-
-    if (do_compare && !is.null(rep_out$reduced)) {
-      red_est_vec[b] <- rep_out$reduced$est
-      red_se_vec[b] <- rep_out$reduced$se
-      red_pest_vec[b] <- rep_out$reduced$prob_est
-      red_pse_vec[b] <- rep_out$reduced$prob_se
-      red_conv_vec[b] <- isTRUE(rep_out$reduced$converged)
-      red_status_vec[b] <- rep_out$reduced$status
-    }
-    # Include reused blocks and count the final batch only after a successful save.
-    if (!is.null(progress) && (b == nsim || b %% size == 0L)) progress(b)
+  read_replication <- if (workers == 1L && is.null(checkpoint)) {
+    simulate_one
+  } else {
+    point_block_reader(nsim, size, simulate_block, checkpoint, key, verbose)
   }
-
-  out <- summarize_mc_metrics(
-    est = est_vec,
-    se = se_vec,
-    prob_est = pest_vec,
-    prob_se = pse_vec,
-    singular = sing_vec,
-    converged = conv_vec,
-    status = status_vec,
-    error_reasons = err_vec,
-    nobs = nobs_vec,
-    spec = spec,
-    n_subj = schedule$n_subj,
-    n_item = schedule$n_item,
-    nsim = nsim,
-    engine_use = engine_use,
-    true_override = true_override
-  )
-
-  if (do_compare) {
-    red_sum <- summarize_mc_metrics(
-      est = red_est_vec,
-      se = red_se_vec,
-      prob_est = red_pest_vec,
-      prob_se = red_pse_vec,
-      singular = rep(FALSE, nsim),
-      converged = red_conv_vec,
-      status = red_status_vec,
-      error_reasons = rep("", nsim),
-      nobs = nobs_vec,
-      spec = spec,
-      n_subj = schedule$n_subj,
-      n_item = schedule$n_item,
-      nsim = nsim,
-      engine_use = engine_use,
-      true_override = true_override
-    )
-    out$reduced_power <- red_sum$power
-    out$reduced_ci_width_mean <- red_sum$ci_width_mean
-    out$reduced_coverage <- red_sum$coverage
-  }
-
-  out[pattern_columns] <- as.list(patterns)
+  data <- collect_replications(nsim, do_compare, read_replication, progress, size)
+  r <- data$record
+  out <- summarize_record(r, spec, schedule$n_subj, schedule$n_item, engine_use, true_override)
+  out <- append_reduced_metrics(out, r, spec, schedule$n_subj, schedule$n_item, engine_use, true_override)
+  out[pattern_columns] <- as.list(data$patterns)
   if (keep_estimates) {
     mult <- if (spec$scale == "pp") 100 else 1
     attr(out, "estimates") <- data.frame(
-      estimate = if (spec$scale == "logit") est_vec else mult * pest_vec,
-      std_error = if (spec$scale == "logit") se_vec else mult * pse_vec,
-      valid = valid_target_fit(est_vec, se_vec, conv_vec, status_vec, pest_vec, pse_vec, spec$scale))
+      estimate = if (spec$scale == "logit") r$est else mult * r$prob_est,
+      std_error = if (spec$scale == "logit") r$se else mult * r$prob_se,
+      valid = valid_replications(r, spec$scale))
   }
   out
 }

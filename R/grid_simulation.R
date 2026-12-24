@@ -43,27 +43,8 @@ grid_worker <- function(spec, engine_use, fast_stage, re_primary, do_cmp) {
       NULL
     }
 
-    nb <- length(tsk$rep_idx)
-    est <- rep(NA_real_, nb)
-    se <- rep(NA_real_, nb)
-    pest <- rep(NA_real_, nb)
-    pse <- rep(NA_real_, nb)
-    sing <- rep(NA, nb)
-    conv <- rep(FALSE, nb)
-    status <- rep("engine_error", nb)
-    err <- rep("", nb)
-    nobs <- rep(0L, nb)
-    patterns <- empty_pattern_totals
-
-    red_est <- rep(NA_real_, nb)
-    red_se <- rep(NA_real_, nb)
-    red_pest <- rep(NA_real_, nb)
-    red_pse <- rep(NA_real_, nb)
-    red_conv <- rep(FALSE, nb)
-    red_status <- rep("engine_error", nb)
-
-    for (k in seq_len(nb)) {
-      ro <- with_rng_stream(
+    data <- collect_replications(length(tsk$rep_idx), do_cmp, function(k) {
+      with_rng_stream(
         tsk$streams[[k]],
         execute_single_replication(
           spec = spec,
@@ -75,32 +56,106 @@ grid_worker <- function(spec, engine_use, fast_stage, re_primary, do_cmp) {
           do_compare = do_cmp
         )
       )
-      est[k] <- ro$primary$est
-      se[k] <- ro$primary$se
-      pest[k] <- ro$primary$prob_est
-      pse[k] <- ro$primary$prob_se
-      sing[k] <- ro$sing_init
-      conv[k] <- isTRUE(ro$primary$converged)
-      status[k] <- ro$primary$status
-      err[k] <- ro$primary$error_reason
-      nobs[k] <- ro$nobs
-      patterns <- combine_pattern_totals(patterns, ro$patterns)
-      if (do_cmp && !is.null(ro$reduced)) {
-        red_est[k] <- ro$reduced$est
-        red_se[k] <- ro$reduced$se
-        red_pest[k] <- ro$reduced$prob_est
-        red_pse[k] <- ro$reduced$prob_se
-        red_conv[k] <- isTRUE(ro$reduced$converged)
-        red_status[k] <- ro$reduced$status
-      }
-    }
-    list(
-      pt_idx = tsk$pt_idx,
-      rep_idx = tsk$rep_idx,
-      est = est, se = se, pest = pest, pse = pse,
-      sing = sing, conv = conv, status = status, err = err, nobs = nobs, patterns = patterns,
-      red_est = red_est, red_se = red_se, red_pest = red_pest, red_pse = red_pse,
-      red_conv = red_conv, red_status = red_status
-    )
+    })
+    list(point = tsk$pt_idx, indices = tsk$rep_idx, record = data$record, patterns = data$patterns)
   }
+}
+
+# Within each point, tasks cover consecutive, disjoint replication ranges.
+# Restore their original order before pooling results from multiple stages.
+combine_grid_chunks <- function(chunks, nsim) {
+  starts <- vapply(chunks, function(x) x$indices[1L], numeric(1L))
+  chunks <- chunks[order(starts)]
+  indices <- unlist(lapply(chunks, "[[", "indices"), use.names = FALSE)
+  if (length(indices) != nsim || any(indices != seq_len(nsim)))
+    cli::cli_abort("Grid results contain missing or duplicated replications.")
+  records <- lapply(chunks, "[[", "record")
+  r <- records[[1L]]
+  if (length(records) > 1L) {
+    for (name in names(r)[-1L]) {
+      if (!is.null(r[[name]]))
+        r[[name]] <- unlist(lapply(records, "[[", name), use.names = FALSE)
+    }
+  }
+  r$nsim <- nsim
+  patterns <- Reduce(combine_pattern_totals, lapply(chunks, "[[", "patterns"))
+  list(record = r, patterns = patterns)
+}
+
+# An interim failure can stop a candidate. A conditional denominator with no
+# usable fits remains undecided unless even perfect remaining fits cannot pass.
+curtail_grid_point <- function(r, spec, n_subj, n_item, nsim, engine) {
+  if (spec$failure_policy == "conditional") {
+    valid <- sum(valid_replications(r, spec$scale))
+    if ((valid + nsim - r$nsim) / nsim < spec$min_valid_rate - 1e-12) return(TRUE)
+    if (valid == 0L) return(FALSE)
+  }
+  spec$mc_conf_level <- max(0.999, spec$mc_conf_level)
+  interim <- summarize_record(r, spec, n_subj, n_item, engine, valid_gate_override = TRUE)
+  identical(interim$decision_status, "fail")
+}
+
+grid_curtailment <- function(chunks, grid, spec, interim, nsim, engine) {
+  stop_early <- vapply(seq_len(nrow(grid)), function(i) {
+    r <- combine_grid_chunks(chunks[[i]], interim)$record
+    curtail_grid_point(r, spec, grid$n_subj[i], grid$n_item[i], nsim, engine)
+  }, logical(1L))
+  # Always fully verify the ceiling point if every candidate would stop.
+  if (all(stop_early)) stop_early[which.max(grid$n_subj * 1e5 + grid$n_item)] <- FALSE
+  stop_early
+}
+
+evaluate_grid_batch <- function(
+  spec, grid_sub, point_bases, nsim, engine_use, fast_stage, workers,
+  parallel_backend, keep_raw = FALSE, allow_curtail = FALSE,
+  stage_label = NULL, verbose = FALSE
+) {
+  n_pts <- nrow(grid_sub)
+  points <- seq_len(n_pts)
+  re <- if (fast_stage && !is.null(spec$stage1_re)) spec$stage1_re else spec$analysis_re
+  compare <- spec$on_singular == "flag_and_compare" && re == "maximal"
+  worker <- grid_worker(spec, engine_use, fast_stage, re, compare)
+  streams <- lapply(points, function(i) {
+    derive_rep_substreams(point_bases[[i]], nsim = nsim, offset = 0L)
+  })
+  run <- function(selected, reps, label) {
+    tasks <- grid_tasks(grid_sub, streams, selected, reps, workers, verbose)
+    parts <- run_parallel_tasks(tasks, worker, workers, parallel_backend,
+                                stage_label = label, verbose = verbose)
+    ids <- vapply(parts, "[[", integer(1L), "point")
+    unname(split(parts, factor(ids, levels = points)))
+  }
+
+  stopped <- rep(FALSE, n_pts)
+  used <- rep(nsim, n_pts)
+  if (isTRUE(allow_curtail) && !fast_stage && nsim >= 200L && n_pts >= 2L) {
+    interim <- max(100L, min(250L, as.integer(nsim %/% 4L)))
+    first <- if (is.null(stage_label)) "Interim Screening" else paste0(stage_label, " (Interim)")
+    chunks <- run(points, seq_len(interim), first)
+    stopped <- grid_curtailment(chunks, grid_sub, spec, interim, nsim, engine_use)
+    used[stopped] <- interim
+    remaining <- which(!stopped)
+    last <- if (is.null(stage_label)) "Full Verification" else paste0(stage_label, " (Full)")
+    extra <- run(remaining, seq.int(interim + 1L, nsim), last)
+    for (i in remaining) chunks[[i]] <- c(chunks[[i]], extra[[i]])
+  } else {
+    chunks <- run(points, seq_len(nsim), stage_label)
+  }
+
+  rows <- vector("list", n_pts)
+  raw <- if (keep_raw) vector("list", n_pts)
+  for (i in points) {
+    data <- combine_grid_chunks(chunks[[i]], used[i])
+    r <- data$record
+    n_subj <- grid_sub$n_subj[i]
+    n_item <- grid_sub$n_item[i]
+    row <- summarize_record(r, spec, n_subj, n_item, engine_use)
+    row[pattern_columns] <- as.list(data$patterns)
+    row$curtailed <- stopped[i]
+    row <- append_reduced_metrics(row, r, spec, n_subj, n_item, engine_use)
+    if (keep_raw) raw[[i]] <- r
+    if (!fast_stage) row$replications <- I(list(if (row$decision_status == "indeterminate") r))
+    rows[[i]] <- row
+  }
+  list(summary = do.call(rbind, rows), raw = raw)
 }
