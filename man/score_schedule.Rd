@@ -38,9 +38,11 @@ shared assignment fields. Keep the answer key separate from participant
 files. A schedule identifier authenticates neither stimuli nor answers.
 }
 \examples{
-s <- generate_design_schedule(design_crossed(list()), 2, 2)
-log <- s$trials[c("schedule_id", "trial_id")]
-log$response <- c("1", "3", NA, "2")
+schedule <- generate_design_schedule(design_crossed(list()), 2, 2)
+responses <- schedule$trials[c("schedule_id", "trial_id")]
+responses$response <- c("1", "3", NA, "2")
 answers <- data.frame(item_id = 1:2, correct_response = c("1", "2"))
-score_schedule(s, log, answers, response_keys = 1:3)
+scored <- score_schedule(schedule, responses, answers, response_keys = 1:3)
+scored[c("trial_id", "item_id", "response", "y")]
+# A wrong key scores 0. A missing response keeps its trial row and y = NA.
 }

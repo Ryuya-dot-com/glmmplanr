@@ -102,7 +102,8 @@ run_parallel_tasks <- function(
   workers,
   parallel_backend,
   stage_label = NULL,
-  verbose = FALSE
+  verbose = FALSE,
+  require_workers = FALSE
 ) {
   n_tasks <- length(tasks)
   if (n_tasks == 0L) return(list())
@@ -180,7 +181,7 @@ run_parallel_tasks <- function(
       on.exit(if (started_daemons) try(mirai::daemons(0L), silent = TRUE), add = TRUE)
       full_out <- vector("list", n_tasks)
       # A pool supplied by the caller can be larger than the requested limit.
-      if (!started_daemons && nzchar(chk) && chk != "false") {
+      if (!started_daemons && (require_workers || (nzchar(chk) && chk != "false"))) {
         waves <- split(seq_len(n_tasks), ceiling(seq_len(n_tasks) / workers))
       }
       expected_md5 <- wspec$expected_md5
@@ -218,6 +219,8 @@ run_parallel_tasks <- function(
       abort_mirai_version_mismatch(mstate$worker_path)
     }
     if (!is.null(res)) return(res)
+    if (require_workers)
+      cli::cli_abort("The parallel simulation failed. Check the workers or rerun with {.code workers = 1L}.")
     # Platform or backend selection already favored non-forked workers.
     return(run_seq(seq_len(n_tasks)))
   }

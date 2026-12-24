@@ -1,5 +1,12 @@
-#' Extract Cell-Probability Contrast Weights for a Fixed Effect
+#' Check Which Condition Is Subtracted
 #'
+#' For a difference between two conditions, give the reference condition
+#' weight -1 and the other condition weight +1. A zero weight leaves a cell
+#' out of the comparison. Inspect the names before using the weights with
+#' `predict()` or [specify_target()]. For a difference at a single
+#' follow-up, see the one-week comparison in `example("specify_target")`.
+#'
+#' @details
 #' Maps a fixed-effect model-matrix column `effect_col` onto its
 #' exact linear contrast weights \eqn{w \in \mathbb{R}^M} across the `M`
 #' experimental condition cells via the Moore-Penrose / least-squares inverse of
@@ -10,7 +17,6 @@
 #'   difference \eqn{\bar{P}_{A2} - \bar{P}_{A1}}),
 #' * \eqn{2 \times 2} interaction `A:B`: \eqn{w = (+1, -1, -1, +1)}
 #'   (difference-in-differences \eqn{(P_{22} - P_{21}) - (P_{12} - P_{11})}).
-#'
 #' @param design A `"glmmplanr_design"` object.
 #' @param effect_col Name of a model-matrix column or a term that
 #'   identifies one column. Use `colnames(design$X_cells)` to see the choices.
@@ -18,8 +24,15 @@
 #'   or unnamed) overriding automatic contrast extraction.
 #' @return Named numeric vector of cell contrast weights of length `design$n_cells`.
 #' @examples
-#' des <- design_crossed(list(condition = c("a", "b")))
-#' cell_contrast_weights(des, "condition")
+#' des <- design_crossed(list(learning = c("incidental", "instruction")),
+#'                       allocation = "latin_square")
+#' dgp <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
+#'                      chance = 1/3, subj_sd = .8, item_sd = .6,
+#'                      slope_sd_ratio = 0)
+#' w <- cell_contrast_weights(des, "learning")
+#' w
+#' # The weights give instruction minus incidental learning.
+#' 100 * predict(dgp, weights = w)  # 10 percentage points
 #' @export
 cell_contrast_weights <- function(design, effect_col, custom_weights = NULL) {
   if (!inherits(design, "glmmplanr_design")) {
@@ -45,6 +58,12 @@ align_named_cell_vector <- function(design, values, arg = "weights", require_non
     cli::cli_abort("{.arg design} must be a {.cls glmmplanr_design} object.")
   }
   cell_nms <- as.character(design$cells$cell_name)
+  if (!is.null(dim(values))) {
+    cli::cli_abort(c(
+      "Supply {.arg {arg}} as a vector. Matrix and array dimensions cannot identify the design cells.",
+      "i" = "Name each value with its cell label: {.val {cell_nms}}."
+    ))
+  }
   if (!is.numeric(values) || length(values) != length(cell_nms) || any(!is.finite(values))) {
     cli::cli_abort(
       "{.arg {arg}} must be a finite numeric vector of length {length(cell_nms)} matching the design cells: {.val {cell_nms}}."
@@ -285,13 +304,17 @@ estimate_prob_effect_delta <- function(
   list(est = w_scale * est_unit, se = w_scale * se_unit)
 }
 
-#' Construct Cell Probabilities Directly from Percentage-Point Effects
+#' Turn a Mean and a Difference into Condition Probabilities
 #'
+#' If a study reports an overall mean and a gain, use the design coding
+#' to recover the condition means. With two levels and the default sum
+#' coding, a mean of 65% and a gain of 10 points imply 60% and 70%.
+#'
+#' @details
 #' Builds a named vector of marginal `cell_probs` from a grand-mean (or
 #' reference-cell) accuracy and substantive percentage-point effect sizes (e.g.,
 #' `+8` points for exposure, `+5` points for spacing, `+5` points for their
 #' interaction).
-#'
 #' @param design A `"glmmplanr_design"` object.
 #' @param baseline_prob Numeric scalar in `(0, 1)`: grand-mean accuracy across
 #'   cells when `design$contrast != "treatment"`, or reference-cell accuracy when
@@ -301,10 +324,12 @@ estimate_prob_effect_delta <- function(
 #'   Omitted terms default to `0`.
 #' @return Named numeric vector of cell probabilities ready for [calibrate_dgp()].
 #' @examples
-#' des <- design_crossed(list(
-#'   method = c("control", "treatment")
-#' ), allocation = "between_subj")
-#' cell_probs_from_diffs(des, baseline_prob = 0.65, effects_pp = c(method = 8))
+#' des <- design_crossed(list(learning = c("incidental", "instruction")),
+#'                       allocation = "latin_square")
+#' # Under sum coding .65 is the mean of the two probabilities.
+#' p <- cell_probs_from_diffs(des, baseline_prob = .65, effects_pp = c(learning = 10))
+#' p
+#' # Use these named probabilities as cell_probs in calibrate_dgp().
 #' @export
 cell_probs_from_diffs <- function(design, baseline_prob, effects_pp = numeric(0)) {
   if (!inherits(design, "glmmplanr_design")) {
@@ -367,12 +392,16 @@ cell_probs_from_diffs <- function(design, baseline_prob, effects_pp = numeric(0)
 
 #' Vary Marginal Differences, Conditional Effects or Random Slopes
 #'
+#' Would a smaller gain or more variation among learners change your choice?
+#' Start with a calibrated model. Change one assumption at a time or supply
+#' named combinations in `cases`. Multiplying a zero slope SD leaves it zero.
+#'
+#' @details
 #' Creates a named list of calibrated `"glmmplanr_dgp"` scenarios (for example,
 #' conservative 5-point, standard 8-point, and optimistic 10-point improvements)
 #' that can be passed directly to `optimize_sample_size(..., scenarios = ...)`
 #' to find both the standard-assumption optimum and the worst-case robust
 #' optimum along with the additional sample size required for robustness.
-#'
 #' @param base_dgp A calibrated `"glmmplanr_dgp"` object serving as the baseline
 #'   reference template.
 #' @param ... Unused. Name `cases` explicitly.
@@ -398,13 +427,18 @@ cell_probs_from_diffs <- function(design, baseline_prob, effects_pp = numeric(0)
 #'   interaction. The multipliers are sensitivity assumptions.
 #' @return A named list of `"glmmplanr_dgp"` objects.
 #' @examples
-#' des <- design_crossed(list(condition = c("a", "b")))
-#' dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
-#' models <- scenario_dgps(dgp, "condition", c(smaller = 5, larger = 10))
-#' lapply(models, function(x) x$target_cell_probs)
-#' cases <- data.frame(scenario = c("small", "large"), difference_pp = c(5, 10),
-#'                     slope_multiplier = c(.5, 2))
-#' scenario_dgps(dgp, "condition", cases = cases)
+#' des <- design_crossed(list(learning = c("incidental", "instruction")),
+#'                       allocation = "latin_square")
+#' # Start with nonzero slope SDs so that the multiplier changes them.
+#' dgp <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
+#'                      chance = 1/3, subj_sd = .8, item_sd = .6,
+#'                      slope_sd_ratio = .35)
+#' cases <- data.frame(scenario = c("planned", "smaller_gain", "more_variation"),
+#'                     difference_pp = c(10, 5, 10), slope_multiplier = c(1, 1, 2))
+#' models <- scenario_dgps(dgp, "learning", cases = cases)
+#' lapply(models, predict)
+#' # The first and third gains match. Compare the slope SDs separately.
+#' lapply(models, function(x) x$tau_subj)
 #' @export
 scenario_dgps <- function(
   base_dgp,

@@ -62,3 +62,87 @@ summary.glmmplanr_design <- function(object, ..., allocations = NULL) {
   a[c("n_subj", "n_item", "items_per_subject", "trials_per_pair", "trials_per_subject",
       "scheduled", "expected_rounded", intersect("order_check", names(a)))]
 }
+
+# Candidate order fixes the mapping from allocations to simulation streams.
+search_allocations <- function(spec, scenarios, allocations, n_subj_range, n_item_range, prefer) {
+  exact <- !is.null(allocations)
+  des <- spec$dgp$design
+  designs <- list(des)
+  if (!is.null(scenarios)) {
+    if (!is.list(scenarios) || length(scenarios) < 2L ||
+        !all(vapply(scenarios, inherits, logical(1L), "glmmplanr_dgp"))) {
+      cli::cli_abort("{.arg scenarios} must contain at least two calibrated DGPs.")
+    }
+    for (scenario in scenarios) {
+      d <- scenario$design
+      if (!setequal(names(spec$contrast_weights), d$cells$cell_name)) {
+        cli::cli_abort("All scenarios must define the same cells for the requested contrast.")
+      }
+      if (spec$scale == "logit" && !identical(des$X_cells, d$X_cells)) {
+        cli::cli_abort("A logit-scale comparison requires the same coefficient coding in all scenarios.")
+      }
+    }
+    designs <- lapply(scenarios, `[[`, "design")
+  }
+
+  if (exact) {
+    for (d in designs) {
+      grid_df <- allocation_pairs(d, allocations)
+      compute_scheduled_trials(d, grid_df$n_subj, grid_df$n_item)
+    }
+    grid_df <- grid_df[order(grid_df$n_item, grid_df$n_subj), , drop = FALSE]
+    rownames(grid_df) <- NULL
+    s_grid <- sort(unique(grid_df$n_subj))
+    i_grid <- unique(grid_df$n_item)
+  } else {
+    s_grid <- valid_multiples(n_subj_range, common_balance(designs, "k_subj"), "n_subj_range")
+    i_grid <- valid_multiples(n_item_range, common_balance(designs, "k_item"), "n_item_range")
+    for (arg in c("n_subj_range", "n_item_range")) {
+      requested <- if (arg == "n_subj_range") n_subj_range else n_item_range
+      grid <- if (arg == "n_subj_range") s_grid else i_grid
+      if (length(requested) != 2L && any(!requested %in% grid)) {
+        cli::cli_warn("List balance adjusted {.arg {arg}} from {.val {requested}} to {.val {grid}}. Check the available sample size.")
+      }
+    }
+    if (any(vapply(designs, function(d) isTRUE(d$transition_balance), logical(1L)))) {
+      i_grid <- i_grid[i_grid >= 4L]
+      if (!length(i_grid)) cli::cli_abort("transition_balance requires at least four items.")
+    }
+    min_items <- max(1L, unlist(lapply(designs, `[[`, "items_per_subject")))
+    i_grid <- i_grid[i_grid >= min_items]
+    if (!length(i_grid)) cli::cli_abort("No candidate item bank can supply {.arg items_per_subject}.")
+
+    grid_df <- expand.grid(n_subj = s_grid, n_item = i_grid, KEEP.OUT.ATTRS = FALSE)
+  }
+  constrained <- Filter(function(d) !is.null(d$max_run), designs)
+  excluded <- NULL
+  if (length(constrained)) {
+    # Partial item samples can change feasibility even at the same bank size.
+    feasible_run <- function(ns, ni) all(vapply(constrained, function(d) {
+      tryCatch({
+        generate_design_schedule(d, ns, ni)
+        TRUE
+      }, glmmplanr_infeasible_run = function(e) FALSE)
+    }, logical(1)))
+    keep <- mapply(feasible_run, grid_df$n_subj, grid_df$n_item)
+    if (exact && !all(keep)) cli::cli_abort("An exact allocation violates max_run.")
+    if (!any(keep)) cli::cli_abort("No candidate satisfies max_run in all required schedules.")
+    excluded <- grid_df[!keep, , drop = FALSE]
+    grid_df <- grid_df[keep, , drop = FALSE]
+    rownames(grid_df) <- NULL
+    s_grid <- unique(grid_df$n_subj)
+    i_grid <- unique(grid_df$n_item)
+  }
+  n_grid_stride <- nrow(grid_df)
+  grid_df$orig_grid_id <- seq_len(n_grid_stride)
+  grid_df$grid_id <- seq_len(n_grid_stride)
+  scheduled <- lapply(designs, compute_scheduled_trials, grid_df$n_subj, grid_df$n_item)
+  grid_df$n_trials_scheduled <- Reduce(pmax, scheduled)
+  grid_df$n_trials_expected <- Reduce(pmax, lapply(designs, compute_expected_trials, grid_df$n_subj, grid_df$n_item))
+  if (!is.null(scenarios)) {
+    grid_df$n_trials_scheduled_max <- grid_df$n_trials_scheduled
+    grid_df$n_trials_scheduled_mean <- Reduce(`+`, lapply(scheduled, as.numeric)) / length(designs)
+  }
+  grid_df$preference_score <- compute_preference_score(grid_df, prefer = prefer)
+  list(grid = grid_df, participants = s_grid, items = i_grid, excluded = excluded)
+}

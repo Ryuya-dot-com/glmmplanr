@@ -2,7 +2,7 @@
 % Please edit documentation in R/marginal_scale.R
 \name{cell_probs_from_diffs}
 \alias{cell_probs_from_diffs}
-\title{Construct Cell Probabilities Directly from Percentage-Point Effects}
+\title{Turn a Mean and a Difference into Condition Probabilities}
 \usage{
 cell_probs_from_diffs(design, baseline_prob, effects_pp = numeric(0))
 }
@@ -21,14 +21,21 @@ Omitted terms default to \code{0}.}
 Named numeric vector of cell probabilities ready for \code{\link[=calibrate_dgp]{calibrate_dgp()}}.
 }
 \description{
+If a study reports an overall mean and a gain, use the design coding
+to recover the condition means. With two levels and the default sum
+coding, a mean of 65\% and a gain of 10 points imply 60\% and 70\%.
+}
+\details{
 Builds a named vector of marginal \code{cell_probs} from a grand-mean (or
 reference-cell) accuracy and substantive percentage-point effect sizes (e.g.,
 \code{+8} points for exposure, \code{+5} points for spacing, \code{+5} points for their
 interaction).
 }
 \examples{
-des <- design_crossed(list(
-  method = c("control", "treatment")
-), allocation = "between_subj")
-cell_probs_from_diffs(des, baseline_prob = 0.65, effects_pp = c(method = 8))
+des <- design_crossed(list(learning = c("incidental", "instruction")),
+                      allocation = "latin_square")
+# Under sum coding .65 is the mean of the two probabilities.
+p <- cell_probs_from_diffs(des, baseline_prob = .65, effects_pp = c(learning = 10))
+p
+# Use these named probabilities as cell_probs in calibrate_dgp().
 }

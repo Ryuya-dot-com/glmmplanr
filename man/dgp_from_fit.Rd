@@ -4,6 +4,29 @@
 \alias{dgp_from_fit}
 \alias{dgp_from_pilot}
 \title{Convert a pilot or an existing crossed binary model into planning assumptions}
+\usage{
+dgp_from_fit(
+  fit,
+  design,
+  participant = "subj",
+  item = "item",
+  cell_probs = NULL,
+  trial_process = NULL,
+  source = NULL
+)
+
+dgp_from_pilot(
+  data,
+  design,
+  response = "y",
+  participant = "subj_id",
+  item = "item_id",
+  chance = 0,
+  cell_probs = NULL,
+  trial_process = NULL,
+  source = NULL
+)
+}
 \arguments{
 \item{fit}{A converged binomial logit \code{lme4::glmer()} or \code{glmmTMB} fit.
 Models using \code{\link[=mafc_binomial]{mafc_binomial()}} in lme4 retain their guessing floor.}
@@ -54,6 +77,13 @@ all predictors needed to identify the fitted value for each design cell.
 Compare the printed source formula and observed pairs with the planned
 presentations. Repeated observations in the pilot do not set the number
 of presentations in a new schedule.
+
+If the pilot fit fails, check the number of observed responses in
+each cell and whether any condition contains only successes or failures.
+A singular fit can put a variance near zero even when the population
+varies. To explore plausible alternatives, use \code{\link[=calibrate_dgp]{calibrate_dgp()}} with
+independent evidence for the cell probabilities and ranges of variation.
+Compare several plausible scenarios before choosing an allocation.
 }
 \section{Fit arguments}{
 
@@ -75,8 +105,11 @@ of presentations in a new schedule.
 \examples{
 d <- design_crossed(list(situ = c("other", "self")), "between_item")
 pilot <- transform(lme4::VerbAgg, y = r2 == "Y")
-g <- dgp_from(from = "pilot", pilot, d, participant = "id", item = "item",
+g <- dgp_from_pilot(pilot, d, participant = "id", item = "item",
                     source = list(data = "lme4 Verbal Aggression", score = "r2 == Y"))
 g$target_cell_probs
+# For an existing model, retain the original grouping and coding.
+fitted <- lme4::glmer(y ~ situ + (1 | id) + (1 | item),
+                      data = pilot, family = stats::binomial())
+predict(dgp_from_fit(fitted, d, participant = "id", item = "item"))
 }
-\keyword{internal}

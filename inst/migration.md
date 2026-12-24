@@ -133,7 +133,7 @@ for the selected mode. See the mode links in each help page for defaults.
 | Earlier entry | Replacement in 0.2.0 |
 |---|---|
 | `calibrate_control()`, `target_control()`, `optimize_control()` | `plan_control(stage = "calibration", ...)`, `"target"` or `"search"` |
-| `dgp_from_parameters()`, `dgp_from_pilot()`, `dgp_from_fit()` | `dgp_from(from = "parameters", ...)`, `"pilot"` or `"fit"` |
+| `dgp_from_parameters()`, `dgp_from_pilot()`, `dgp_from_fit()` | Keep these calls for argument completion. The corresponding `dgp_from()` modes are `"parameters"`, `"pilot"` and `"fit"`. |
 | `study_reference()`, `parameter_reference()` | `reference_data(kind = "study", ...)` or `"task"` |
 | `evaluate_fixed_word_design()`, `evaluate_prepost_design()` | `evaluate_design(type = "fixed_words", ...)` or `"prepost"` |
 | `evaluate_meta_design()`, `evaluate_prepost_meta_design()`, `evaluate_sequential_design()` | `evaluate_design(type = "meta", ...)`, `"prepost_meta"` or `"sequential"` |

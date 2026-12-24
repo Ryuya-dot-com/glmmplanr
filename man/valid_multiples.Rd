@@ -22,5 +22,8 @@ the range. For one value or three or more values, round each to the
 nearest multiple of \code{k}, with a minimum of \code{k}, and remove duplicates.
 }
 \examples{
-valid_multiples(c(10, 20), k = 4)
+# Four lists require groups of four learners.
+valid_multiples(c(10, 20), k = 4)  # 12, 16 and 20 are feasible in this range.
+# Two numbers define a range. To check just two fixed counts, use remainders.
+c(10, 20) \%\% 4 == 0
 }

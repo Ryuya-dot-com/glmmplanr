@@ -1,5 +1,14 @@
 #' Choose Participant and Item Counts for a Power or Precision Target
 #'
+#' @description
+#' Do you have two specific plans? Use `allocations` with one row per
+#' participant and item pair. Use ranges to search combinations of counts.
+#' Read the power estimate and its simulation interval together.
+#' A search pass still requires an independent check with [validate_design_point()].
+#'
+#' Run `example("optimize_sample_size")` to compare two allocations.
+#'
+#' @details
 #' Compare balanced designs with different numbers of participants and
 #' items. Supply `allocations` to evaluate exact pairs. With ranges,
 #' use `method = "grid"` to evaluate every combination or the default
@@ -20,7 +29,6 @@
 #' Power-based searches require a nonzero planned effect in every scenario.
 #' Use [validate_design_point()] to evaluate false positives at zero. For
 #' ROPE exclusion each scenario must admit values in the proposed region.
-#'
 #' @param spec A `"glmmplanr_spec"` object produced by [specify_target()].
 #' @param ... Unused. Name `allocations` explicitly.
 #' @param allocations Optional two-column data frame with one exact
@@ -74,24 +82,37 @@
 #'   `topup_policy`, `mc_adjustment`, `n_verify`, `early_stop`,
 #'   `nsim_sensitivity`, `parallel_backend`).
 #'
-#' @return An S3 object of class `"glmmplanr_result"`. A confirmed recommendation
-#'   requires `decision_status == "pass"` in every requested scenario.
+#' @return An S3 object of class `"glmmplanr_result"`. A search candidate must
+#'   reach `decision_status == "pass"` in every requested scenario. This checks
+#'   the search criterion only. Use [validate_design_point()] with a fresh seed
+#'   and prespecified limits before choosing a design.
 #'   If `feasible` is false, `optimal` identifies a diagnostic candidate and
 #'   `optimal_high_confidence` is null. `verified_pareto` contains confirmed designs.
 #'   `verified` includes the response-pattern diagnostics of [evaluate_design_point()].
 #'   When pooling with a saved plan that omits response-pattern counts,
 #'   `pattern_nsim` counts only diagnosed replications.
 #' @examples
-#' des <- design_crossed(list(condition = c("a", "b")))
-#' dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
-#' spec <- specify_target(dgp, "condition", criterion = "power")
-#' # Five replications demonstrate the output. Use more to make a design decision.
+#' des <- design_crossed(list(learning = c("incidental", "instruction")),
+#'                       allocation = "latin_square")
+#' dgp <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
+#'                      chance = 1/3, subj_sd = .8, item_sd = .6,
+#'                      slope_sd_ratio = 0)
+#' spec <- specify_target(dgp, "learning", scale = "pp",
+#'                        minimum = c(detection = .80),
+#'                        prob_se_method = "joint_delta")
+#' allocations <- data.frame(n_subj = c(48, 72), n_item = c(24, 16))
+#' # Compare exactly these two pairs. Forty studies per pair illustrate the search.
 #' plan <- optimize_sample_size(
-#'   spec, c(16, 18), 8, method = "grid", nsim_final = 5L,
+#'   spec, allocations = allocations, nsim_final = 40L, seed = 417L,
 #'   workers = 1L, verbose = FALSE,
-#'   control = plan_control(stage = "search", nsim_init = 5L, n_verify = 2L, nsim_sensitivity = 0L)
+#'   control = plan_control(stage = "search", nsim_sensitivity = 0L)
 #' )
-#' plan$verified[c("n_subj", "n_item", "nsim", "decision_status")]
+#' candidates <- as.data.frame(plan)
+#' with(candidates, data.frame(n_subj, n_item, power, power_mc_lo, power_mc_hi,
+#'                             search_target = decision_status))
+#' # A lower bound of at least .80 passes this power target.
+#' # Only the 48-by-24 plan fits a cap of 48 learners.
+#' # Check false positives and coverage with validate_design_point().
 #' @export
 optimize_sample_size <- function(
   spec,
@@ -165,84 +186,9 @@ optimize_sample_size <- function(
     }
   }
 
-  des <- spec$dgp$design
-  designs <- list(des)
-  if (!is.null(scenarios)) {
-    if (!is.list(scenarios) || length(scenarios) < 2L ||
-        !all(vapply(scenarios, inherits, logical(1L), "glmmplanr_dgp"))) {
-      cli::cli_abort("{.arg scenarios} must contain at least two calibrated DGPs.")
-    }
-    for (scenario in scenarios) {
-      d <- scenario$design
-      if (!setequal(names(spec$contrast_weights), d$cells$cell_name)) {
-        cli::cli_abort("All scenarios must define the same cells for the requested contrast.")
-      }
-      if (spec$scale == "logit" && !identical(des$X_cells, d$X_cells)) {
-        cli::cli_abort("A logit-scale comparison requires the same coefficient coding in all scenarios.")
-      }
-    }
-    designs <- lapply(scenarios, `[[`, "design")
-  }
-
-  if (exact) {
-    for (d in designs) {
-      grid_df <- allocation_pairs(d, allocations)
-      compute_scheduled_trials(d, grid_df$n_subj, grid_df$n_item)
-    }
-    grid_df <- grid_df[order(grid_df$n_item, grid_df$n_subj), , drop = FALSE]
-    rownames(grid_df) <- NULL
-    s_grid <- sort(unique(grid_df$n_subj))
-    i_grid <- unique(grid_df$n_item)
-  } else {
-    s_grid <- valid_multiples(n_subj_range, common_balance(designs, "k_subj"), "n_subj_range")
-    i_grid <- valid_multiples(n_item_range, common_balance(designs, "k_item"), "n_item_range")
-    for (arg in c("n_subj_range", "n_item_range")) {
-      requested <- if (arg == "n_subj_range") n_subj_range else n_item_range
-      grid <- if (arg == "n_subj_range") s_grid else i_grid
-      if (length(requested) != 2L && any(!requested %in% grid)) {
-        cli::cli_warn("List balance adjusted {.arg {arg}} from {.val {requested}} to {.val {grid}}. Check the available sample size.")
-      }
-    }
-    if (any(vapply(designs, function(d) isTRUE(d$transition_balance), logical(1L)))) {
-      i_grid <- i_grid[i_grid >= 4L]
-      if (!length(i_grid)) cli::cli_abort("transition_balance requires at least four items.")
-    }
-    min_items <- max(1L, unlist(lapply(designs, `[[`, "items_per_subject")))
-    i_grid <- i_grid[i_grid >= min_items]
-    if (!length(i_grid)) cli::cli_abort("No candidate item bank can supply {.arg items_per_subject}.")
-
-    grid_df <- expand.grid(n_subj = s_grid, n_item = i_grid, KEEP.OUT.ATTRS = FALSE)
-  }
-  constrained <- Filter(function(d) !is.null(d$max_run), designs)
-  excluded <- NULL
-  if (length(constrained)) {
-    # Partial item samples can change feasibility even at the same bank size.
-    feasible_run <- function(ns, ni) all(vapply(constrained, function(d) {
-      tryCatch({
-        generate_design_schedule(d, ns, ni)
-        TRUE
-      }, glmmplanr_infeasible_run = function(e) FALSE)
-    }, logical(1)))
-    keep <- mapply(feasible_run, grid_df$n_subj, grid_df$n_item)
-    if (exact && !all(keep)) cli::cli_abort("An exact allocation violates max_run.")
-    if (!any(keep)) cli::cli_abort("No candidate satisfies max_run in all required schedules.")
-    excluded <- grid_df[!keep, , drop = FALSE]
-    grid_df <- grid_df[keep, , drop = FALSE]
-    rownames(grid_df) <- NULL
-    s_grid <- unique(grid_df$n_subj)
-    i_grid <- unique(grid_df$n_item)
-  }
+  candidates <- search_allocations(spec, scenarios, allocations, n_subj_range, n_item_range, prefer)
+  grid_df <- candidates$grid
   n_grid_stride <- nrow(grid_df)
-  grid_df$orig_grid_id <- seq_len(n_grid_stride)
-  grid_df$grid_id <- seq_len(n_grid_stride)
-  scheduled <- lapply(designs, compute_scheduled_trials, grid_df$n_subj, grid_df$n_item)
-  grid_df$n_trials_scheduled <- Reduce(pmax, scheduled)
-  grid_df$n_trials_expected <- Reduce(pmax, lapply(designs, compute_expected_trials, grid_df$n_subj, grid_df$n_item))
-  if (!is.null(scenarios)) {
-    grid_df$n_trials_scheduled_max <- grid_df$n_trials_scheduled
-    grid_df$n_trials_scheduled_mean <- Reduce(`+`, lapply(scheduled, as.numeric)) / length(designs)
-  }
-  grid_df$preference_score <- compute_preference_score(grid_df, prefer = prefer)
 
   t_start <- proc.time()
   if (isTRUE(verbose)) {
@@ -389,7 +335,7 @@ optimize_sample_size <- function(
   elapsed_sec <- unname((proc.time() - t_start)[3L])
   if (isTRUE(verbose)) {
     cli::cli_inform(
-      "Optimization finished in {round(elapsed_sec, 2)}s -> {toupper(optimal$decision_status[1L])} at N_subj = {optimal$n_subj}, N_item = {optimal$n_item}."
+      "Search target only ({round(elapsed_sec, 2)}s) -> {toupper(optimal$decision_status[1L])} at N_subj = {optimal$n_subj}, N_item = {optimal$n_item}."
     )
   }
 
@@ -411,11 +357,11 @@ optimize_sample_size <- function(
       search_meta = list(
         method = method,
         prefer = prefer,
-        n_subj_grid = s_grid,
-        n_item_grid = i_grid,
+        n_subj_grid = candidates$participants,
+        n_item_grid = candidates$items,
         allocations = if (exact) grid_df[c("n_subj", "n_item")],
         n_grid_total = nrow(grid_df),
-        excluded_max_run = excluded,
+        excluded_max_run = candidates$excluded,
         n_grid_verified = nrow(verified_df),
         n_stage2_decisions = n_decisions,
         simulation_version = 5L,
@@ -459,7 +405,7 @@ optimize_sample_size <- function(
 #'   cleared because the selected candidate changed (default `FALSE`).
 #' @return Updated `"glmmplanr_result"` object.
 #' @examples
-#' # Create the five-replication demonstration plan from the optimizer help.
+#' # Reuse the two allocations from the vocabulary study.
 #' example("optimize_sample_size", package = "glmmplanr", local = environment(), echo = FALSE)
 #' reordered <- update(plan, action = "rerank", prefer = "fewer_items", verbose = FALSE)
 #' reordered$optimal[c("n_subj", "n_item", "decision_status")]
@@ -1222,9 +1168,17 @@ check_compatible_saved_plan <- function(result, rerank = FALSE) {
 #' @param verbose Logical; print progress message (default `TRUE`).
 #' @return Updated `"glmmplanr_result"` object with refined candidate diagnostics.
 #' @examples
-#' # Create the five-replication demonstration plan from the optimizer help.
+#' # Reuse the two allocations from the vocabulary study.
 #' example("optimize_sample_size", package = "glmmplanr", local = environment(), echo = FALSE)
-#' more <- update(plan, action = "topup", nsim_extra = 5L, workers = 1L, verbose = FALSE)
+#' # Start with a budget too small to settle the power target.
+#' initial <- optimize_sample_size(
+#'   spec, allocations = allocations, nsim_final = 5L, seed = 417L,
+#'   workers = 1L, verbose = FALSE,
+#'   control = plan_control(stage = "search", nsim_sensitivity = 0L)
+#' )
+#' as.data.frame(initial)[c("n_subj", "n_item", "nsim", "decision_status")]
+#' more <- update(initial, action = "topup", nsim_extra = 40L, workers = 1L,
+#'                verbose = FALSE)
 #' more$verified[c("n_subj", "n_item", "nsim", "decision_status")]
 #' @keywords internal
 #' @usage NULL
@@ -2150,7 +2104,7 @@ print.glmmplanr_result <- function(x, ...) {
   check_plan_targets(x)
   opt <- x$optimal
   sp_opt <- selected_spec(x)
-  cli::cli_h2("glmmplanr 2D Sample Size Optimization Result")
+  cli::cli_h2("Participant and item search")
   cli::cli_text("{analysis_description(sp_opt)}")
   unit_lbl <- switch(sp_opt$scale, logit = "logit", pp = "pp", prob = "prob")
 
@@ -2212,6 +2166,8 @@ print.glmmplanr_result <- function(x, ...) {
   target_line <- paste(targets, collapse = " and ")
   bullets <- c(
     "Target attainment: {.strong {status_txt}}",
+    if (identical(opt$decision_status[1L], "pass"))
+      "Search target only. Run {.fn validate_design_point} with a fresh seed and prespecified limits before choosing this allocation.",
     if (!isTRUE(x$feasible)) "{unconfirmed_designs(x)}",
     "{target_line}",
     if (nzchar(reason)) reason,

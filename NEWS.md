@@ -2,20 +2,32 @@
 
 ## Planning a study
 
+* Check one fixed allocation with `example("validate_design_point")`.
+  The example uses ranges of accuracy across learners and words and
+  checks how often each learner sees each word.
 * Compare specific participant and item counts with
   `optimize_sample_size(allocations = ...)`. Check the number of distinct
   items and repetitions per person with `summary()` before simulating.
-* Print a target to check the comparison, its direction and units.
-  For a saved result from `validate_design_point()`, read the overall
-  decision first. A design can meet its power target while uncertainty
-  about false positives still prevents a decision.
+* Supply one named probability per condition. Use `predict(dgp)` to check
+  the mapping. For a two-by-two interaction, print the target to compare
+  the simple differences in accuracy with the logit interaction.
+* Use `summary(spec, nsim = 500)` to estimate the workload for one
+  validation. With the native Laplace engines, `checkpoint` lets you
+  resume an interrupted simulation. For built-in simulations, both
+  `validate_design_point()` and `evaluate_design_point()` accept
+  `workers` for parallel replications with the native and lme4 engines.
+  The default is one worker.
+* Read the overall decision from `validate_design_point()` before recruiting.
+  A design can reach its power target while the false-positive rate
+  remains uncertain.
 * Explore a range search with `plot(plan, type = "surface3d")`. The mesh
   shows predictions. Hover over a pair to check for simulation results.
 
 ## Moving from 0.1.3 or earlier
 
-* Several functions now share an entry point. Choose the input source
-  with `dgp_from(from = ...)`, the study type with `evaluate_design(type = ...)`
+* Use `dgp_from_parameters()`, `dgp_from_pilot()` or `dgp_from_fit()`
+  for argument completion. Each also has a mode in `dgp_from()`.
+  Choose the study type with `evaluate_design(type = ...)`
   and the item population with `plan_rasch(bank = ...)`. See the
   [migration guide](inst/migration.md) for replacements and examples.
 * A single `slope_sd_ratio` now multiplies each intercept standard

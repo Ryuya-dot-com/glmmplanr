@@ -2,7 +2,7 @@
 % Please edit documentation in R/marginal_scale.R
 \name{cell_contrast_weights}
 \alias{cell_contrast_weights}
-\title{Extract Cell-Probability Contrast Weights for a Fixed Effect}
+\title{Check Which Condition Is Subtracted}
 \usage{
 cell_contrast_weights(design, effect_col, custom_weights = NULL)
 }
@@ -19,12 +19,18 @@ or unnamed) overriding automatic contrast extraction.}
 Named numeric vector of cell contrast weights of length \code{design$n_cells}.
 }
 \description{
+For a difference between two conditions, give the reference condition
+weight -1 and the other condition weight +1. A zero weight leaves a cell
+out of the comparison. Inspect the names before using the weights with
+\code{predict()} or \code{\link[=specify_target]{specify_target()}}. For a difference at a single
+follow-up, see the one-week comparison in \code{example("specify_target")}.
+}
+\details{
 Maps a fixed-effect model-matrix column \code{effect_col} onto its
 exact linear contrast weights \eqn{w \in \mathbb{R}^M} across the \code{M}
 experimental condition cells via the Moore-Penrose / least-squares inverse of
 \code{design$X_cells}.
-}
-\details{
+
 For example, in a \eqn{2 \times 2} centered sum-coded design:
 \itemize{
 \item Main effect of factor A: \eqn{w = (-0.5, -0.5, +0.5, +0.5)} (marginal mean
@@ -34,6 +40,13 @@ difference \eqn{\bar{P}_{A2} - \bar{P}_{A1}}),
 }
 }
 \examples{
-des <- design_crossed(list(condition = c("a", "b")))
-cell_contrast_weights(des, "condition")
+des <- design_crossed(list(learning = c("incidental", "instruction")),
+                      allocation = "latin_square")
+dgp <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
+                     chance = 1/3, subj_sd = .8, item_sd = .6,
+                     slope_sd_ratio = 0)
+w <- cell_contrast_weights(des, "learning")
+w
+# The weights give instruction minus incidental learning.
+100 * predict(dgp, weights = w)  # 10 percentage points
 }

@@ -2,7 +2,7 @@
 % Please edit documentation in R/engines.R
 \name{validate_design_point}
 \alias{validate_design_point}
-\title{Validate the Planned Analysis at a Fixed Design}
+\title{Check One Allocation Before Recruiting}
 \usage{
 validate_design_point(
   spec,
@@ -14,7 +14,9 @@ validate_design_point(
   verbose = FALSE,
   true_target = NULL,
   limits = NULL,
-  keep_estimates = FALSE
+  keep_estimates = FALSE,
+  checkpoint = NULL,
+  workers = 1L
 )
 }
 \arguments{
@@ -67,6 +69,22 @@ additional checks do not change the planned criterion or simulation.}
 \item{keep_estimates}{If TRUE, retain each target estimate, standard
 error and validity flag in the \code{estimates} attribute. Fixed-design
 validation stores these by condition in its settings for \code{\link[=compare_alpha]{compare_alpha()}}.}
+
+\item{checkpoint}{Optional directory for a single run. By default no
+files are written. With the built-in data generator and \code{bayes_laplace}
+or \code{cpp_laplace}, completed groups of 25 simulations and the final
+partial group are saved. Rerun the same call with the same directory
+to resume. Use a new directory for each independent run. Only read
+your own trusted checkpoints. Keep the same R and package build.}
+
+\item{workers}{Positive integer. By default one process runs the
+replications in order. For built-in simulations with \code{bayes_laplace},
+\code{cpp_laplace}, \code{lme4} or \code{lme4_fast}, set \code{workers = 2L} to split
+replications across two local R processes using mirai. Each needs
+memory for its own study and model. Short runs can take longer.
+Use one worker for a custom generator, other engines or an outer
+parallel loop. Replication seeds and checkpoint blocks are independent
+of the worker count.}
 }
 \value{
 A data frame of class \code{glmmplanr_validation} with two rows
@@ -98,6 +116,34 @@ and limits. Save the complete result with \code{\link[=saveRDS]{saveRDS()}} for
 generator separately. Use a fresh seed after selecting a candidate.
 }
 \description{
+Can the selected plan meet the study target while keeping false positives
+under control? Use a fresh seed and limits chosen before the check.
+Start with \code{print(check)} or \code{summary(check)$decision}.
+\itemize{
+\item \code{meets_limits} means this allocation passed the specified checks under
+the supplied assumptions. Check any remaining scenarios and constraints.
+\item \code{hold} means evidence is missing or inconclusive. Inspect the reason
+before changing participant or item counts. Omitting \code{limits} prevents
+a positive decision.
+\item \code{revise} means a check failed. Review the model if coverage is poor.
+Reconsider allocations if the power target failed.
+}
+
+\strong{Which limit applies?} Check the observed fraction of valid fits
+in each condition against \code{min_valid_rate}. Among valid intervals
+under the planned effect, the lower confidence bound for coverage must
+reach \code{min_coverage}. Under a zero effect, the upper bound for false
+positives must stay at or below \code{max_null_detection}.
+
+Run \code{example("validate_design_point")} to check one allocation without
+searching. The example uses the widths of two assumed 95\% probability
+ranges to set the participant and item intercept SDs. Their endpoints
+can shift during calibration. Use \code{\link[=calibrate_dgp]{calibrate_dgp()}} for details.
+To edit the example, open
+\code{system.file("examples", "one-allocation.R", package = "glmmplanr")}.
+Pass the complete result to \code{\link[=report_plan]{report_plan()}} to report the current limits.
+}
+\details{
 Evaluates the complete analysis specified by \code{spec} under the planned
 effect and a null on the same target scale, using disjoint random streams.
 On the probability scale the null shifts cell logits along the supplied
@@ -107,15 +153,49 @@ For partial item presentation (\code{items_per_subject}), validation conditions
 on the fixed schedule determined by \code{design$item_seed} while drawing fresh
 participant/item effects, missingness, and responses; evaluate multiple
 \code{item_seed} values if item assignment will be re-randomized at execution.
+
+Use \code{summary(spec, nsim = 500)} to inspect the amount of work before
+fitting. Set \code{verbose = TRUE} for progress and estimated time remaining.
+A checkpoint resumes the prespecified check with the original seed and
+limits. It cannot increase the budget or provide independent confirmation.
 }
 \examples{
-des <- design_crossed(list(condition = c("a", "b")))
-dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
-spec <- specify_target(dgp, "condition", criterion = "power", engine = "bayes_laplace")
-# Illustrative limits and too few replications for a recommendation.
-r <- validate_design_point(spec, 16, 8, nsim = 5L,
-  limits = c(min_valid_rate = .9, min_coverage = .925, max_null_detection = .075))
-print(r)
-as.data.frame(r)[c("condition", "nsim", "n_valid", "detection", "coverage")]
-summary(r)
+library(glmmplanr)
+
+# Will 48 learners answering 24 words each be enough for a single final analysis?
+# Illustrative three-choice test. Each learner sees each word once.
+learners <- 48L
+words <- 24L
+accuracy <- c(incidental = .60, instruction = .70)
+per_condition <- 500L
+limits <- c(min_valid_rate = .90, min_coverage = .925, max_null_detection = .075)
+
+des <- design_crossed(list(learning = names(accuracy)), allocation = "latin_square")
+schedule <- generate_design_schedule(des, n_subj = learners, n_item = words)
+print(schedule)
+if (schedule$trials_per_pair != 1L || schedule$n_trials_scheduled != learners * words)
+  stop("This example requires one response per learner and word. Check the allocation.")
+
+# These values illustrate a fixed guessing floor of one third.
+# The widths of the two assumed 95\% ranges set variation across learners and words.
+# Endpoints may shift when matching the average accuracies. The effect is assumed
+# constant on the adjusted logit scale. Check plausible variation before recruitment.
+dgp <- calibrate_dgp(des, cell_probs = accuracy, chance = 1/3,
+                       subj_prob_range = c(.40, .80), item_prob_range = c(.45, .75),
+                       slope_sd_ratio = 0)
+spec <- specify_target(dgp, "learning", scale = "pp",
+                         minimum = c(detection = .80), prob_se_method = "joint_delta")
+print(spec)
+print(summary(spec, nsim = per_condition))
+
+# Stop here to preview the work. The remaining lines run a fixed-design check.
+# Use a fresh seed for a prespecified check and keep the decision limits fixed.
+check <- validate_design_point(spec, n_subj = learners, n_item = words,
+                               nsim = per_condition, seed = 31071L, limits = limits)
+print(check)
+review <- summary(check)
+review[c("target_status", "decision", "reason")]
+# If simulation uncertainty alone causes a hold, keep this allocation fixed.
+# Plan one more precise independent check before drawing a conclusion.
+study_report <- report_plan(check, print_output = FALSE)
 }

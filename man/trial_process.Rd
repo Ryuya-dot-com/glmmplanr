@@ -53,9 +53,15 @@ exposure. Set the order for the phase being modelled. Test order alone
 cannot represent transfer during earlier training.
 }
 \examples{
-d <- design_crossed(list(condition = c("a","b")), order_seed = 42)
-g <- calibrate_dgp(d, c(.60,.70), chance = 1/3, subj_sd = .6, item_sd = .5,
-  trial_process = trial_process(linear = -.4, lapse = c(.01,.08)))
-s <- generate_design_schedule(d, 24, 16)
-predict(g, weights = cell_contrast_weights(d, "condition"), schedule = s)
+# What happens to the 10-point gain if attention declines across the test?
+des <- design_crossed(list(learning = c("incidental", "instruction")),
+                      order_seed = 42)
+fatigue <- trial_process(linear = -.4, lapse = c(.01, .08))
+dgp <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
+                     chance = 1/3, subj_sd = .8, item_sd = .6,
+                     trial_process = fatigue)
+schedule <- generate_design_schedule(des, 48, 24)
+w <- cell_contrast_weights(des, "learning")
+# Average over scheduled positions, including lapses. Compare with 10 points.
+100 * predict(dgp, weights = w, schedule = schedule)
 }

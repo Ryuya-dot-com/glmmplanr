@@ -18,8 +18,13 @@
 #' @return A data frame with one row per unit with `unit`, `id`, `n_observed`, `n_correct`, and
 #'   `pattern` (all_correct, all_incorrect, mixed, or unobserved).
 #' @examples
-#' response_patterns(c(1, 1, 0, NA), factor(c("A", "A", "B", "C")),
-#'                   c("easy", "other", "hard", "hard"))
+#' counts <- response_patterns(
+#'   y = c(1, 1, 0, NA), participant = factor(c("A", "A", "B", "C")),
+#'   item = c("easy", "other", "hard", "hard")
+#' )
+#' counts
+#' # B answered incorrectly. C gave no observed answer.
+#' # For "hard", only one answer contributes to n_observed.
 #' @export
 response_patterns <- function(y, participant, item) {
   if (!(is.numeric(y) || is.logical(y)) || !is.null(dim(y)) ||

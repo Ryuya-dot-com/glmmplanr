@@ -2,7 +2,7 @@
 % Please edit documentation in R/specify.R
 \name{specify_target}
 \alias{specify_target}
-\title{Specify a Target for Detection, Precision or ROPE Exclusion}
+\title{Choose the Effect, Its Scale and the Study Goal}
 \usage{
 specify_target(
   dgp,
@@ -77,8 +77,9 @@ probability \verb{0..1} when \code{scale = "prob"}).}
 \item{alpha}{Two-sided significance level / \code{1 - conf_level} (default \code{0.05}).}
 
 \item{engine}{Primary estimation backend: \code{"bayes_laplace"} (default,
-built-in regularized C++ Laplace engine supporting both ordinary binary
-logit and \code{chance > 0} links), \code{"cpp_laplace"}, \code{"lme4"}, \code{"lme4_fast"},
+a regularized Laplace approximation for planning, without posterior
+sampling). The built-in C++ engine supports both ordinary binary
+logit and \code{chance > 0} links. Other choices are \code{"cpp_laplace"}, \code{"lme4"}, \code{"lme4_fast"},
 \code{"glmmTMB"}, or \code{"stan_hmc"}. Optional external backends
 (\code{"glmmTMB"}, \code{"stan_hmc"}) abort rather than silently falling back if
 unavailable or incompatible with \code{chance > 0}, ensuring numerical
@@ -135,19 +136,32 @@ for field names. These descriptions accompany the numerical specification.}
 \code{plan_control(stage = "target", ci_assurance = ...)} when using this argument.}
 }
 \value{
-An S3 object of class \code{"glmmplanr_spec"}.
+An S3 object of class \code{"glmmplanr_spec"}. Use \code{print(spec)} to
+check the comparison. For a \link[=summary.glmmplanr_spec]{workload preview},
+pass a positive planned count to \code{summary(spec, nsim = 500)}. Neither
+command runs the simulations.
 }
 \description{
-Defines the inferential or precision objective (statistical power, AIPE
-confidence/credible interval width, joint power + precision, or ROPE
-exclusion) on either the conditional log-odds (\code{"logit"}) scale or the
-substantive response-probability difference (\code{"pp"} percentage points /
-\code{"prob"}) scale, along with the estimation backend, estimation-failure
-accounting policy, and Monte Carlo uncertainty confidence level.
+To detect an increase from 60\% to 70\% correct, use
+\code{specify_target(dgp, "learning", scale = "pp", minimum = c(detection = .80))}.
+Here \code{"learning"} is the factor in the design, 10 percentage points is
+the assumed effect, and 80\% is the desired power.
+
+Print the target before simulating. Check which condition is subtracted
+and which scale is tested. The default \code{"logit"} targets a conditional
+coefficient. An interaction on that scale can exist even when both
+conditions show the same gain in percentage points.
+
+Interested in the difference \strong{at one week}? Give the two week
+cells weights -1 and +1 and the immediate cells weight 0.
+Run \code{example("specify_target")} for a two-condition example followed
+by a comparison at one week.
 }
 \details{
-For a population difference such as 60\% versus 70\%, choose \code{scale = "pp"}
-(10 percentage points). The default targets a conditional logit coefficient.
+You can plan for detection, a narrow interval, both requirements, or
+exclusion of a range of negligible effects. For probability differences,
+express the same gain as 10 on the \code{"pp"} scale or 0.10 on the \code{"prob"} scale.
+
 For an initial grid search, set \code{prob_se_method = "joint_delta"}.
 A surrogate search uses this approximation automatically for screening.
 In either search, verification with the default bootstrap can take 99 refits
@@ -155,6 +169,9 @@ per simulated study. To check one selected pair with bootstrap intervals,
 specify the final method and call \code{\link[=validate_design_point]{validate_design_point()}} with a fresh seed.
 \code{\link[=formula]{formula()}} and \code{\link[=family]{family()}} give the planned model structure and analysis link.
 
+For a two-by-two interaction, compare the two simple differences in
+percentage points. Equal differences can coexist with a nonzero logit
+interaction. Choose \code{scale = "pp"} for a difference of accuracy differences.
 Print the specification before running a search. Check which cells enter
 the comparison, its sign, the interval level, and the uncertainty method.
 At a single occasion, give the two cells weights +1 and -1 and set all
@@ -162,9 +179,35 @@ other weights to zero. A method coefficient can instead average across
 occasions or refer to the baseline occasion, depending on the coding.
 }
 \examples{
-des <- design_crossed(list(condition = c("a", "b")))
-dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
-spec <- specify_target(dgp, "condition", scale = "pp", minimum = c(precision = .95),
-                       ci_width = 12)
-spec$true_effect_target
+des <- design_crossed(list(learning = c("incidental", "instruction")),
+                      allocation = "latin_square")
+dgp <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
+                     chance = 1/3, subj_sd = .8, item_sd = .6,
+                     slope_sd_ratio = 0)
+spec <- specify_target(dgp, "learning", scale = "pp",
+                       minimum = c(detection = .80),
+                       prob_se_method = "joint_delta")
+print(spec)
+# Expect instruction minus incidental learning, +10 percentage points.
+# Enter the planned count per condition. This preview fits no models.
+summary(spec, nsim = 500L)
+# Next, compare allocations with optimize_sample_size().
+
+# A separate study. Each word is tested either now or after one week.
+timing <- design_crossed(list(method = c("A", "B"), time = c("now", "week")))
+timed <- calibrate_dgp(timing, c(A_now = .45, A_week = .52,
+                                 B_now = .71, B_week = .60),
+                       subj_sd = .6, item_sd = .4)
+week <- c(A_now = 0, A_week = -1, B_now = 0, B_week = 1)
+# B minus A is 8 points at one week but 17 points averaged across times.
+100 * predict(timed, weights = week)
+100 * predict(timed, weights = cell_contrast_weights(timing, "method"))
+# Aim for a 95\% interval with half-width at most 6 points in 90\% of studies.
+weekly <- specify_target(
+  timed, "method", scale = "pp", alpha = .05,
+  minimum = c(precision = .90), ci_width = 2 * 6,
+  control = plan_control(stage = "target", contrast_weights = week)
+)
+print(weekly)
+# This sets a full-width target. Check its attainment for a chosen design.
 }

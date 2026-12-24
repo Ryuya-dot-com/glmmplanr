@@ -18,9 +18,58 @@ and \code{"search"} for search and verification budgets.}
 A stage-specific control object to pass as \code{control}.
 }
 \description{
-Choose Settings for One Step of a GLMM Plan
+Start with the defaults. Use \code{control} only for additional settings
+at one stage. For example, \code{stage = "target"} sets the analysis method's
+options and \code{stage = "search"} sets the simulation budget.
 }
+\details{
+To choose the interval method, pass \code{prob_se_method} to \code{\link[=specify_target]{specify_target()}}.
+Use \code{plan_control(stage = "target", prob_boot = 99L)} to set the number of
+refits per study for the bootstrap.
+}
+\section{Calibration arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{plan_control(stage = "calibration", testlet_sd = NULL,
+  testlet_prob_range = NULL, participant_testlet_sd = 0, n_quad = 21L,
+  check_nsim = 4000L, seed = 1L)
+}\if{html}{\out{</div>}}
+}
+
+\section{Target arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{plan_control(stage = "target", prob_estimand = c("marginal", "conditional"),
+  contrast_weights = NULL, ci_assurance = 0.80, rope = NULL,
+  failure_policy = c("effective", "conditional"), min_valid_rate = 0.90,
+  mc_conf_level = 0.95, stage1_engine = NULL,
+  stage1_re = c("match", "uncorrelated"),
+  on_singular = c("flag_and_compare", "flag_only", "reduce_corr", "switch_bayes"),
+  analysis_link = c("match_dgp", "logit"), lkj_eta = 2.0, prior_beta_sd = 2.5,
+  prior_tau_sd = 1.5, prob_boot = 99L)
+}\if{html}{\out{</div>}}
+}
+
+\section{Search arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{plan_control(stage = "search", n_eval_init = 16L, n_eval_adapt = 8L,
+  nsim_init = 80L, nsim_topup = 0L, topup_policy = c("independent", "pooled"),
+  mc_adjustment = c("none", "bonferroni"), n_verify = 4L, early_stop = TRUE,
+  nsim_sensitivity = 200L,
+  parallel_backend = c("auto", "mirai", "multicore", "sequential"))
+}\if{html}{\out{</div>}}
+}
+
 \examples{
-plan_control(stage = "target", prob_boot = 9)
-plan_control(stage = "search", nsim_sensitivity = 0)
+des <- design_crossed(list(learning = c("incidental", "instruction")),
+                      allocation = "latin_square")
+dgp <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
+                     chance = 1/3, subj_sd = .8, item_sd = .6,
+                     slope_sd_ratio = 0)
+# These counts preview the workload. No studies or refits run here.
+settings <- plan_control(stage = "target", prob_boot = 9L)
+spec <- specify_target(dgp, "learning", scale = "pp", control = settings)
+summary(spec, nsim = 20L)
+# Two conditions with 20 studies each allow 360 primary bootstrap refits.
 }

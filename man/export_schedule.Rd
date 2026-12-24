@@ -56,8 +56,14 @@ The examples display \code{stimulus} (or the item ID) and wait for a key.
 Adapt the examples for task-specific displays, scoring and breaks.
 }
 \examples{
-d <- design_crossed(list(condition = c("a","b")), order_seed = 42)
-s <- generate_design_schedule(d, 4, 4)
-words <- data.frame(item_id = 1:4, stimulus = c("cat","dog","fox","owl"))
-export_schedule(s, words, "psychopy", tempfile())
+# Try a four-word test in a temporary folder.
+des <- design_crossed(list(learning = c("incidental", "instruction")),
+                      order_seed = 42)
+schedule <- generate_design_schedule(des, 4, 4)
+words <- data.frame(item_id = 1:4, stimulus = c("cat", "dog", "fox", "owl"))
+folder <- tempfile()
+manifest <- export_schedule(schedule, words, "psychopy", folder)
+manifest
+# Give each learner the file for their assigned slot. Keep its row order.
+list.files(folder)
 }

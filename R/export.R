@@ -31,10 +31,16 @@
 #'   group labels sorted as strings by PennController 2.0. Set the counter
 #'   from this wave's manifest and verify the logged assignment.
 #' @examples
-#' d <- design_crossed(list(condition = c("a","b")), order_seed = 42)
-#' s <- generate_design_schedule(d, 4, 4)
-#' words <- data.frame(item_id = 1:4, stimulus = c("cat","dog","fox","owl"))
-#' export_schedule(s, words, "psychopy", tempfile())
+#' # Try a four-word test in a temporary folder.
+#' des <- design_crossed(list(learning = c("incidental", "instruction")),
+#'                       order_seed = 42)
+#' schedule <- generate_design_schedule(des, 4, 4)
+#' words <- data.frame(item_id = 1:4, stimulus = c("cat", "dog", "fox", "owl"))
+#' folder <- tempfile()
+#' manifest <- export_schedule(schedule, words, "psychopy", folder)
+#' manifest
+#' # Give each learner the file for their assigned slot. Keep its row order.
+#' list.files(folder)
 #' @export
 export_schedule <- function(schedule, stimuli = NULL,
                             format = c("csv", "jspsych", "psychopy", "pcibex"),
@@ -212,11 +218,13 @@ response_digits <- function(x) {
 #' @return Scheduled trials with response and a binary y (NA if missing),
 #'   suitable for [analyze_sequential_look()].
 #' @examples
-#' s <- generate_design_schedule(design_crossed(list()), 2, 2)
-#' log <- s$trials[c("schedule_id", "trial_id")]
-#' log$response <- c("1", "3", NA, "2")
+#' schedule <- generate_design_schedule(design_crossed(list()), 2, 2)
+#' responses <- schedule$trials[c("schedule_id", "trial_id")]
+#' responses$response <- c("1", "3", NA, "2")
 #' answers <- data.frame(item_id = 1:2, correct_response = c("1", "2"))
-#' score_schedule(s, log, answers, response_keys = 1:3)
+#' scored <- score_schedule(schedule, responses, answers, response_keys = 1:3)
+#' scored[c("trial_id", "item_id", "response", "y")]
+#' # A wrong key scores 0. A missing response keeps its trial row and y = NA.
 #' @export
 score_schedule <- function(schedule, responses, answer_key, look = NULL,
                            response_keys = NULL) {

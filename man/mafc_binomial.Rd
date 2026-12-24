@@ -2,7 +2,7 @@
 % Please edit documentation in R/utils_math.R
 \name{mafc_binomial}
 \alias{mafc_binomial}
-\title{Custom GLM Binomial Family with Lower Guessing Asymptote (m-AFC)}
+\title{Specify a Binary Model with a Fixed Guessing Floor}
 \usage{
 mafc_binomial(chance = 0)
 }
@@ -14,10 +14,16 @@ returns the standard logistic family, \code{stats::binomial("logit")}.}
 An object of class \code{"family"}.
 }
 \description{
+Use this family if the analysis explicitly models a lower limit on
+accuracy. Three response options alone do not establish that limit.
+For standard logistic regression use \code{\link[stats:binomial]{stats::binomial()}}.
+}
+\details{
 Constructs a \code{family} object compatible with \code{\link[stats:glm]{stats::glm()}} and
 \code{\link[lme4:glmer]{lme4::glmer()}} for binary responses with known lower asymptote \code{chance}.
 }
 \examples{
-family <- mafc_binomial(chance = 1/3)
-family$linkinv(0)
+three_choice <- mafc_binomial(chance = 1/3)
+# At a linear predictor of zero the probability is midway from 1/3 to 1.
+three_choice$linkinv(0)  # 2/3
 }

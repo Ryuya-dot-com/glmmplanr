@@ -1,0 +1,31 @@
+test_that("worker counts and generators are checked before simulation", {
+  d <- design_crossed(list(group = c("A","B")))
+  g <- calibrate_dgp(d, c(A = .5, B = .6), subj_sd = .6, item_sd = .4)
+  sp <- specify_target(g, "group")
+  for (w in list(0, 1.5, NA_real_, c(1, 2), TRUE)) {
+    expect_error(evaluate_design_point(sp, 12, 8, workers = w), "workers")
+    expect_error(validate_design_point(sp, 12, 8, workers = w), "workers")
+  }
+  expect_error(validate_design_point(sp, 12, 8, data_fn = identity, workers = 2), "workers")
+  expect_error(evaluate_design_point(sp, 12, 8, workers = 2, engine_use = "stan_hmc"), "workers")
+  expect_equal(point_workers(2L, 1L, sp$engine, NULL), 1L)
+})
+
+test_that("parallel replications retain order, RNG and checkpoint boundaries", {
+  skip_on_cran()
+  d <- design_crossed(list(group = c("A", "B")), items_per_subject = 6L, attrition = .08)
+  g <- calibrate_dgp(d, c(A = .5, B = .6), subj_sd = .6, item_sd = .4)
+  sp <- specify_target(g, "group", "pp", control = plan_control(stage = "target", prob_boot = 5))
+  run <- function(w, path = NULL) validate_design_point(
+    sp, 16L, 12L, nsim = 27L, seed = 1027L, checkpoint = path, workers = w,
+    keep_estimates = TRUE)
+  path <- tempfile()
+  on.exit(unlink(path, recursive = TRUE), add = TRUE)
+  set.seed(118L)
+  before <- .Random.seed
+  original <- run(1L)
+  expect_identical(run(2L, path), original)
+  expect_true(file.remove(file.path(path, "planned", "block-26.rds")))
+  expect_identical(run(1L, path), original)
+  expect_identical(.Random.seed, before)
+})

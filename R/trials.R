@@ -28,11 +28,17 @@
 #'   Position and lapse trends still span the session. See [check_order()].
 #' @return A specification to pass as `trial_process` to [calibrate_dgp()].
 #' @examples
-#' d <- design_crossed(list(condition = c("a","b")), order_seed = 42)
-#' g <- calibrate_dgp(d, c(.60,.70), chance = 1/3, subj_sd = .6, item_sd = .5,
-#'   trial_process = trial_process(linear = -.4, lapse = c(.01,.08)))
-#' s <- generate_design_schedule(d, 24, 16)
-#' predict(g, weights = cell_contrast_weights(d, "condition"), schedule = s)
+#' # What happens to the 10-point gain if attention declines across the test?
+#' des <- design_crossed(list(learning = c("incidental", "instruction")),
+#'                       order_seed = 42)
+#' fatigue <- trial_process(linear = -.4, lapse = c(.01, .08))
+#' dgp <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
+#'                      chance = 1/3, subj_sd = .8, item_sd = .6,
+#'                      trial_process = fatigue)
+#' schedule <- generate_design_schedule(des, 48, 24)
+#' w <- cell_contrast_weights(des, "learning")
+#' # Average over scheduled positions, including lapses. Compare with 10 points.
+#' 100 * predict(dgp, weights = w, schedule = schedule)
 #' @export
 trial_process <- function(linear = 0, quadratic = 0, position = c("relative","absolute"),
                           lapse = 0, lapse_prob = NULL, carryover = NULL, reset_by_block = FALSE) {
@@ -87,6 +93,10 @@ previous_cell <- function(tr, reset_by_block) {
 
 #' Inspect position balance and first-order transitions
 #'
+#' Does each condition occur equally often after each previous condition?
+#' Read the transition table from rows (previous) to columns (current).
+#' Check this if you expect an earlier trial to affect the next response.
+#'
 #' @param schedule A complete [generate_design_schedule()] result or the
 #'   schedule stored by `evaluate_design(type = "sequential")`.
 #' @param reset_by_block If TRUE, count each block start as having no
@@ -99,12 +109,15 @@ previous_cell <- function(tr, reset_by_block) {
 #'   cells may have structural zeros. These counts describe the schedule
 #'   and cannot establish that carryover occurs.
 #' @examples
-#' d <- design_crossed(list(method = c("A", "B")), order_seed = 2026,
-#'                     position_balance = TRUE, max_run = 2)
-#' check_order(generate_design_schedule(d, 48, 24))$transitions
-#' d <- design_crossed(list(method = c("A", "B")), order_seed = 2026,
-#'                     transition_balance = TRUE)
-#' check_order(generate_design_schedule(d, 48, 24))$transitions
+#' # Compare two order rules on the same study design.
+#' conditions <- list(learning = c("incidental", "instruction"))
+#' by_position <- design_crossed(conditions, order_seed = 2026,
+#'                               position_balance = TRUE, max_run = 2)
+#' by_transition <- design_crossed(conditions, order_seed = 2026,
+#'                                 transition_balance = TRUE)
+#' check_order(generate_design_schedule(by_position, 48, 24))$transitions
+#' check_order(generate_design_schedule(by_transition, 48, 24))$transitions
+#' # Compare the diagonal counts (repeats) with the off-diagonal counts (switches).
 #' @export
 check_order <- function(schedule, reset_by_block = FALSE) {
   if (!is.list(schedule) || !is.data.frame(schedule$trials))

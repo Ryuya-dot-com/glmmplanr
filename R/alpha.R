@@ -36,12 +36,14 @@
 #'   with independent simulation. Do not reuse the search as confirmation.
 #' @examples
 #' d <- design_crossed(list(method = c("A", "B")))
-#' g <- calibrate_dgp(d, c(.45,.55), subj_sd = .6, item_sd = .5)
+#' g <- calibrate_dgp(d, c(A = .45, B = .55), subj_sd = .6, item_sd = .5)
 #' sp <- specify_target(g, "method", "logit")
 #' # Illustrative limits and too few draws to confirm a threshold.
 #' v <- validate_design_point(sp, 24, 16, nsim = 6, keep_estimates = TRUE,
 #'   limits = c(min_valid_rate = .9, min_coverage = .925, max_null_detection = .075))
-#' compare_alpha(v, c(.025,.05,.10), beta_ratio = 4)
+#' # Aim for a miss rate four times the simulated false-positive rate.
+#' compare_alpha(v, c(.025, .05, .10), beta_ratio = 4)
+#' # Recheck the chosen threshold with independent simulations.
 #' @export
 compare_alpha <- function(object, alpha, beta_ratio = NULL, cost_ratio = NULL, prior_null = NULL) {
   if (!inherits(object, "glmmplanr_validation")) cli::cli_abort("Supply a fixed-design validation.")

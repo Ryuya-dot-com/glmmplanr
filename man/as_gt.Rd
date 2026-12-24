@@ -42,8 +42,11 @@ Conditional decisions require the minimum valid-fit rate even when the
 interval alone would pass.
 }
 \examples{
-# Create the five-replication demonstration plan from the optimizer help.
+# Reuse the two allocations from the vocabulary study.
 example("optimize_sample_size", package = "glmmplanr", local = environment(), echo = FALSE)
+# Read the search target alongside the uncertainty in power.
 table <- as_gt(plan)
-class(table)
+if (interactive()) print(table)
+# For the underlying numbers, use the plan directly.
+as.data.frame(plan)[c("n_subj", "n_item", "power_mc_lo", "power_mc_hi")]
 }

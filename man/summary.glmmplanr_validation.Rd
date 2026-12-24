@@ -21,7 +21,12 @@ scenario. \code{revise} indicates a failed check. \code{hold} indicates unresolv
 bounds, missing limits or unverified evidence with no established failure.
 \code{reason} lists outstanding checks. \code{target_evidence} gives the planned
 rates, counts, pointwise Monte Carlo intervals and thresholds used for
-the target. \code{next_step} suggests what to check first. No simulations are run.
+the target. \code{next_step} suggests what to check first. For an unresolved
+bound it gives an example budget that halves the maximum Wilson interval
+half-width at the same confidence level. The reference denominator is
+the requested simulation count. Coverage and conditional rates require
+valid fits, so more attempts may be needed. Fix the new budget in advance.
+No simulations are run.
 }
 \description{
 Review the evidence for a participant and item allocation
@@ -47,5 +52,8 @@ g <- dgp_from(from = "parameters", reference_data(kind = "study", "monaghan_2026
 sp <- specify_target(g, "mapping:training", scale = "logit")
 v <- validate_design_point(sp, 24, 12, nsim = 5L, seed = 914L,
   limits = c(min_valid_rate = .9, min_coverage = .925, max_null_detection = .075))
-summary(v)[c("target_evidence", "decision", "reason", "next_step")]
+# Use these fields in your report so that it reflects the current check.
+review <- summary(v)
+review[c("target_status", "decision", "reason")]
+writeLines(strwrap(review$next_step, width = 72))
 }

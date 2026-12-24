@@ -18,7 +18,9 @@ refit, or \code{"task"} for descriptive model fits for a given task.}
 A study reference or a data frame of task-specific assumptions.
 }
 \description{
-Choose a Source of Reference Assumptions
+Use a study reference to reproduce a particular model, or filter task
+summaries to find plausible inputs for a sensitivity analysis. Check how
+the responses were scored before transferring any values.
 }
 \details{
 The study ID is \code{"monaghan_2026"}. Choose \code{estimates = "reported"}
@@ -27,7 +29,26 @@ Use \code{reference_data(kind = "task")} to list task and format choices.
 Its \code{item_sd} describes between-item variation. Individual Rasch
 difficulties and booklet assignments require separate data.
 }
+\section{Study arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{reference_data(kind = "study", id, table = "S2", block = NULL,
+  language = c("bilingual", "monolingual"),
+  estimates = c("reported", "refit"))
+}\if{html}{\out{</div>}}
+}
+
+\section{Task arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{reference_data(kind = "task", task = NULL, format = NULL)
+}\if{html}{\out{</div>}}
+}
+
 \examples{
-reference_data(kind = "task", task = "3afc")
+# Compare candidate assumptions across three-choice tasks.
+head(reference_data(kind = "task", task = "3afc"))
+# Inspect the predicted probabilities from a published study.
 ref <- reference_data(kind = "study", id = "monaghan_2026")
+predict(dgp_from(from = "parameters", design = ref))
 }

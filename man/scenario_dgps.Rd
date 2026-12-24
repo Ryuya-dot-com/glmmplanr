@@ -49,6 +49,11 @@ as \code{effect}. See \code{\link[=cell_contrast_weights]{cell_contrast_weights(
 A named list of \code{"glmmplanr_dgp"} objects.
 }
 \description{
+Would a smaller gain or more variation among learners change your choice?
+Start with a calibrated model. Change one assumption at a time or supply
+named combinations in \code{cases}. Multiplying a zero slope SD leaves it zero.
+}
+\details{
 Creates a named list of calibrated \code{"glmmplanr_dgp"} scenarios (for example,
 conservative 5-point, standard 8-point, and optimistic 10-point improvements)
 that can be passed directly to \code{optimize_sample_size(..., scenarios = ...)}
@@ -56,11 +61,16 @@ to find both the standard-assumption optimum and the worst-case robust
 optimum along with the additional sample size required for robustness.
 }
 \examples{
-des <- design_crossed(list(condition = c("a", "b")))
-dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
-models <- scenario_dgps(dgp, "condition", c(smaller = 5, larger = 10))
-lapply(models, function(x) x$target_cell_probs)
-cases <- data.frame(scenario = c("small", "large"), difference_pp = c(5, 10),
-                    slope_multiplier = c(.5, 2))
-scenario_dgps(dgp, "condition", cases = cases)
+des <- design_crossed(list(learning = c("incidental", "instruction")),
+                      allocation = "latin_square")
+# Start with nonzero slope SDs so that the multiplier changes them.
+dgp <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
+                     chance = 1/3, subj_sd = .8, item_sd = .6,
+                     slope_sd_ratio = .35)
+cases <- data.frame(scenario = c("planned", "smaller_gain", "more_variation"),
+                    difference_pp = c(10, 5, 10), slope_multiplier = c(1, 1, 2))
+models <- scenario_dgps(dgp, "learning", cases = cases)
+lapply(models, predict)
+# The first and third gains match. Compare the slope SDs separately.
+lapply(models, function(x) x$tau_subj)
 }

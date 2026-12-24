@@ -4,28 +4,135 @@
 \name{glmmplanr-package}
 \alias{glmmplanr}
 \alias{glmmplanr-package}
-\title{glmmplanr: Two-Dimensional Sample Size Planning for Crossed Binary GLMMs}
+\title{Start Here for a Vocabulary Test with One Final Analysis}
 \description{
-Helps researchers choose how many participants and items to sample for studies with binary responses, including yes or no judgments and forced-choice accuracy. Uses crossed generalized linear mixed models (GLMMs) and explanatory item response models (Westfall et al. (2014) \doi{10.1037/xge0000014}, De Boeck et al. (2011) \doi{10.18637/jss.v039.i12}). Converts expected probabilities, published coefficients or pilot estimates into simulation inputs. Compares designs by power, interval width, coverage and estimation failures, with Monte Carlo uncertainty intervals (Morris et al. (2019) \doi{10.1002/sim.8086}). Supports incomplete item banks, questions grouped by passage, interim analyses, Rasch calibration and planning for independent studies. Exports trial schedules for 'jsPsych', 'PsychoPy' and 'PCIbex'.
+How many learners and words do you need to detect a gain from 60\% to
+70\% correct? After loading the package, run \code{example("glmmplanr")}.
+This three-choice test compares instruction with incidental learning
+\strong{once, after recruitment ends}. Compare two ways of collecting
+1,152 responses, then check which fits a 48-learner recruitment limit.
+
+\strong{Checking one allocation?} Run \code{example("validate_design_point")}.
+It starts with ranges of accuracy across people and words and checks
+the number of responses per learner before fitting. You can skip the
+search when you already know the participant and item counts.
+
+\strong{Planning interim analyses?} If you might stop recruitment early,
+see \code{vignette("sequential-word-learning", package = "glmmplanr")}.
+That study compares retrieval practice with restudy and requires both
+detection and precision at the same analysis.
 }
 \details{
-A data-generating process (DGP) describes the responses you expect to
-observe. To plan participant and item counts, start with \code{\link[=design_crossed]{design_crossed()}}. Supply expected response probabilities with
-\code{\link[=calibrate_dgp]{calibrate_dgp()}}, published coefficients with \code{dgp_from(from = "parameters")},
-or pilot responses with \code{dgp_from(from = "pilot")}. Inspect the resulting
-probabilities with \code{\link[=check_dgp]{check_dgp()}}.
+The package plans studies with binary responses using generalized
+linear mixed models (GLMMs) that account for differences among
+participants and items.
 
-Define the effect and success criterion with \code{\link[=specify_target]{specify_target()}}.
-Compare allocations with \code{\link[=optimize_sample_size]{optimize_sample_size()}} and check the selected
-design with fresh simulations using \code{\link[=validate_design_point]{validate_design_point()}}. For a
-range of plausible effects, see the experimental \code{\link[=plan_effect_range]{plan_effect_range()}}.
+\strong{Start with the information you have}
+\itemize{
+\item Expected accuracy in each condition. Use \code{\link[=design_crossed]{design_crossed()}} to say
+who sees which items and \code{\link[=calibrate_dgp]{calibrate_dgp()}} to specify the probabilities.
+A data-generating process (DGP) is the model used to simulate responses.
+\item Published coefficients, pilot trials or a fitted model. Use
+\code{\link[=dgp_from_parameters]{dgp_from_parameters()}}, \code{\link[=dgp_from_pilot]{dgp_from_pilot()}} or \code{\link[=dgp_from_fit]{dgp_from_fit()}},
+respectively. See \code{\link[=dgp_from]{dgp_from()}} to compare their arguments.
+Use \code{\link[=check_dgp]{check_dgp()}} to inspect the implied probabilities.
+\item A Rasch calibration question. See \code{\link[=plan_rasch]{plan_rasch()}} for a fixed bank or
+a sample of new items.
+}
 
-For Rasch calibration of a known list of items, use \code{plan_rasch(bank = "fixed")}.
-For new samples of both people and items, use \code{plan_rasch(bank = "sampled")}.
+\strong{Decide what the evidence supports}
 
-See \code{vignette("planning-workflows", package = "glmmplanr")} for worked
-examples and \code{vignette("validation-and-scope", package = "glmmplanr")}
-for the evidence behind each method.
+Power is the chance of detecting the planned effect when it is present.
+A false positive is a detection when the true effect is zero.
+Coverage is the proportion of intervals containing the true effect.
+Monte Carlo intervals show how precisely the simulation estimates a rate.
+\enumerate{
+\item Use \code{\link[=specify_target]{specify_target()}} to state the comparison, scale and goal.
+Print it to check the sign and the assumptions.
+\item If choosing among allocations, use \code{\link[=optimize_sample_size]{optimize_sample_size()}}.
+A search pass concerns the specified target only.
+\item Choose validation limits in advance. Run \code{\link[=validate_design_point]{validate_design_point()}}
+with a fresh seed. Read the overall decision before recommending
+recruitment. A hold can reflect uncertainty in the simulation itself.
+}
+
+\strong{Reporting a decision}
+
+Use \code{summary(check)$decision} in tables and \code{\link[=report_plan]{report_plan()}} on the
+complete check for text. Regenerate both from the current result
+when the study or limits change. A search result alone cannot tell
+you whether the validation limits were met.
+
+For a range of plausible effects, see the experimental \code{\link[=plan_effect_range]{plan_effect_range()}}.
+For worked examples, see \code{vignette("planning-workflows", package = "glmmplanr")}.
+For the evidence behind each method, see
+\code{vignette("validation-and-scope", package = "glmmplanr")}.
+}
+\examples{
+# One final analysis of instruction versus incidental learning.
+# Can we detect a 10-point gain if we can recruit at most 48 learners?
+max_learners <- 48L
+# Both options require 1,152 responses. Each learner answers each word once.
+des <- design_crossed(list(learning = c("incidental", "instruction")),
+                      allocation = "latin_square")
+allocations <- data.frame(n_subj = c(48, 72), n_item = c(24, 16))
+burden <- summary(des, allocations = allocations)
+burden[c("n_subj", "n_item", "trials_per_subject", "scheduled")]
+eligible <- subset(burden, n_subj <= max_learners)
+eligible[c("n_subj", "n_item", "trials_per_subject")]
+# If there is also a 20-question limit, check both constraints together.
+subset(eligible, trials_per_subject <= 20, select = c(n_subj, n_item))
+# An empty table means neither option meets both limits.
+
+# Illustrative assumptions for a three-choice test.
+# The effect is constant on the adjusted logit scale in this example.
+dgp <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
+                     chance = 1/3, subj_sd = .8, item_sd = .6,
+                     slope_sd_ratio = 0)
+predict(dgp)
+
+# Instruction minus incidental learning, in percentage points.
+spec <- specify_target(dgp, "learning", scale = "pp",
+                       minimum = c(detection = .80),
+                       prob_se_method = "joint_delta")
+print(spec)
+
+# A short search checks the 80\% power target only.
+plan <- optimize_sample_size(
+  spec, allocations = allocations, nsim_final = 40L, seed = 417L,
+  workers = 1L, verbose = FALSE,
+  control = plan_control(stage = "search", nsim_sensitivity = 0L)
+)
+candidates <- as.data.frame(plan)
+with(candidates, data.frame(n_subj, n_item, power, power_mc_lo, power_mc_hi,
+                            search_target = decision_status))
+
+# For the recruitment limit alone, check the only eligible pair.
+# Set the limits and simulation count before checking. Use a fresh seed.
+if (nrow(eligible) == 0L) stop("Neither option fits the recruitment limit.")
+if (nrow(eligible) > 1L) stop("Choose one feasible pair to check first.")
+summary(spec, nsim = 500L)  # Planned studies and extra refits
+check <- validate_design_point(
+  spec, n_subj = eligible$n_subj, n_item = eligible$n_item,
+  nsim = 500L, seed = 1301L,
+  limits = c(min_valid_rate = .90, min_coverage = .925,
+             max_null_detection = .075)
+)
+print(check)
+# Read the overall decision from the current result, even after changing inputs.
+review <- summary(check)
+review[c("n_subj", "n_item", "target_status", "decision", "reason")]
+writeLines(strwrap(review$next_step, width = 72))
+# Generate the methods and decision text directly from the check.
+study_report <- report_plan(check, print_output = FALSE)
+# Use writeLines(study_report) to read the full report.
+# A power target can pass while the false-positive rate remains uncertain.
+# Check plausible variation in effects across learners and words, too.
+}
+\references{
+Westfall et al. (2014), \doi{10.1037/xge0000014}.
+De Boeck et al. (2011), \doi{10.18637/jss.v039.i12}.
+Morris et al. (2019), \doi{10.1002/sim.8086}.
 }
 \seealso{
 Useful links:

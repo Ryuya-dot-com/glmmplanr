@@ -68,9 +68,17 @@ can resolve the target before making a study decision.
 }
 
 \examples{
-# Create the five-replication demonstration plan from the optimizer help.
+# Reuse the two allocations from the vocabulary study.
 example("optimize_sample_size", package = "glmmplanr", local = environment(), echo = FALSE)
-more <- update(plan, action = "topup", nsim_extra = 5L, workers = 1L, verbose = FALSE)
+# Start with a budget too small to settle the power target.
+initial <- optimize_sample_size(
+  spec, allocations = allocations, nsim_final = 5L, seed = 417L,
+  workers = 1L, verbose = FALSE,
+  control = plan_control(stage = "search", nsim_sensitivity = 0L)
+)
+as.data.frame(initial)[c("n_subj", "n_item", "nsim", "decision_status")]
+more <- update(initial, action = "topup", nsim_extra = 40L, workers = 1L,
+               verbose = FALSE)
 more$verified[c("n_subj", "n_item", "nsim", "decision_status")]
 }
 \keyword{internal}

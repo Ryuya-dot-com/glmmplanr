@@ -1,14 +1,26 @@
-#' Specify a Target for Detection, Precision or ROPE Exclusion
+#' Choose the Effect, Its Scale and the Study Goal
 #'
-#' Defines the inferential or precision objective (statistical power, AIPE
-#' confidence/credible interval width, joint power + precision, or ROPE
-#' exclusion) on either the conditional log-odds (`"logit"`) scale or the
-#' substantive response-probability difference (`"pp"` percentage points /
-#' `"prob"`) scale, along with the estimation backend, estimation-failure
-#' accounting policy, and Monte Carlo uncertainty confidence level.
+#' @description
+#' To detect an increase from 60% to 70% correct, use
+#' `specify_target(dgp, "learning", scale = "pp", minimum = c(detection = .80))`.
+#' Here `"learning"` is the factor in the design, 10 percentage points is
+#' the assumed effect, and 80% is the desired power.
 #'
-#' For a population difference such as 60% versus 70%, choose `scale = "pp"`
-#' (10 percentage points). The default targets a conditional logit coefficient.
+#' Print the target before simulating. Check which condition is subtracted
+#' and which scale is tested. The default `"logit"` targets a conditional
+#' coefficient. An interaction on that scale can exist even when both
+#' conditions show the same gain in percentage points.
+#'
+#' Interested in the difference **at one week**? Give the two week
+#' cells weights -1 and +1 and the immediate cells weight 0.
+#' Run `example("specify_target")` for a two-condition example followed
+#' by a comparison at one week.
+#'
+#' @details
+#' You can plan for detection, a narrow interval, both requirements, or
+#' exclusion of a range of negligible effects. For probability differences,
+#' express the same gain as 10 on the `"pp"` scale or 0.10 on the `"prob"` scale.
+#'
 #' For an initial grid search, set `prob_se_method = "joint_delta"`.
 #' A surrogate search uses this approximation automatically for screening.
 #' In either search, verification with the default bootstrap can take 99 refits
@@ -16,12 +28,14 @@
 #' specify the final method and call [validate_design_point()] with a fresh seed.
 #' [formula()] and [family()] give the planned model structure and analysis link.
 #'
+#' For a two-by-two interaction, compare the two simple differences in
+#' percentage points. Equal differences can coexist with a nonzero logit
+#' interaction. Choose `scale = "pp"` for a difference of accuracy differences.
 #' Print the specification before running a search. Check which cells enter
 #' the comparison, its sign, the interval level, and the uncertainty method.
 #' At a single occasion, give the two cells weights +1 and -1 and set all
 #' other weights to zero. A method coefficient can instead average across
 #' occasions or refer to the baseline occasion, depending on the coding.
-#'
 #' @param dgp A `"glmmplanr_dgp"` object produced by [calibrate_dgp()].
 #' @param effect Character string naming the focal fixed effect (e.g.,
 #'   `"exposure"`, `"spacing"`, or `"exposure:spacing"`). Both factor-level term
@@ -74,8 +88,9 @@
 #'   probability `0..1` when `scale = "prob"`).
 #' @param alpha Two-sided significance level / `1 - conf_level` (default `0.05`).
 #' @param engine Primary estimation backend: `"bayes_laplace"` (default,
-#'   built-in regularized C++ Laplace engine supporting both ordinary binary
-#'   logit and `chance > 0` links), `"cpp_laplace"`, `"lme4"`, `"lme4_fast"`,
+#'   a regularized Laplace approximation for planning, without posterior
+#'   sampling). The built-in C++ engine supports both ordinary binary
+#'   logit and `chance > 0` links. Other choices are `"cpp_laplace"`, `"lme4"`, `"lme4_fast"`,
 #'   `"glmmTMB"`, or `"stan_hmc"`. Optional external backends
 #'   (`"glmmTMB"`, `"stan_hmc"`) abort rather than silently falling back if
 #'   unavailable or incompatible with `chance > 0`, ensuring numerical
@@ -114,13 +129,42 @@
 #' @param reporting Optional named list of protocol descriptions (one string
 #'   per field) for the future evidence synthesis. See [synthesis_effect()]
 #'   for field names. These descriptions accompany the numerical specification.
-#' @return An S3 object of class `"glmmplanr_spec"`.
+#' @return An S3 object of class `"glmmplanr_spec"`. Use `print(spec)` to
+#'   check the comparison. For a [workload preview][summary.glmmplanr_spec],
+#'   pass a positive planned count to `summary(spec, nsim = 500)`. Neither
+#'   command runs the simulations.
 #' @examples
-#' des <- design_crossed(list(condition = c("a", "b")))
-#' dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
-#' spec <- specify_target(dgp, "condition", scale = "pp", minimum = c(precision = .95),
-#'                        ci_width = 12)
-#' spec$true_effect_target
+#' des <- design_crossed(list(learning = c("incidental", "instruction")),
+#'                       allocation = "latin_square")
+#' dgp <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
+#'                      chance = 1/3, subj_sd = .8, item_sd = .6,
+#'                      slope_sd_ratio = 0)
+#' spec <- specify_target(dgp, "learning", scale = "pp",
+#'                        minimum = c(detection = .80),
+#'                        prob_se_method = "joint_delta")
+#' print(spec)
+#' # Expect instruction minus incidental learning, +10 percentage points.
+#' # Enter the planned count per condition. This preview fits no models.
+#' summary(spec, nsim = 500L)
+#' # Next, compare allocations with optimize_sample_size().
+#'
+#' # A separate study. Each word is tested either now or after one week.
+#' timing <- design_crossed(list(method = c("A", "B"), time = c("now", "week")))
+#' timed <- calibrate_dgp(timing, c(A_now = .45, A_week = .52,
+#'                                  B_now = .71, B_week = .60),
+#'                        subj_sd = .6, item_sd = .4)
+#' week <- c(A_now = 0, A_week = -1, B_now = 0, B_week = 1)
+#' # B minus A is 8 points at one week but 17 points averaged across times.
+#' 100 * predict(timed, weights = week)
+#' 100 * predict(timed, weights = cell_contrast_weights(timing, "method"))
+#' # Aim for a 95% interval with half-width at most 6 points in 90% of studies.
+#' weekly <- specify_target(
+#'   timed, "method", scale = "pp", alpha = .05,
+#'   minimum = c(precision = .90), ci_width = 2 * 6,
+#'   control = plan_control(stage = "target", contrast_weights = week)
+#' )
+#' print(weekly)
+#' # This sets a full-width target. Check its attainment for a chosen design.
 #' @export
 specify_target <- function(
   dgp,
@@ -137,6 +181,8 @@ specify_target <- function(
   reporting = NULL,
   ..., minimum = NULL
 ) {
+  if ("prob_boot" %in% ...names())
+    cli::cli_abort("Set the number of draws with {.code control = plan_control(stage = 'target', prob_boot = 99L)}. Specify {.arg prob_se_method} here.")
   if (...length()) cli::cli_abort("Name {.arg minimum} and remove unused arguments.")
   if (!inherits(dgp, "glmmplanr_dgp")) {
     cli::cli_abort("{.arg dgp} must be a {.cls glmmplanr_dgp} object.")
@@ -448,6 +494,42 @@ comparison_label <- function(w) {
   paste(group(pos), "minus", group(neg))
 }
 
+# Simple differences are meaningful here only for an ordinary 2 by 2 contrast.
+target_cells <- function(x) {
+  d <- x$dgp$design
+  if (d$n_cells > 8L || !is.null(x$dgp$trial_process)) return(NULL)
+  p <- 100 * dgp_cell_probabilities(x$dgp, x$prob_estimand)
+  cells <- paste(sprintf("%s %.2f%%", d$cells$cell_name, p), collapse = ", ")
+  out <- sprintf("Cell probabilities (%s) %s", x$prob_estimand, cells)
+  if (length(d$factors) != 2L || any(lengths(d$factors) != 2L) ||
+      !grepl(":", x$effect_col, fixed = TRUE)) return(out)
+
+  # Map by levels, independently of the order of rows in the design.
+  a <- d$factors[[1L]]
+  b <- d$factors[[2L]]
+  id <- match(as.character(d$cells[[1L]]), a) + 2L * (match(as.character(d$cells[[2L]]), b) - 1L)
+  idx <- order(id)
+  if (any(abs(x$contrast_weights[idx] - c(1, -1, -1, 1)) > 1e-10)) return(out)
+  delta <- p[idx[c(2L, 4L)]] - p[idx[c(1L, 3L)]]
+  delta[abs(delta) < 1e-10] <- 0
+  c(out, sprintf("%s minus %s at %s %+.2f pp and at %s %+.2f pp.",
+                 a[2L], a[1L], b[1L], delta[1L], b[2L], delta[2L]),
+    sprintf("Difference of differences (%s minus %s) %+.2f pp. Conditional interaction %+.4f logit.",
+            b[2L], b[1L], x$true_prob_diff_pp, x$true_beta),
+    if (x$scale == "logit") "This test targets the logit coefficient. For accuracy differences choose scale = 'pp'.")
+}
+
+slope_note <- function(x) {
+  d <- x$dgp$design
+  if (has_random_slopes(x$dgp)) {
+    if (x$analysis_re == "intercept_only")
+      return("The simulated effects vary across units. The analysis omits those slopes. Check false positives and coverage.")
+  } else if (ncol(d$Z_subj_cells) > 1L || ncol(d$Z_item_cells) > 1L) {
+    return("No random slopes are simulated. Check plausible variation in effects across participants or items.")
+  }
+  NULL
+}
+
 #' @rdname print.glmmplanr_design
 #' @export
 print.glmmplanr_spec <- function(x, ...) {
@@ -500,8 +582,15 @@ print.glmmplanr_spec <- function(x, ...) {
     weights <- paste(sprintf("%s = %g", names(x$contrast_weights), x$contrast_weights), collapse = ", ")
     cli::cli_text("Cell weights: {weights}")
   }
+  for (line in c(target_cells(x), slope_note(x))) cli::cli_text("{line}")
+  if (x$criterion %in% c("power", "both", "joint") &&
+      identical(detection_label(x), "Type I error"))
+    crit_desc <- "Zero effect. Detection measures false positives. Specify a nonzero effect for power."
   cli::cli_text("Study interval: {signif(100 * (1 - x$alpha), 6)}% | Goal: {crit_desc}")
   cli::cli_text("{analysis_description(x)}")
+  if (prob && x$prob_estimand == "marginal" && x$engine != "stan_hmc" &&
+      identical(x$prob_se_method, "bootstrap"))
+    cli::cli_text("Preview validation work before fitting with {.code summary(spec, nsim = 500L)}.")
   denominator <- if (x$failure_policy == "conditional") "valid fits only" else "all simulations"
   cli::cli_text("Rate denominator: {denominator} | Monte Carlo confidence: {signif(x$mc_conf_level * 100, 6)}%")
   cli::cli_text("Screening engine: {x$stage1_engine}")

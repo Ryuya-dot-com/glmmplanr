@@ -20,7 +20,10 @@ regularized. With \code{"sampled"} both people and items are sampled.}
 A Rasch precision plan for the specified sampling scope.
 }
 \description{
-Plan Rasch Precision for a Fixed Bank or New Samples of Items
+Are you calibrating the same bank each time? Choose \code{bank = "fixed"}.
+If you would draw a new set of items for the next study, choose
+\code{bank = "sampled"}. Decide whether precision must hold on average or
+for every item before specifying \code{max_error}.
 }
 \details{
 For a fixed bank supply one Rasch difficulty in logits per item.
@@ -32,10 +35,41 @@ The \code{difficulty} target uses root mean square error across items.
 This draw can produce different item sets from a study with fixed booklets.
 Check \code{summary(generate_design_schedule(...))} before running the plan.
 }
+\section{Fixed arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{plan_rasch(bank = "fixed", item_difficulties, n_subj, max_error,
+  person_sd = 0.8, items_per_subject = NULL, item_seed = 1L, attrition = 0,
+  participant_dropout = 0, method = c("fixed_item", "random_item"),
+  engine = c("auto", "mml", "tam", "cpp_laplace", "lme4"), assurance = 0.80,
+  nsim = 200L, seed = 2026L, mc_conf_level = 0.95, workers = 1L,
+  parallel_backend = c("auto", "mirai", "multicore", "sequential"),
+  verbose = FALSE, scale_link = NULL)
+}\if{html}{\out{</div>}}
+}
+
+\section{Sampled arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{plan_rasch(bank = "sampled", dgp, designs, max_error, assurance = 0.80,
+  nsim = 200L, seed = 2026L, mc_conf_level = 0.95,
+  engine = c("cpp_laplace", "lme4"), workers = 1L,
+  parallel_backend = c("auto", "mirai", "multicore", "sequential"),
+  verbose = FALSE, scale_link = NULL)
+}\if{html}{\out{</div>}}
+}
+
 \examples{
-d <- design_crossed(list(), allocation = "crossed", items_per_subject = 30)
-summary(generate_design_schedule(d, 100, 50))
-x <- plan_rasch(bank = "fixed", item_difficulties = seq(-1, 1, length.out = 6),
-                n_subj = 24, max_error = c(difficulty = .8), nsim = 2)
-summary(x)
+# Each of 24 examinees answers all six fixed items.
+difficulties <- seq(-1, 1, length.out = 6)
+design <- design_crossed(list(), allocation = "crossed")
+summary(generate_design_schedule(design, 24, length(difficulties)))
+
+# The error limit is 0.8 logits for the root mean square across the bank.
+# Use difficulty_max_abs_error to limit the largest individual error.
+plan <- plan_rasch(bank = "fixed", item_difficulties = difficulties,
+                   n_subj = 24, max_error = c(difficulty = .8), nsim = 5)
+summary(plan)
+# Five replications illustrate the columns. Inspect the interval before
+# drawing conclusions about the probability of meeting the error limit.
 }

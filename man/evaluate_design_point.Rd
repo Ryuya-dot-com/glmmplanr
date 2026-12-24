@@ -15,7 +15,9 @@ evaluate_design_point(
   data_fn = NULL,
   verbose = FALSE,
   true_target = NULL,
-  keep_estimates = FALSE
+  keep_estimates = FALSE,
+  checkpoint = NULL,
+  workers = 1L
 )
 }
 \arguments{
@@ -65,6 +67,22 @@ truth-dependent diagnostics (\code{coverage}, \code{prob_coverage}, \code{bias},
 \item{keep_estimates}{If TRUE, retain each target estimate, standard
 error and validity flag in the \code{estimates} attribute. Fixed-design
 validation stores these by condition in its settings for \code{\link[=compare_alpha]{compare_alpha()}}.}
+
+\item{checkpoint}{Optional directory for a single run. By default no
+files are written. With the built-in data generator and \code{bayes_laplace}
+or \code{cpp_laplace}, completed groups of 25 simulations and the final
+partial group are saved. Rerun the same call with the same directory
+to resume. Use a new directory for each independent run. Only read
+your own trusted checkpoints. Keep the same R and package build.}
+
+\item{workers}{Positive integer. By default one process runs the
+replications in order. For built-in simulations with \code{bayes_laplace},
+\code{cpp_laplace}, \code{lme4} or \code{lme4_fast}, set \code{workers = 2L} to split
+replications across two local R processes using mirai. Each needs
+memory for its own study and model. Short runs can take longer.
+Use one worker for a custom generator, other engines or an outer
+parallel loop. Replication seeds and checkpoint blocks are independent
+of the worker count.}
 }
 \value{
 A single-row \code{data.frame} summarizing all evaluation and diagnostic
@@ -85,6 +103,11 @@ gives the largest observed response count for an all-correct or
 all-incorrect unit (0 if absent). See \code{\link[=response_patterns]{response_patterns()}} for unit counts.
 }
 \description{
+How often would one allocation detect the planned effect? This evaluates
+one generating condition. For a separate false-positive check and an
+overall decision, use \code{\link[=validate_design_point]{validate_design_point()}}.
+}
+\details{
 Simulate \code{nsim} studies at fixed participant and item counts. Compare
 rates based on all attempts (\verb{effective_*}) with those based on valid
 fits (\verb{conditional_*}). Inspect estimation failures and Monte Carlo
@@ -92,10 +115,17 @@ intervals before interpreting power or precision. For separate checks
 under the planned effect and the null, see \code{\link[=validate_design_point]{validate_design_point()}}.
 }
 \examples{
-des <- design_crossed(list(condition = c("a", "b")))
-dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
-spec <- specify_target(dgp, "condition", criterion = "power", engine = "bayes_laplace")
-# Small run to inspect the output.
-r <- evaluate_design_point(spec, 16, 8, nsim = 5L)
-r[c("nsim", "n_valid", "power")]
+des <- design_crossed(list(learning = c("incidental", "instruction")),
+                      allocation = "latin_square")
+dgp <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
+                     chance = 1/3, subj_sd = .8, item_sd = .6,
+                     slope_sd_ratio = 0)
+spec <- specify_target(dgp, "learning", scale = "pp",
+                       minimum = c(detection = .80),
+                       prob_se_method = "joint_delta")
+result <- evaluate_design_point(spec, n_subj = 48, n_item = 24,
+                                nsim = 40L, stream_seeds = 417L)
+result[c("nsim", "n_valid", "power", "power_mc_lo", "power_mc_hi")]
+# The interval describes uncertainty in simulated power. It is not
+# an interval for the 10-point gain itself.
 }

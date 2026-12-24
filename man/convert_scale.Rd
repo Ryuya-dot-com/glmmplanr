@@ -20,9 +20,42 @@ See \link[=mafc_qlogis]{response link}, \link[=prob_range_to_sd]{range to SD} an
 A numeric vector on the requested scale.
 }
 \description{
-Convert Conditional Logits, Probabilities and Random-Effect Ranges
+Convert a probability for a given participant and item to the model's
+linear predictor, or reverse that conversion. For averages over learners
+and words with random effects, use \code{\link[=calibrate_dgp]{calibrate_dgp()}}.
 }
+\section{Logit arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{convert_scale(to = "logit", p, chance = 0)
+}\if{html}{\out{</div>}}
+}
+
+\section{Probability arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{convert_scale(to = "probability", eta, chance = 0)
+}\if{html}{\out{</div>}}
+}
+
+\section{SD arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{convert_scale(to = "sd", prob_range, chance = 0, ci_level = 0.95)
+}\if{html}{\out{</div>}}
+}
+
+\section{Range arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{convert_scale(to = "range", sd, intercept = 0, chance = 0, ci_level = 0.95)
+}\if{html}{\out{</div>}}
+}
+
 \examples{
-eta <- convert_scale(to = "logit", p = .7, chance = 1/3)
+# A three-choice model with a fixed one-third guessing floor
+eta <- convert_scale(to = "logit", p = .70, chance = 1/3)
+eta
+# Use the same floor to recover the original 70\% probability.
 convert_scale(to = "probability", eta = eta, chance = 1/3)
 }

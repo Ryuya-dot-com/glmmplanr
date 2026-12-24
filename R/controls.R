@@ -153,7 +153,7 @@ target_control <- function(
   analysis_link <- match.arg(analysis_link)
 
   if (!is.null(contrast_weights)) {
-    if (!is.numeric(contrast_weights) || length(contrast_weights) < 1L || any(!is.finite(contrast_weights))) {
+    if (!is.numeric(contrast_weights) || !is.null(dim(contrast_weights)) || length(contrast_weights) < 1L || any(!is.finite(contrast_weights))) {
       cli::cli_abort("{.arg contrast_weights} must be a finite numeric vector.")
     }
     if (!any(abs(contrast_weights) > 0)) {

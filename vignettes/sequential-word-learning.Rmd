@@ -1,5 +1,5 @@
 ---
-title: "A three-choice word-learning study from planning to the stopping decision"
+title: "Interim analyses and early stopping in a vocabulary study"
 output:
   rmarkdown::html_vignette:
     toc: true
@@ -8,7 +8,7 @@ output:
     includes:
       after_body: article.inc
 vignette: >
-  %\VignetteIndexEntry{A three-choice word-learning study from planning to the stopping decision}
+  %\VignetteIndexEntry{Interim analyses and early stopping in a vocabulary study}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -28,6 +28,14 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 </div>
 </nav>
 ```
+
+**Will you analyse the data only once, after recruitment ends?** For the
+introductory three-choice test comparing instruction with incidental
+learning, load `glmmplanr` and run `example("glmmplanr")`.
+
+**Will you decide whether to stop after 16, 32 or 48 learners?** Continue
+here for a comparison of retrieval practice with restudy. The stopping
+rule and the assumptions about fatigue change which results apply.
 
 ## Defining the decision
 
@@ -112,6 +120,12 @@ Under this asymmetric carryover assumption, the difference averaged over the sch
 The remainder of this walkthrough returns to the baseline model `g` without carryover.
 
 ## Evaluating the sequential design
+
+At each planned analysis, the adjusted interval must exclude zero and
+have a full width of at most 16 percentage points for the study to stop
+with success. The 80% goal describes the proportion of simulated studies
+that should succeed under the planned effect. Each real analysis uses
+the interval rule.
 
 The small runs below (`nsim_final = 6` and `nsim = 12`) illustrate the workflow. Before finalizing a protocol, simulate the full stopping rule under both the null and the planned effect. Choose enough replications for the Monte Carlo intervals to resolve your decision limits. A fixed-sample check alone cannot establish the performance of an interim rule.
 

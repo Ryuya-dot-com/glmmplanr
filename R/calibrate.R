@@ -1,5 +1,18 @@
-#' Calibrate Conditional GLMM Parameters from Marginal Probabilities and m-AFC Guessing
+#' Build a Response Model from Expected Accuracy
 #'
+#' @description
+#' Enter average probabilities such as `0.60` and `0.70` for 60% and 70%.
+#' Use the names in `design$cells$cell_name`. Check the mapping with
+#' `predict(dgp)`, then choose a comparison with [specify_target()].
+#'
+#' A three-choice test can use `chance = 1/3` if the planned model includes
+#' that fixed guessing floor. For ordinary logistic regression use `chance = 0`.
+#' The example assumes no random slopes. Check plausible variation in the
+#' effect across learners and words before adopting a design.
+#'
+#' Run `example("calibrate_dgp")` to check the two probabilities.
+#'
+#' @details
 #' Numerically inverts researcher-specified marginal cell response probabilities
 #' \eqn{P(Y = 1 \mid X)} into data-generating conditional fixed-effect
 #' coefficients \eqn{\beta} on the guessing-adjusted logit scale using
@@ -10,15 +23,15 @@
 #'
 #' The reduction to a single normal variance per cell is exact. The integral
 #' is evaluated numerically and checked against adaptive integration.
-#'
 #' @param design A `"glmmplanr_design"` object created by [design_crossed()].
 #' @param trial_process Optional [trial_process()] for simulation. With this
 #'   option, inputs and prior checks describe attentive responses at position
 #'   one. Use [predict.glmmplanr_dgp()] with a schedule for the actual contrast.
 #' @param cell_probs Numeric vector of target marginal accuracy probabilities
-#'   (one per design cell), strictly inside `(chance, 1)`. Strongly recommended
-#'   to pass a named vector whose names match factor level combinations joined
-#'   by `"_"` or `":"` (e.g., `c(incidental_massed = 0.50, ...)`).
+#'   (one per design cell), strictly inside `(chance, 1)`. Use the names in
+#'   `design$cells$cell_name` (e.g., `c(incidental_massed = 0.50, ...)`).
+#'   Unnamed vectors must follow that exact order. Matrices and arrays are
+#'   rejected. Check the mapping with `predict()` before setting a target.
 #' @param chance Guessing probability (lower asymptote \eqn{g \in [0, 1)},
 #'   default `0`). Use `0` for an ordinary binary logit model -- including
 #'   recall, production, yes/no or old/new judgments (even though there are two
@@ -58,28 +71,20 @@
 #'   predictive check results.
 #'
 #' @examples
-#' des <- design_crossed(
-#'   factors = list(
-#'     exposure = c("incidental", "intentional"),
-#'     spacing  = c("massed", "distributed")
-#'   ),
-#'   allocation = "latin_square"
-#' )
-#' dgp <- calibrate_dgp(
-#'   des,
-#'   cell_probs = c(
-#'     incidental_massed       = 0.50,
-#'     incidental_distributed  = 0.60,
-#'     intentional_massed      = 0.65,
-#'     intentional_distributed = 0.80
-#'   ),
-#'   chance          = 1 / 3,
-#'   subj_prob_range = c(0.40, 0.85),
-#'   item_prob_range = c(0.45, 0.88),
-#'   slope_sd_ratio  = 0.35,
-#'   corr_structure  = 0.20
-#' )
-#' print(dgp)
+#' des <- design_crossed(list(learning = c("incidental", "instruction")),
+#'                       allocation = "latin_square")
+#' # The SDs describe differences among learners and words on the logit scale.
+#' dgp <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
+#'                      chance = 1/3, subj_sd = .8, item_sd = .6,
+#'                      slope_sd_ratio = 0)
+#' predict(dgp)
+#' # The expected gain is 70% minus 60%, or 10 percentage points.
+#' # Compare a model with varying effects. The ratio is illustrative.
+#' varying <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
+#'                          chance = 1/3, subj_sd = .8, item_sd = .6,
+#'                          slope_sd_ratio = .35)
+#' predict(varying)
+#' # The same average probabilities can coexist with different slope SDs.
 #' @export
 calibrate_dgp <- function(
   design,
@@ -730,9 +735,15 @@ compute_prior_predictive_check <- function(dgp, n_draws = 4000L, seed = 1L) {
 #'   `plot(dgp)` returns the prior-predictive plot. `plot(check)` retrieves
 #'   the figure already stored in a diagnostic created with `plot = TRUE`.
 #' @examples
-#' des <- design_crossed(list(condition = c("a", "b")))
-#' dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
-#' summary(dgp)$cell_diagnostics[c("cell", "quad_prob", "conditional_prob")]
+#' des <- design_crossed(list(learning = c("incidental", "instruction")),
+#'                       allocation = "latin_square")
+#' dgp <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
+#'                      chance = 1/3, subj_sd = .8, item_sd = .6,
+#'                      slope_sd_ratio = 0)
+#' diagnostics <- check_dgp(dgp, plot = FALSE)
+#' diagnostics$cell_diagnostics[c("cell", "quad_prob", "conditional_prob")]
+#' # Compare quad_prob with .60 and .70. The conditional column sets
+#' # participant and item effects to zero, so its values can differ.
 #' plot(dgp, n_draws = 100L)
 #' @export
 check_dgp <- function(dgp, plot = TRUE, n_draws = 3000L, seed = 42L,

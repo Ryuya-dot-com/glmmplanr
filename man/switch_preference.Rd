@@ -31,7 +31,7 @@ a different \code{prefer} rule (\code{"balanced"}, \code{"fewer_subj"}, \code{"f
 }
 
 \examples{
-# Create the five-replication demonstration plan from the optimizer help.
+# Reuse the two allocations from the vocabulary study.
 example("optimize_sample_size", package = "glmmplanr", local = environment(), echo = FALSE)
 reordered <- update(plan, action = "rerank", prefer = "fewer_items", verbose = FALSE)
 reordered$optimal[c("n_subj", "n_item", "decision_status")]

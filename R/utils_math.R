@@ -174,17 +174,22 @@ sd_to_prob_range <- function(sd, intercept = 0, chance = 0, ci_level = 0.95) {
   mafc_plogis(intercept + c(-z_crit, z_crit) * sd, chance = chance)
 }
 
-#' Custom GLM Binomial Family with Lower Guessing Asymptote (m-AFC)
+#' Specify a Binary Model with a Fixed Guessing Floor
 #'
+#' Use this family if the analysis explicitly models a lower limit on
+#' accuracy. Three response options alone do not establish that limit.
+#' For standard logistic regression use [stats::binomial()].
+#'
+#' @details
 #' Constructs a `family` object compatible with [stats::glm()] and
 #' [lme4::glmer()] for binary responses with known lower asymptote `chance`.
-#'
 #' @param chance Guessing probability \eqn{g \in [0, 1)}. When `chance == 0`,
 #'   returns the standard logistic family, `stats::binomial("logit")`.
 #' @return An object of class `"family"`.
 #' @examples
-#' family <- mafc_binomial(chance = 1/3)
-#' family$linkinv(0)
+#' three_choice <- mafc_binomial(chance = 1/3)
+#' # At a linear predictor of zero the probability is midway from 1/3 to 1.
+#' three_choice$linkinv(0)  # 2/3
 #' @export
 mafc_binomial <- function(chance = 0) {
   validate_chance(chance)

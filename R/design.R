@@ -1,9 +1,12 @@
-#' Create a Balanced Crossed, Between-Within, or Testlet Experimental Design
+#' Decide Which Conditions Each Participant and Item Will Encounter
 #'
-#' Defines how experimental conditions are assigned to participants and items
-#' in a binary-response study. Choose the factors and their coding, how to
-#' balance lists, whether to group items into testlets, and how often trials
-#' are missing.
+#' @description
+#' Will each learner answer each word once? Use `allocation = "latin_square"`
+#' to rotate conditions across lists. If each learner belongs to just one
+#' group, consider `"between_subj"`. Use `summary(des, allocations = ...)`
+#' to check the number of trials per learner before simulating.
+#'
+#' Run `example("design_crossed")` to compare workloads.
 #'
 #' @param factors Named list mapping factor names to character vectors of at
 #'   least 2 level names (ordered from reference/control to focal/treatment).
@@ -88,16 +91,15 @@
 #'   `k_item`).
 #'
 #' @examples
-#' des <- design_crossed(
-#'   factors = list(
-#'     exposure = c("incidental", "intentional"),
-#'     spacing  = c("massed", "distributed")
-#'   ),
-#'   allocation = "latin_square",
-#'   contrast   = "sum",
-#'   attrition  = 0.05
-#' )
-#' print(des)
+#' des <- design_crossed(list(learning = c("incidental", "instruction")),
+#'                       allocation = "latin_square")
+#' allocations <- data.frame(n_subj = c(48, 72), n_item = c(24, 16))
+#' burden <- summary(des, allocations = allocations)
+#' burden[c("n_subj", "n_item", "trials_per_subject", "scheduled")]
+#' # Both plans schedule 1,152 responses. The first needs fewer learners,
+#' # the second requires fewer answers from each learner.
+#' des$cells$cell_name
+#' # Pass these condition names to calibrate_dgp().
 #' @export
 design_crossed <- function(
   factors,
@@ -462,7 +464,10 @@ build_effect_map <- function(fixed_rhs, cells, X_cells) {
 #' @param arg_name Name for error reporting.
 #' @return Sorted integer vector of valid multiples of `k` (or full min/max grid).
 #' @examples
-#' valid_multiples(c(10, 20), k = 4)
+#' # Four lists require groups of four learners.
+#' valid_multiples(c(10, 20), k = 4)  # 12, 16 and 20 are feasible in this range.
+#' # Two numbers define a range. To check just two fixed counts, use remainders.
+#' c(10, 20) %% 4 == 0
 #' @export
 valid_multiples <- function(n_range, k, arg_name = "n_range") {
   k <- validate_positive_int(k, "k", 1L)
@@ -497,10 +502,14 @@ valid_multiples <- function(n_range, k, arg_name = "n_range") {
 
 #' Generate a Balanced Trial Schedule for Participants and Items
 #'
+#' Use `summary()` on the design to compare workloads. Once you have
+#' chosen the counts, generate one row for each scheduled response.
+#' Check the order with [check_order()] before exporting the trials.
+#'
+#' @details
 #' Constructs the exact trial-by-trial layout (before optional random trial
 #' attrition) enforcing Latin-square list balance, between-unit partitions, and
 #' passage/testlet nesting.
-#'
 #' @param design A `"glmmplanr_design"` object.
 #' @param n_subj Number of subjects (automatically checked/snapped to a multiple
 #'   of `design$k_subj`).
@@ -519,10 +528,13 @@ valid_multiples <- function(n_range, k, arg_name = "n_range") {
 #'   [the schedule summary][summary.glmmplanr_schedule] to check the assigned items
 #'   and repetitions.
 #' @examples
-#' des <- design_crossed(list(condition = c("a", "b")))
-#' schedule <- generate_design_schedule(des, n_subj = 4, n_item = 4)
+#' des <- design_crossed(list(learning = c("incidental", "instruction")),
+#'                       allocation = "latin_square")
+#' schedule <- generate_design_schedule(des, n_subj = 48, n_item = 24)
 #' summary(schedule)
 #' head(schedule$trials)
+#' # Expect one row per learner and word, even if some responses will be missing.
+#' nrow(schedule$trials) == 48 * 24
 #' @export
 generate_design_schedule <- function(design, n_subj, n_item, strict = TRUE, diagnostics = FALSE) {
   if (!rlang::is_bool(strict)) cli::cli_abort("{.arg strict} must be TRUE or FALSE.")

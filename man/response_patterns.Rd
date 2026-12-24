@@ -31,6 +31,11 @@ estimation. See \code{\link[=specify_target]{specify_target()}} for that case an
 \code{plan_rasch(bank = "fixed")} for person and item scores in Rasch calibration.
 }
 \examples{
-response_patterns(c(1, 1, 0, NA), factor(c("A", "A", "B", "C")),
-                  c("easy", "other", "hard", "hard"))
+counts <- response_patterns(
+  y = c(1, 1, 0, NA), participant = factor(c("A", "A", "B", "C")),
+  item = c("easy", "other", "hard", "hard")
+)
+counts
+# B answered incorrectly. C gave no observed answer.
+# For "hard", only one answer contributes to n_observed.
 }

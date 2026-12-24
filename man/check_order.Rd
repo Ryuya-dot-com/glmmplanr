@@ -19,7 +19,9 @@ rows to current columns, and \code{starts} without a predecessor. Includes
 same-cell repetitions. Counts precede missingness and dropout.
 }
 \description{
-Inspect position balance and first-order transitions
+Does each condition occur equally often after each previous condition?
+Read the transition table from rows (previous) to columns (current).
+Check this if you expect an earlier trial to affect the next response.
 }
 \details{
 Equal counts at every position do not ensure equal exposure to
@@ -28,10 +30,13 @@ cells may have structural zeros. These counts describe the schedule
 and cannot establish that carryover occurs.
 }
 \examples{
-d <- design_crossed(list(method = c("A", "B")), order_seed = 2026,
-                    position_balance = TRUE, max_run = 2)
-check_order(generate_design_schedule(d, 48, 24))$transitions
-d <- design_crossed(list(method = c("A", "B")), order_seed = 2026,
-                    transition_balance = TRUE)
-check_order(generate_design_schedule(d, 48, 24))$transitions
+# Compare two order rules on the same study design.
+conditions <- list(learning = c("incidental", "instruction"))
+by_position <- design_crossed(conditions, order_seed = 2026,
+                              position_balance = TRUE, max_run = 2)
+by_transition <- design_crossed(conditions, order_seed = 2026,
+                                transition_balance = TRUE)
+check_order(generate_design_schedule(by_position, 48, 24))$transitions
+check_order(generate_design_schedule(by_transition, 48, 24))$transitions
+# Compare the diagonal counts (repeats) with the off-diagonal counts (switches).
 }

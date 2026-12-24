@@ -38,13 +38,21 @@ columns) plus row index mappings into \code{design$X_cells}. Use
 and repetitions.
 }
 \description{
+Use \code{summary()} on the design to compare workloads. Once you have
+chosen the counts, generate one row for each scheduled response.
+Check the order with \code{\link[=check_order]{check_order()}} before exporting the trials.
+}
+\details{
 Constructs the exact trial-by-trial layout (before optional random trial
 attrition) enforcing Latin-square list balance, between-unit partitions, and
 passage/testlet nesting.
 }
 \examples{
-des <- design_crossed(list(condition = c("a", "b")))
-schedule <- generate_design_schedule(des, n_subj = 4, n_item = 4)
+des <- design_crossed(list(learning = c("incidental", "instruction")),
+                      allocation = "latin_square")
+schedule <- generate_design_schedule(des, n_subj = 48, n_item = 24)
 summary(schedule)
 head(schedule$trials)
+# Expect one row per learner and word, even if some responses will be missing.
+nrow(schedule$trials) == 48 * 24
 }

@@ -4,9 +4,11 @@
 #' @param row.names,optional,... Passed to the data frame method.
 #' @return One row per verified candidate, including failed and indeterminate
 #'   candidates. Numeric values retain full precision. Nested replication
-#'   records are available in the original object.
+#'   records are available in the original object. The `decision_status`
+#'   column describes the search target only. For an overall decision,
+#'   use `summary()` on a separate [validate_design_point()] result.
 #' @examples
-#' # Create the five-replication demonstration plan from the optimizer help.
+#' # Reuse the two allocations from the vocabulary study.
 #' example("optimize_sample_size", package = "glmmplanr", local = environment(), echo = FALSE)
 #' as.data.frame(plan)[c("n_subj", "n_item", "nsim", "power")]
 #' @export
@@ -363,6 +365,8 @@ analysis_description <- function(sp) {
   } else {
     sp$engine
   }
+  if (identical(sp$engine, "bayes_laplace"))
+    engine_label <- sprintf("regularized Laplace approximation (%s)", engine_label)
   method <- if (stan) {
     "normal approximation using the posterior mean and SD"
   } else if (sp$scale == "logit") {
@@ -373,7 +377,7 @@ analysis_description <- function(sp) {
     if (sp$engine %in% c("lme4", "lme4_fast", "glmmTMB")) {
       "joint delta approximation using group counts for log-SD variances and omitting fixed-effect/log-SD cross terms"
     } else {
-      "joint delta method"
+      "joint delta method with a diagonal approximation for log-SD variances"
     }
   } else {
     sprintf("parametric bootstrap (%d refits per successful replication)", if (is.null(sp$prob_boot)) 99L else sp$prob_boot)

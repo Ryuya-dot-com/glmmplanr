@@ -80,7 +80,7 @@ to supply your own title or caption. The 3D plot uses a white background
 and can be edited with \code{\link[plotly:layout]{plotly::layout()}}.
 }
 \examples{
-# Create the five-replication demonstration plan from the optimizer help.
+# Reuse the two allocations from the vocabulary study.
 example("optimize_sample_size", package = "glmmplanr", local = environment(), echo = FALSE)
 plot(plan, type = "pareto")
 }

@@ -14,13 +14,15 @@
 \value{
 One row per verified candidate, including failed and indeterminate
 candidates. Numeric values retain full precision. Nested replication
-records are available in the original object.
+records are available in the original object. The \code{decision_status}
+column describes the search target only. For an overall decision,
+use \code{summary()} on a separate \code{\link[=validate_design_point]{validate_design_point()}} result.
 }
 \description{
 Extract verified GLMM candidates as a data frame
 }
 \examples{
-# Create the five-replication demonstration plan from the optimizer help.
+# Reuse the two allocations from the vocabulary study.
 example("optimize_sample_size", package = "glmmplanr", local = environment(), echo = FALSE)
 as.data.frame(plan)[c("n_subj", "n_item", "nsim", "power")]
 }

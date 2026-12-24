@@ -32,6 +32,12 @@ knitr::opts_chunk$set(
 </nav>
 ```
 
+**Which study are you checking?** The three-choice test of instruction
+versus incidental learning uses one final analysis. Run
+`example("glmmplanr")` after loading the package to see that example.
+If your protocol allows early stopping, check the [interim analyses and
+stopping rule](sequential-word-learning.html) for that design.
+
 For an introduction to specifying designs, translating published estimates, and interpreting Monte Carlo bounds, see [From published results to a sample-size plan](planning-workflows.html), including its sections on [comparing two allocations](planning-workflows.html#allocation-choice) and [setting a simulation budget](planning-workflows.html#screening-budget).
 
 ## Verifying quadrature calibration

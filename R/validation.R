@@ -17,6 +17,58 @@ validation_power_scope <- function(x, s, p) {
   "power"
 }
 
+#' Estimate the Work for One Independent Design Check
+#'
+#' Use `summary(spec, nsim = 500)` to preview the cost of 500 simulated
+#' studies per condition. This call fits no models and consumes no random
+#' numbers. Use [validate_design_point()] to run the check.
+#'
+#' @param object A target from [specify_target()].
+#' @param ... Reserved for extensions.
+#' @param nsim Positive integer. Enter the number of simulations you plan
+#'   to run per condition. Omit this argument for a preview with 200 per
+#'   condition. A value of zero is invalid.
+#' @param seconds_per_simulation Optional measured elapsed seconds per
+#'   simulated study including any refits. Use the same allocation, engine
+#'   and interval method. For a trial run divide the elapsed seconds by
+#'   the total number of attempted studies across conditions.
+#' @return One row with the number of conditions, attempted studies, and
+#'   bootstrap refits if each primary fit succeeds. Secondary analyses
+#'   after a singular fit can add work. The optional elapsed time is a
+#'   linear projection. No models are fitted and no seeds are consumed.
+#' @examples
+#' d <- design_crossed(list(method = c("A", "B")))
+#' g <- calibrate_dgp(d, c(A = .55, B = .65), subj_sd = .6, item_sd = .4)
+#' spec <- specify_target(g, "method", scale = "pp")
+#' # Planned and null conditions each use 500 studies. No studies run here.
+#' summary(spec, nsim = 500L)
+#' @export
+summary.glmmplanr_spec <- function(object, ..., nsim = 200L, seconds_per_simulation = NULL) {
+  if (...length()) cli::cli_abort("Name {.arg nsim} and {.arg seconds_per_simulation} explicitly.")
+  if (is.numeric(nsim) && length(nsim) == 1L && is.null(dim(nsim)) && isTRUE(nsim == 0)) {
+    cli::cli_abort(c(
+      "{.arg nsim} must be a positive integer.",
+      "i" = "Enter the planned count per condition, e.g. {.code summary(spec, nsim = 500L)}.",
+      "i" = "This summary fits no models and uses no random numbers."
+    ))
+  }
+  nsim <- validate_positive_int(nsim, "nsim", 1L)
+  if (!is.null(seconds_per_simulation) &&
+      (!is.numeric(seconds_per_simulation) || length(seconds_per_simulation) != 1L ||
+       !is.null(dim(seconds_per_simulation)) || !is.finite(seconds_per_simulation) ||
+       seconds_per_simulation <= 0))
+    cli::cli_abort("Supply positive elapsed seconds per simulated study.")
+  conditions <- 1L + as.integer(can_define_null_target(object))
+  total <- as.double(nsim) * conditions
+  bootstrap <- object$scale != "logit" && object$prob_estimand == "marginal" &&
+    object$engine != "stan_hmc" && identical(object$prob_se_method, "bootstrap")
+  out <- data.frame(conditions = conditions, per_condition = nsim, studies = total,
+                    bootstrap_refits = if (bootstrap) total * object$prob_boot else 0)
+  if (!is.null(seconds_per_simulation))
+    out$estimated_seconds <- total * seconds_per_simulation
+  out
+}
+
 # Use the stored bounds. A joint target has its own count and interval.
 validation_target_evidence <- function(x, s, p) {
   n <- if (s$failure_policy == "conditional") x$n_valid[p] else x$nsim[p]
@@ -59,7 +111,7 @@ validation_target_evidence <- function(x, s, p) {
                 s$power_min))
 }
 
-validation_next_step <- function(check, n_valid) {
+validation_next_step <- function(check, n_valid, nsim, level) {
   failed <- names(check)[check == "fail"]
   if (any(n_valid == 0L) || any(grepl("valid fraction", failed)))
     return("Inspect missing observations and failed fits before changing the allocation.")
@@ -75,8 +127,16 @@ validation_next_step <- function(check, n_valid) {
     return("Revisit feasible allocations and the assumed effects and variation.")
   if (any(check == "unspecified"))
     return("Specify study-specific validation limits before confirming an allocation.")
-  if (any(check == "indeterminate"))
-    return("A bound is unresolved. If the decision matters, plan an independent check at the required precision.")
+  if (any(check == "indeterminate")) {
+    # At p = 1/2 the Wilson half-width is z / (2 sqrt(n + z^2)).
+    z <- stats::qnorm((1 + level) / 2)
+    n <- ceiling(4 * as.double(nsim) + 3 * z^2)
+    return(sprintf(paste(
+      "Keep the allocation fixed while resolving simulation uncertainty.",
+      "For one independent check with a fresh seed, %.0f eligible results per condition",
+      "halve the worst-case Wilson half-width compared with %d.",
+      "This precision example cannot guarantee a decision."), n, nsim))
+  }
   "Check feasibility and all other required scenarios before adoption."
 }
 
@@ -93,7 +153,12 @@ validation_next_step <- function(check, n_valid) {
 #'   bounds, missing limits or unverified evidence with no established failure.
 #'   `reason` lists outstanding checks. `target_evidence` gives the planned
 #'   rates, counts, pointwise Monte Carlo intervals and thresholds used for
-#'   the target. `next_step` suggests what to check first. No simulations are run.
+#'   the target. `next_step` suggests what to check first. For an unresolved
+#'   bound it gives an example budget that halves the maximum Wilson interval
+#'   half-width at the same confidence level. The reference denominator is
+#'   the requested simulation count. Coverage and conditional rates require
+#'   valid fits, so more attempts may be needed. Fix the new budget in advance.
+#'   No simulations are run.
 #' @details For `both`, detection and width have separate minimum rates.
 #'   For `joint`, both events must occur in the same replication. At a zero
 #'   planned effect, detection estimates Type I error. A power-dependent
@@ -113,7 +178,10 @@ validation_next_step <- function(check, n_valid) {
 #' sp <- specify_target(g, "mapping:training", scale = "logit")
 #' v <- validate_design_point(sp, 24, 12, nsim = 5L, seed = 914L,
 #'   limits = c(min_valid_rate = .9, min_coverage = .925, max_null_detection = .075))
-#' summary(v)[c("target_evidence", "decision", "reason", "next_step")]
+#' # Use these fields in your report so that it reflects the current check.
+#' review <- summary(v)
+#' review[c("target_status", "decision", "reason")]
+#' writeLines(strwrap(review$next_step, width = 72))
 #' @export
 summary.glmmplanr_validation <- function(object, ...) {
   x <- object
@@ -187,7 +255,7 @@ summary.glmmplanr_validation <- function(object, ...) {
     target_status = status, decision = decision,
     reason = if (length(outstanding)) paste(names(outstanding), outstanding, collapse = ", ") else "",
     target_evidence = validation_target_evidence(x, s, p),
-    next_step = validation_next_step(check, x$n_valid),
+    next_step = validation_next_step(check, x$n_valid, x$nsim[p], s$mc_conf_level),
     row.names = NULL)
 }
 

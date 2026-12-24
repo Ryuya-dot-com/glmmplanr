@@ -197,18 +197,21 @@ alternative assumptions.
 }
 \examples{
 d <- design_crossed(list(method = c("restudy", "retrieval")))
-g <- calibrate_dgp(d, c(.60, .60), subj_sd = .55, item_sd = .4)
+g <- calibrate_dgp(d, c(restudy = .60, retrieval = .60), subj_sd = .55, item_sd = .4)
 pairs <- expand.grid(n_subj = c(24, 48), n_item = 16)
+# Detection. Explore true gains from 4 to 5 percentage points.
 preview <- plan_effect_range(g, "method", c(4, 5), pairs,
   stage = "preview", alpha = .05, max_error = .05,
   assumed_error = c(.03, .04, .05))
 summary(preview)
-# Tiny budgets illustrate the two calls only.
+# Equivalence. A difference within +/-5 points would be negligible here.
+# True effects from -1 to +1 are plausible. The margin is a separate choice.
+# The small simulation counts illustrate the steps only.
 trial <- plan_effect_range(g, "method", c(-1, 1), pairs,
   stage = "preview", goal = "equivalence", margin_pp = 5, n_points = 3,
   equivalence_alpha = .04, max_error = .05, nsim = 2, nsim_verify = 3)
 screened <- update(trial, action = "screen")
 checked <- update(screened, action = "verify")
 summary(checked)
-summary(checked, details = TRUE)
+# A non-significant difference alone does not establish equivalence.
 }

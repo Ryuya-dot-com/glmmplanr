@@ -1,0 +1,37 @@
+point_workers <- function(workers, nsim, engine, data_fn) {
+  workers <- validate_positive_int(workers, "workers", 1L)
+  if (workers > 1L && (!is.null(data_fn) ||
+      !engine %in% c("cpp_laplace", "bayes_laplace", "lme4", "lme4_fast")))
+    cli::cli_abort("Use {.code workers = 1L} for a custom generator or this engine. Parallel checks support built-in simulations with bayes_laplace, cpp_laplace, lme4 or lme4_fast.")
+  chk <- tolower(Sys.getenv("_R_CHECK_LIMIT_CORES_", ""))
+  if (nzchar(chk) && chk != "false") workers <- min(workers, 2L)
+  min(workers, nsim)
+}
+
+start_point_pool <- function(workers) {
+  if (isTRUE(mirai::daemons_set())) return(FALSE)
+  if (!start_mirai_pool(workers))
+    cli::cli_abort("Cannot start simulation workers. Check the installation or use {.code workers = 1L}.")
+  TRUE
+}
+
+# Keep only the fields that contribute to the summaries and saved estimates.
+point_row <- function(row) {
+  fields <- c("est", "se", "prob_est", "prob_se", "converged", "status", "error_reason")
+  row$primary <- row$primary[fields]
+  if (!is.null(row$reduced)) row$reduced <- row$reduced[fields]
+  row
+}
+
+simulate_point_group <- function(job) {
+  schedule <- generate_design_schedule(job$spec$dgp$design, job$n_subj, job$n_item)
+  cache <- if (job$engine %in% c("cpp_laplace", "bayes_laplace"))
+    prepare_cpp_schedule_cache(job$spec, schedule)
+  lapply(job$streams, function(stream) {
+    with_rng_stream(stream, point_row(execute_single_replication(
+      spec = job$spec, schedule = schedule, cpp_cache = cache,
+      engine_use = job$engine, re_primary = job$re, fast_stage = job$fast,
+      do_compare = job$compare, check_trials = NULL
+    )))
+  })
+}

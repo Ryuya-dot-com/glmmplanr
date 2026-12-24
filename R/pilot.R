@@ -52,6 +52,24 @@ parameter_reference <- function(task = NULL, format = NULL) {
   d
 }
 
+pilot_fit_error <- function(reason) {
+  cli::cli_abort(c(
+    "{reason}",
+    "i" = "Check responses by condition and the random effects before using this fit.",
+    "i" = "For a sensitivity analysis, use {.fn calibrate_dgp} with independently supported cell probabilities and ranges of variation. A failed fit cannot establish zero variation."
+  ))
+}
+
+check_pilot_cells <- function(ids, design) {
+  missing_cells <- design$cells$cell_name[tabulate(ids, design$n_cells) == 0L]
+  if (length(missing_cells))
+    cli::cli_abort(c(
+      "Pilot data must represent every design cell.",
+      "x" = "No observed responses for {.val {missing_cells}}.",
+      "i" = "Check the condition labels and missing responses before fitting."
+    ))
+}
+
 #' Convert a pilot or an existing crossed binary model into planning assumptions
 #'
 #' The fitted predictor and the two random-effect covariance matrices are
@@ -69,6 +87,13 @@ parameter_reference <- function(task = NULL, format = NULL) {
 #' Compare the printed source formula and observed pairs with the planned
 #' presentations. Repeated observations in the pilot do not set the number
 #' of presentations in a new schedule.
+#'
+#' If the pilot fit fails, check the number of observed responses in
+#' each cell and whether any condition contains only successes or failures.
+#' A singular fit can put a variance near zero even when the population
+#' varies. To explore plausible alternatives, use [calibrate_dgp()] with
+#' independent evidence for the cell probabilities and ranges of variation.
+#' Compare several plausible scenarios before choosing an allocation.
 #'
 #' @param fit A converged binomial logit `lme4::glmer()` or `glmmTMB` fit.
 #'   Models using [mafc_binomial()] in lme4 retain their guessing floor.
@@ -92,11 +117,14 @@ parameter_reference <- function(task = NULL, format = NULL) {
 #' @examples
 #' d <- design_crossed(list(situ = c("other", "self")), "between_item")
 #' pilot <- transform(lme4::VerbAgg, y = r2 == "Y")
-#' g <- dgp_from(from = "pilot", pilot, d, participant = "id", item = "item",
+#' g <- dgp_from_pilot(pilot, d, participant = "id", item = "item",
 #'                     source = list(data = "lme4 Verbal Aggression", score = "r2 == Y"))
 #' g$target_cell_probs
-#' @keywords internal
-#' @usage NULL
+#' # For an existing model, retain the original grouping and coding.
+#' fitted <- lme4::glmer(y ~ situ + (1 | id) + (1 | item),
+#'                       data = pilot, family = stats::binomial())
+#' predict(dgp_from_fit(fitted, d, participant = "id", item = "item"))
+#' @export
 #' @section Fit arguments:
 #' ```r
 #' dgp_from(from = "fit", fit, design, participant = "subj", item = "item",
@@ -111,9 +139,11 @@ dgp_from_fit <- function(fit, design, participant = "subj", item = "item",
   }
   if (inherits(fit, "glmerMod")) {
     opt <- fit@optinfo
+    if (lme4::isSingular(fit))
+      pilot_fit_error("The pilot fit is singular. A variance or correlation is at its boundary.")
     if (!isTRUE(opt$conv$opt == 0) || length(opt$conv$lme4$messages) ||
-        length(opt$warnings) || lme4::isSingular(fit)) {
-      cli::cli_abort("A singular or nonconverged pilot cannot supply a reliable covariance matrix.")
+        length(opt$warnings)) {
+      pilot_fit_error("The pilot fit is nonconverged or has an optimizer warning.")
     }
     X <- lme4::getME(fit, "X")
     beta <- lme4::fixef(fit)
@@ -121,8 +151,9 @@ dgp_from_fit <- function(fit, design, participant = "subj", item = "item",
     Z <- lme4::getME(fit, "mmList")
   } else if (inherits(fit, "glmmTMB") && requireNamespace("glmmTMB", quietly = TRUE)) {
     b <- glmmTMB::fixef(fit)
-    if (!isTRUE(fit$fit$convergence == 0) || !isTRUE(fit$sdr$pdHess) ||
-        length(b$zi) || length(glmmTMB::VarCorr(fit)$zi)) {
+    if (!isTRUE(fit$fit$convergence == 0) || !isTRUE(fit$sdr$pdHess))
+      pilot_fit_error("The pilot model failed a convergence or curvature check.")
+    if (length(b$zi) || length(glmmTMB::VarCorr(fit)$zi)) {
       cli::cli_abort("Supply a converged model without zero inflation.")
     }
     beta <- b$cond
@@ -159,7 +190,7 @@ dgp_from_fit <- function(fit, design, participant = "subj", item = "item",
   }
   cid <- observed_cell_ids(mf, design)
   first <- match(seq_len(design$n_cells), cid)
-  if (anyNA(first)) cli::cli_abort("Pilot data must represent every design cell.")
+  if (anyNA(first)) check_pilot_cells(cid, design)
   for (name in design$between_subj) check_observed_assignment(mf[[participant]], design$cells[[name]][cid], name, "participant")
   for (name in design$between_item) check_observed_assignment(mf[[item]], design$cells[[name]][cid], name, "item")
   varies <- colSums(abs(X - X[first[cid], , drop = FALSE]) > 1e-9) > 0L
@@ -188,7 +219,7 @@ dgp_from_fit <- function(fit, design, participant = "subj", item = "item",
     if (any(active)) R[active,active] <- stats::cov2cor(S[active,active,drop=FALSE])
     if (min(eigen(V[[j]], symmetric = TRUE, only.values = TRUE)$values) <= 1e-8 ||
         min(eigen(R, symmetric = TRUE, only.values = TRUE)$values) <= 1e-8) {
-      cli::cli_abort("Singular covariance for {.val {name}}. Check the pilot and its random effects.")
+      pilot_fit_error(sprintf("Singular covariance for %s.", name))
     }
     list(sd = unname(sd), R = R)
   }
@@ -213,7 +244,7 @@ dgp_from_fit <- function(fit, design, participant = "subj", item = "item",
 }
 
 #' @rdname dgp_from_fit
-#' @usage NULL
+#' @export
 #' @section Pilot arguments:
 #' ```r
 #' dgp_from(from = "pilot", data, design, response = "y",
@@ -229,7 +260,7 @@ dgp_from_pilot <- function(data, design, response = "y", participant = "subj_id"
     cli::cli_abort("Supply a crossed design with distinct participant and item columns.")
   }
   tr <- prepare_observed_trials(data, design, response, participant, item, NULL)$trials
-  if (any(tabulate(tr$cell_id, design$n_cells) == 0L)) cli::cli_abort("Pilot data must represent every design cell.")
+  check_pilot_cells(tr$cell_id, design)
   for (fn in design$factor_names) tr[[fn]] <- design$cells[[fn]][tr$cell_id]
   form <- stats::update(design$fixed_rhs, y ~ . + (1|subj_id) + (1|item_id))
   m <- lme4::glmer(form, data = tr, family = mafc_binomial(chance))

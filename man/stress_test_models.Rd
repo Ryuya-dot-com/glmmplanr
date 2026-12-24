@@ -46,8 +46,14 @@ compares competing analysis strategies side by side on the logit scale.
 Use \code{\link[=validate_design_point]{validate_design_point()}} to validate the actual target and analysis.
 }
 \examples{
-des <- design_crossed(list(condition = c("a", "b")))
-dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
-comparison <- stress_test_models(dgp, "condition", 16, 8, nsim = 3L)
-head(comparison)
+des <- design_crossed(list(learning = c("incidental", "instruction")),
+                      allocation = "latin_square")
+# Let the effect vary across learners and words.
+dgp <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
+                     subj_sd = .8, item_sd = .6, slope_sd_ratio = .35,
+                     corr_structure = .20)
+comparison <- stress_test_models(dgp, "learning", 24, 12, nsim = 3L)
+comparison[c("model", "valid_rate", "power", "conditional_power", "type1_error")]
+# Check valid_rate first. With no valid fits, conditional_power is undefined.
+# Three simulations per condition illustrate the columns on a logit target.
 }

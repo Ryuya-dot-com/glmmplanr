@@ -20,17 +20,61 @@ A calibrated planning model. For marginal probabilities start
 with \code{\link[=calibrate_dgp]{calibrate_dgp()}} instead.
 }
 \description{
-Build a Planning Model from Coefficients, Trial Data or a Fitted Model
+For argument completion, use \code{\link[=dgp_from_parameters]{dgp_from_parameters()}} for coefficients,
+\code{\link[=dgp_from_pilot]{dgp_from_pilot()}} for trial data or \code{\link[=dgp_from_fit]{dgp_from_fit()}} for a fitted model.
+Each takes the same inputs as the corresponding mode below.
 }
 \details{
+Choose \code{from = "parameters"} for model coefficients, \code{"pilot"} for a new
+fit to individual responses or \code{"fit"} to use an existing fitted model.
+The pilot route fits random intercepts. If the existing analysis includes
+random slopes, inspect the fitted model route first. For expected average
+accuracy in each condition use \code{\link[=calibrate_dgp]{calibrate_dgp()}}.
+
 \code{"pilot"} fits a new model from the design factors and two random
 intercepts. Check its formula before using the predictions. Supply one
 row per binary trial, with participant and item identifiers. Aggregate
 test scores and partial credit cannot recover individual responses.
 For an adjusted model or random slopes, start from \code{"fit"}.
 }
+\section{Pilot arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{dgp_from(from = "pilot", data, design, response = "y",
+  participant = "subj_id", item = "item_id", chance = 0, cell_probs = NULL,
+  trial_process = NULL, source = NULL)
+}\if{html}{\out{</div>}}
+}
+
+\section{Fit arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{dgp_from(from = "fit", fit, design, participant = "subj", item = "item",
+  cell_probs = NULL, trial_process = NULL, source = NULL)
+}\if{html}{\out{</div>}}
+}
+
+\section{Parameters arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{dgp_from(from = "parameters", design, beta = NULL, subj_sd = NULL,
+  item_sd = NULL, source = NULL, chance = 0, corr_structure = 0,
+  control = plan_control(stage = "calibration"), trial_process = NULL)
+}\if{html}{\out{</div>}}
+}
+
 \examples{
+# Published coefficients. Inspect implied probabilities before planning.
 ref <- reference_data(kind = "study", id = "monaghan_2026")
-g <- dgp_from(from = "parameters", design = ref)
-predict(g)
+published <- dgp_from(from = "parameters", design = ref)
+predict(published)
+
+# Pilot data. Each row records one participant's binary answer to an item.
+pilot <- transform(lme4::VerbAgg, y = r2 == "Y")
+head(pilot[c("id", "item", "situ", "y")])
+des <- design_crossed(list(situ = c("other", "self")), "between_item")
+fitted_pilot <- dgp_from(from = "pilot", data = pilot, design = des,
+                         participant = "id", item = "item", response = "y")
+predict(fitted_pilot)
+# Consider a smaller effect too. A single pilot fit can be optimistic.
 }

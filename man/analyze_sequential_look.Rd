@@ -46,6 +46,39 @@ responses, analysis seed and history for a replay. The summary method
 returns the performance data. Printing returns the plan invisibly.
 }
 \description{
+Use this after specifying which interim analyses are allowed and when
+to stop. For a study with one final analysis, start with
+\code{example("glmmplanr")} instead.
+}
+\details{
+At each planned look, supply all scheduled trials up to that point.
+To practise, replay one simulated study and compare the first decision
+with its recorded history. See
+\code{vignette("sequential-word-learning", package = "glmmplanr")} for scoring
+observed responses and checking later looks.
+
 Work with a saved plan created by \code{evaluate_design(type = "sequential", ...)}.
 See \link[=evaluate_sequential_design]{sequential design assumptions}.
+}
+\examples{
+des <- design_crossed(list(learning = c("incidental", "instruction")),
+                      allocation = "latin_square")
+dgp <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
+                     chance = 1/3, subj_sd = .8, item_sd = .6,
+                     slope_sd_ratio = 0)
+spec <- specify_target(dgp, "learning", scale = "pp",
+                       minimum = c(detection = .80),
+                       prob_se_method = "joint_delta")
+# Two planned looks, after 24 and 48 learners. This is a rehearsal.
+plan <- evaluate_design(type = "sequential", spec = spec,
+                        looks = c(24, 48), n_item = 24, nsim = 3L, seed = 82L)
+trial <- replay_sequential_study(plan, replication = 1L, condition = "planned")
+first <- subset(trial$responses, first_look == 1L,
+                select = c(schedule_id, trial_id, y))
+decision <- analyze_sequential_look(plan, look = 1L, responses = first,
+                                    seed = trial$analysis_seed)
+decision[c("look", "decision")]
+# Replaying the same responses and seed should recover the first decision.
+trial$history[1L, c("look", "decision")]
+# For a later look, include earlier rows unchanged and obey the stopping rule.
 }

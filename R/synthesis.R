@@ -46,9 +46,12 @@
 #'   candidate, and the identified B words and their generating difficulties.
 #' @examples
 #' d <- design_crossed(list(teaching = c("usual", "new")))
-#' g <- calibrate_dgp(d, c(.5, .6), subj_sd = .4, item_sd = .3)
+#' g <- calibrate_dgp(d, c(usual = .50, new = .60), subj_sd = .4, item_sd = .3)
 #' s <- specify_target(g, "teaching", scale = "pp")
 #' synthesis_effect(s)
+#' # Check the direction (new minus usual) and the unit (percentage points).
+#' # For a meta-analysis, use the observed estimate and its sampling error.
+#' # The planned 10-point difference is an assumption.
 #' @export
 synthesis_effect <- function(x) {
   if (inherits(x, "glmmplanr_fixed_word")) {

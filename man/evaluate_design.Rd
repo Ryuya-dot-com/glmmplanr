@@ -17,7 +17,10 @@ The selected design's result with its own assumptions and
 denominators. Use \code{summary()} to inspect the results.
 }
 \description{
-Evaluate a Fixed-Word, Pretest, Independent-Study or Sequential Design
+Choose the study structure with \code{type}. Use \code{"fixed_words"} for a
+specified set of words or \code{"sequential"} for planned interim analyses.
+For one ordinary crossed study at fixed participant and item counts,
+start with \code{\link[=validate_design_point]{validate_design_point()}}.
 }
 \details{
 \itemize{
@@ -34,8 +37,54 @@ See \link[=evaluate_meta_design]{independent-study assumptions}.
 analyses. See \link[=evaluate_sequential_design]{interim analyses}.
 }
 }
+\section{Sequential arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{evaluate_design(type = "sequential", spec, looks, n_item, nsim = 200L,
+  seed = 2026L, spending = c("obrien_fleming", "pocock", "equal"),
+  timing = NULL, futility_z = NULL, drift_action = c("defer", "warn"))
+}\if{html}{\out{</div>}}
+}
+
+\section{Fixed words arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{evaluate_design(type = "fixed_words", designs, post_prob = c(reference = .62,
+  comparison = .67), learner_sd = .8, word_sd = .6, width_pp = 8, nsim = 100L,
+  seed = 1L)
+}\if{html}{\out{</div>}}
+}
+
+\section{Prepost arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{evaluate_design(type = "prepost", n_per_arm, n_item, pre_prob, post_pre0,
+  post_pre1, reference_pre = pre_prob, subj_sd = .6, item_sd = .4,
+  pre_post_cor = 0, nsim = 100L, seed = 1L, reporting = NULL)
+}\if{html}{\out{</div>}}
+}
+
+\section{Meta arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{evaluate_design(type = "meta", spec, studies, tau = 0, nsim = 100L, seed = 1L,
+  min_studies = nrow(studies), workers = 1L,
+  parallel_backend = c("auto", "mirai", "multicore", "sequential"))
+}\if{html}{\out{</div>}}
+}
+
+\section{Prepost meta arguments}{
+
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{evaluate_design(type = "prepost_meta", x, studies, pre0_sd_pp = 0,
+  width_pp = 8, min_studies = nrow(studies), nsim = 100L, seed = 1L)
+}\if{html}{\out{</div>}}
+}
+
 \examples{
+# Fixed words. Three simulations illustrate the output only.
 sizes <- data.frame(n_reference = 12, n_comparison = 12, words_a = 4, words_b = 4)
 result <- evaluate_design(type = "fixed_words", designs = sizes, nsim = 3)
 summary(result)
+# For staged recruitment, run example("analyze_sequential_look").
 }

@@ -50,15 +50,17 @@
 #' @seealso [check_influence()], [stress_test_models()]
 #' @examples
 #' design <- design_crossed(list(condition = c("A", "B")))
-#' dgp <- calibrate_dgp(design, c(.45, .65), subj_sd = .4, item_sd = .4)
+#' dgp <- calibrate_dgp(design, c(A = .45, B = .65), subj_sd = .4, item_sd = .4)
 #' regularized <- specify_target(dgp, "condition", scale = "pp")
 #' unpenalized <- specify_target(dgp, "condition", scale = "pp", engine = "cpp_laplace")
 #' set.seed(18)
 #' trials <- simulate(dgp, n_subj = 16, n_item = 8)[[1]]
-#' result <- check_robustness(list(regularized = regularized, unpenalized = unpenalized), trials)
+#' models <- list(regularized = regularized, unpenalized = unpenalized)
+#' result <- check_robustness(models, trials)
 #' summary(result)
+#' # Compare both intervals with a 3-point benefit chosen before analysis.
 #' plot(result, threshold = 3)
-#' confint(result, level = .90)
+#' # The first model is the reference. Report uncertainty in both estimates.
 #' @export
 check_robustness <- function(specs, data, response = "y", participant = "subj_id",
                              item = "item_id", testlet = "testlet_id",

@@ -68,8 +68,14 @@ differ from converting the probabilities directly to logits. Use the
 plot to see how response probabilities vary across participants and items.
 }
 \examples{
-des <- design_crossed(list(condition = c("a", "b")))
-dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
-summary(dgp)$cell_diagnostics[c("cell", "quad_prob", "conditional_prob")]
+des <- design_crossed(list(learning = c("incidental", "instruction")),
+                      allocation = "latin_square")
+dgp <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
+                     chance = 1/3, subj_sd = .8, item_sd = .6,
+                     slope_sd_ratio = 0)
+diagnostics <- check_dgp(dgp, plot = FALSE)
+diagnostics$cell_diagnostics[c("cell", "quad_prob", "conditional_prob")]
+# Compare quad_prob with .60 and .70. The conditional column sets
+# participant and item effects to zero, so its values can differ.
 plot(dgp, n_draws = 100L)
 }

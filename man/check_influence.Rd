@@ -161,12 +161,9 @@ spec <- specify_target(dgp, "condition", scale = "pp", analysis_re = "intercept_
 set.seed(18)
 trials <- simulate(dgp, n_subj = 12, n_item = 6)[[1]]
 result <- check_influence(spec, trials, unit = "item")
-print(result)
 result$deletions[c("id", "n_observed", "estimate", "change", "status")]
-summary(result)
 plot(result)
-coef(result)
-vcov(result)
-confint(result)
-confint(result, type = "target")
+# Positive change means a larger B minus A estimate without that item.
+# Check fit status and item coding before interpreting a large change.
+# Influence alone does not justify dropping an item.
 }

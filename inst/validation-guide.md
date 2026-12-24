@@ -662,6 +662,11 @@ control. In particular, 0/64 still has a Wilson upper limit of 5.66%.
 
 ## Comparing stopping rules
 
+These results apply to retrieval practice versus restudy with fatigue
+and lapses. For the introductory test of instruction versus incidental
+learning with one final analysis, use `example("glmmplanr")`. Both
+examples start at 60% and 70% accuracy, but they answer different questions.
+
 How much enrollment does an early decision save, and how often does
 a precise result also detect an effect? The word-learning example uses
 the published 3AFC refit above (participant SD 1.289, item SD 0.426).

@@ -3,6 +3,19 @@
 \name{dgp_from_parameters}
 \alias{dgp_from_parameters}
 \title{Use conditional coefficients from a binary mixed model}
+\usage{
+dgp_from_parameters(
+  design,
+  beta = NULL,
+  subj_sd = NULL,
+  item_sd = NULL,
+  source = NULL,
+  chance = 0,
+  corr_structure = 0,
+  control = plan_control(stage = "calibration"),
+  trial_process = NULL
+)
+}
 \arguments{
 \item{design}{A \code{\link[=design_crossed]{design_crossed()}} design. Alternatively,
 pass one \code{reference_data(kind = "study")} object as the sole source of coefficients,
@@ -69,11 +82,10 @@ latent logistic variance as another random effect.
 \examples{
 des <- design_crossed(list(mapping = c("one", "two")),
   between_item = "mapping", contrast = "treatment")
-g <- dgp_from(from = "parameters", des,
+g <- dgp_from_parameters(des,
   beta = c("(Intercept)" = log(8.50) + log(1.21), mapping2 = log(.57)),
   subj_sd = sqrt(1), item_sd = sqrt(.27),
   source = list(doi = "10.1017/S136672892510059X", table = "Table 5",
                 profile = "Global training, bilingual participants"))
 g$target_cell_probs
 }
-\keyword{internal}

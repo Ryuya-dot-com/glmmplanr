@@ -91,8 +91,10 @@ All pairs are checked and evaluated by grid search, without rounding
 or adding combinations. Inspect counts with \code{summary(design, allocations = pairs)}.}
 }
 \value{
-An S3 object of class \code{"glmmplanr_result"}. A confirmed recommendation
-requires \code{decision_status == "pass"} in every requested scenario.
+An S3 object of class \code{"glmmplanr_result"}. A search candidate must
+reach \code{decision_status == "pass"} in every requested scenario. This checks
+the search criterion only. Use \code{\link[=validate_design_point]{validate_design_point()}} with a fresh seed
+and prespecified limits before choosing a design.
 If \code{feasible} is false, \code{optimal} identifies a diagnostic candidate and
 \code{optimal_high_confidence} is null. \code{verified_pareto} contains confirmed designs.
 \code{verified} includes the response-pattern diagnostics of \code{\link[=evaluate_design_point]{evaluate_design_point()}}.
@@ -100,13 +102,20 @@ When pooling with a saved plan that omits response-pattern counts,
 \code{pattern_nsim} counts only diagnosed replications.
 }
 \description{
+Do you have two specific plans? Use \code{allocations} with one row per
+participant and item pair. Use ranges to search combinations of counts.
+Read the power estimate and its simulation interval together.
+A search pass still requires an independent check with \code{\link[=validate_design_point]{validate_design_point()}}.
+
+Run \code{example("optimize_sample_size")} to compare two allocations.
+}
+\details{
 Compare balanced designs with different numbers of participants and
 items. Supply \code{allocations} to evaluate exact pairs. With ranges,
 use \code{method = "grid"} to evaluate every combination or the default
 \code{method = "surrogate_gp"} to screen candidates with a monotone Gaussian
 process before verifying selected designs with new simulations.
-}
-\details{
+
 The search accounts for failed fits and Monte Carlo uncertainty
 (Morris et al., 2019). It classifies each verified design as \code{"pass"},
 \code{"indeterminate"} or \code{"fail"}. Among passing designs, the Pareto frontier
@@ -123,14 +132,25 @@ Use \code{\link[=validate_design_point]{validate_design_point()}} to evaluate fa
 ROPE exclusion each scenario must admit values in the proposed region.
 }
 \examples{
-des <- design_crossed(list(condition = c("a", "b")))
-dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
-spec <- specify_target(dgp, "condition", criterion = "power")
-# Five replications demonstrate the output. Use more to make a design decision.
+des <- design_crossed(list(learning = c("incidental", "instruction")),
+                      allocation = "latin_square")
+dgp <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
+                     chance = 1/3, subj_sd = .8, item_sd = .6,
+                     slope_sd_ratio = 0)
+spec <- specify_target(dgp, "learning", scale = "pp",
+                       minimum = c(detection = .80),
+                       prob_se_method = "joint_delta")
+allocations <- data.frame(n_subj = c(48, 72), n_item = c(24, 16))
+# Compare exactly these two pairs. Forty studies per pair illustrate the search.
 plan <- optimize_sample_size(
-  spec, c(16, 18), 8, method = "grid", nsim_final = 5L,
+  spec, allocations = allocations, nsim_final = 40L, seed = 417L,
   workers = 1L, verbose = FALSE,
-  control = plan_control(stage = "search", nsim_init = 5L, n_verify = 2L, nsim_sensitivity = 0L)
+  control = plan_control(stage = "search", nsim_sensitivity = 0L)
 )
-plan$verified[c("n_subj", "n_item", "nsim", "decision_status")]
+candidates <- as.data.frame(plan)
+with(candidates, data.frame(n_subj, n_item, power, power_mc_lo, power_mc_hi,
+                            search_target = decision_status))
+# A lower bound of at least .80 passes this power target.
+# Only the 48-by-24 plan fits a cap of 48 learners.
+# Check false positives and coverage with validate_design_point().
 }

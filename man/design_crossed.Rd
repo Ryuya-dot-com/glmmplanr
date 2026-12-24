@@ -2,7 +2,7 @@
 % Please edit documentation in R/design.R
 \name{design_crossed}
 \alias{design_crossed}
-\title{Create a Balanced Crossed, Between-Within, or Testlet Experimental Design}
+\title{Decide Which Conditions Each Participant and Item Will Encounter}
 \usage{
 design_crossed(
   factors,
@@ -122,20 +122,21 @@ contrast matrices, design matrices (\code{X_cells}, \code{Z_subj_cells},
 \code{k_item}).
 }
 \description{
-Defines how experimental conditions are assigned to participants and items
-in a binary-response study. Choose the factors and their coding, how to
-balance lists, whether to group items into testlets, and how often trials
-are missing.
+Will each learner answer each word once? Use \code{allocation = "latin_square"}
+to rotate conditions across lists. If each learner belongs to just one
+group, consider \code{"between_subj"}. Use \code{summary(des, allocations = ...)}
+to check the number of trials per learner before simulating.
+
+Run \code{example("design_crossed")} to compare workloads.
 }
 \examples{
-des <- design_crossed(
-  factors = list(
-    exposure = c("incidental", "intentional"),
-    spacing  = c("massed", "distributed")
-  ),
-  allocation = "latin_square",
-  contrast   = "sum",
-  attrition  = 0.05
-)
-print(des)
+des <- design_crossed(list(learning = c("incidental", "instruction")),
+                      allocation = "latin_square")
+allocations <- data.frame(n_subj = c(48, 72), n_item = c(24, 16))
+burden <- summary(des, allocations = allocations)
+burden[c("n_subj", "n_item", "trials_per_subject", "scheduled")]
+# Both plans schedule 1,152 responses. The first needs fewer learners,
+# the second requires fewer answers from each learner.
+des$cells$cell_name
+# Pass these condition names to calibrate_dgp().
 }
