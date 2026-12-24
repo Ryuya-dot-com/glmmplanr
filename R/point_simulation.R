@@ -35,3 +35,27 @@ simulate_point_group <- function(job) {
     )))
   })
 }
+
+# Report intermediate completions without changing the saved block or its order.
+# The caller reports the end of the block, including on a checkpoint hit.
+point_progress_batches <- function(indices, workers, simulate, progress) {
+  n <- length(indices)
+  out <- vector("list", n)
+  done <- 0L
+  per_worker <- 1L
+  while (done < n) {
+    batch <- seq.int(done + 1L, min(done + workers * per_worker, n))
+    start <- proc.time()[["elapsed"]]
+    out[batch] <- simulate(indices[batch])
+    done <- done + length(batch)
+    if (done == n) break
+    elapsed <- proc.time()[["elapsed"]] - start
+    progress(indices[done])
+    # Aim for half-second updates. Grow gradually when the first fits are fast.
+    if (workers > 1L) {
+      growth <- min(4, 0.5 / max(elapsed, 0.001))
+      per_worker <- max(1, floor(per_worker * growth))
+    }
+  }
+  out
+}

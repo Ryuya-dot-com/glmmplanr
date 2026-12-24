@@ -48,8 +48,10 @@ For testlet designs, omitted \code{testlet_id} values are recovered from
 the scheduled item-to-passage mapping; supplied \code{testlet_id} or \code{testlet}
 columns must agree with that mapping.}
 
-\item{verbose}{Logical; display a live \code{cli} progress bar with ETA across
-replications (default \code{FALSE}).}
+\item{verbose}{If \code{TRUE}, show completed replications and estimated time
+remaining. Parallel runs update after groups of replications return.
+A long model fit or bootstrap can delay the next update. Progress
+within a checkpoint block is saved only when the block is complete.}
 
 \item{true_target}{Optional numeric vector on \code{spec$scale} giving known true
 target values when a custom \code{data_fn} modifies the data-generating process

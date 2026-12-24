@@ -961,8 +961,10 @@ execute_single_replication <- function(
 #'   For testlet designs, omitted `testlet_id` values are recovered from
 #'   the scheduled item-to-passage mapping; supplied `testlet_id` or `testlet`
 #'   columns must agree with that mapping.
-#' @param verbose Logical; display a live `cli` progress bar with ETA across
-#'   replications (default `FALSE`).
+#' @param verbose If `TRUE`, show completed replications and estimated time
+#'   remaining. Parallel runs update after groups of replications return.
+#'   A long model fit or bootstrap can delay the next update. Progress
+#'   within a checkpoint block is saved only when the block is complete.
 #' @param workers Positive integer. By default one process runs the
 #'   replications in order. For built-in simulations with `bayes_laplace`,
 #'   `cpp_laplace`, `lme4` or `lme4_fast`, set `workers = 2L` to split
@@ -1129,7 +1131,7 @@ evaluate_design_point <- function(
   } else {
     NULL
   }
-  if (!is.null(pb_id)) on.exit(cli::cli_progress_done(id = pb_id), add = TRUE)
+  progress <- if (!is.null(pb_id)) function(done) cli::cli_progress_update(id = pb_id, set = done)
 
   simulate_one <- function(b) {
     with_rng_stream(
@@ -1151,7 +1153,7 @@ evaluate_design_point <- function(
       list("point", n_subj, n_item, nsim, engine_use, fast_stage, stream_seeds[seq_len(nsim)]))
   }
   # A worker constructs its own workspace. Never serialize an external pointer.
-  simulate_block <- function(indices) {
+  simulate_batch <- function(indices) {
     if (workers == 1L) return(lapply(indices, function(i) point_row(simulate_one(i))))
     groups <- split_indices(length(indices), min(length(indices), workers))
     jobs <- lapply(groups, function(group) list(
@@ -1163,10 +1165,14 @@ evaluate_design_point <- function(
                                 require_workers = TRUE)
     do.call(c, unname(parts))
   }
+  simulate_block <- function(indices) {
+    if (is.null(progress)) return(simulate_batch(indices))
+    point_progress_batches(indices, workers, simulate_batch, progress)
+  }
   # Use the same block boundaries when a run resumes with a different pool.
   size <- if (!is.null(checkpoint)) 25L else if (workers == 1L) 1L else 25 * workers
   if (workers > 1L && start_point_pool(workers))
-    on.exit(mirai::daemons(0L), add = TRUE)
+    on.exit(try(mirai::daemons(0L), silent = TRUE), add = TRUE)
   for (b in seq_len(nsim)) {
     if (workers == 1L && is.null(checkpoint)) {
       rep_out <- simulate_one(b)
@@ -1198,7 +1204,8 @@ evaluate_design_point <- function(
       red_conv_vec[b] <- isTRUE(rep_out$reduced$converged)
       red_status_vec[b] <- rep_out$reduced$status
     }
-    if (!is.null(pb_id)) cli::cli_progress_update(id = pb_id)
+    # Include reused blocks and count the final batch only after a successful save.
+    if (!is.null(progress) && (b == nsim || b %% size == 0L)) progress(b)
   }
 
   out <- summarize_mc_metrics(
@@ -1593,7 +1600,7 @@ validate_design_point <- function(
       cli::cli_inform("Planned studies: {work$studies}. Bootstrap refits if all primary fits succeed: {work$bootstrap_refits}.")
   }
   if (workers > 1L && start_point_pool(workers))
-    on.exit(mirai::daemons(0L), add = TRUE)
+    on.exit(try(mirai::daemons(0L), silent = TRUE), add = TRUE)
   rows <- lapply(seq_along(specs), function(i) {
     cond_nm <- names(specs)[i]
     sp <- specs[[i]]
