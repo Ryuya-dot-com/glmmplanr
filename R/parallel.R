@@ -96,6 +96,19 @@ start_mirai_pool <- function(workers) {
   })
 }
 
+# A nested function here would also carry the entire queue to each worker.
+dispatch_mirai_task <- function(tsk, fn, exp_md5) {
+  w_ns <- asNamespace("glmmplanr")
+  w_md5 <- get0(".glmmplanr_source_md5", envir = w_ns, inherits = FALSE)
+  if (!identical(w_md5, exp_md5)) {
+    return(structure(
+      list(worker_path = normalizePath(getNamespaceInfo(w_ns, "path"), winslash = "/", mustWork = FALSE)),
+      class = "glmmplanr_worker_mismatch"
+    ))
+  }
+  fn(tsk)
+}
+
 run_parallel_tasks <- function(
   tasks,
   worker_fn,
@@ -188,17 +201,7 @@ run_parallel_tasks <- function(
       for (wv in waves) {
         sub_out <- mirai::mirai_map(
           tasks[wv],
-          function(tsk, fn, exp_md5) {
-            w_ns <- asNamespace("glmmplanr")
-            w_md5 <- get0(".glmmplanr_source_md5", envir = w_ns, inherits = FALSE)
-            if (!identical(w_md5, exp_md5)) {
-              return(structure(
-                list(worker_path = normalizePath(getNamespaceInfo(w_ns, "path"), winslash = "/", mustWork = FALSE)),
-                class = "glmmplanr_worker_mismatch"
-              ))
-            }
-            fn(tsk)
-          },
+          dispatch_mirai_task,
           .args = list(fn = worker_fn, exp_md5 = expected_md5)
         )[]
         mis_mask <- vapply(sub_out, inherits, logical(1L), "glmmplanr_worker_mismatch")
