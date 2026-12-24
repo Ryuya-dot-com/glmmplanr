@@ -82,6 +82,21 @@ jobs:
               package = "glmmplanr", load_package = "installed", reporter = "summary")
           ' 2>&1 | tee ../diagnostics/curvature.log
 
+      - name: Compare serial, parallel and resumed validation
+        working-directory: candidate
+        env:
+          NOT_CRAN: 'true'
+          OMP_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          R_LIBS="$RUNNER_TEMP/candidate-lib" Rscript --vanilla -e '
+            tests <- testthat::test_dir("tests/testthat", filter = "^point-workers$",
+              package = "glmmplanr", load_package = "installed", reporter = "summary",
+              stop_on_failure = TRUE)
+            results <- as.data.frame(tests)
+            stopifnot(nrow(results) >= 2L, all(!results$skipped), all(results$passed > 0L))
+          ' 2>&1 | tee ../diagnostics/workers.log
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:

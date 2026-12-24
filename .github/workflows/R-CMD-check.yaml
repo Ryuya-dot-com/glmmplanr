@@ -52,7 +52,10 @@ jobs:
           dependencies: '"hard"'
           extra-packages: any::rcmdcheck, any::knitr, any::rmarkdown, any::testthat, any::pkgload, any::plotly, any::TAM, any::glmmTMB, any::metafor
 
-      - uses: r-lib/actions/check-r-package@v2
+      - name: Check package including worker and checkpoint tests
+        uses: r-lib/actions/check-r-package@v2
+        env:
+          NOT_CRAN: 'true'
         with:
           args: 'c("--no-manual", "--as-cran")'
 
