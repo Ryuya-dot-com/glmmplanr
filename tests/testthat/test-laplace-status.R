@@ -36,25 +36,38 @@ test_that("three errors at a .995 guessing floor give a verified conditional mod
   y[c(222, 234, 862)] <- 0L
   X <- cbind(1, (s + i) %% 2L - .5)
   intercept <- matrix(1, length(y))
-  f <- cpp_fit_crossed_glmm(y, X, s, intercept, 64L, i, intercept, 24L,
-    integer(), matrix(numeric(), 0L, 0L), 0L, chance = .995, corr_mode = 0L,
-    regularized = TRUE, max_em_iter = 400L, max_pirls_iter = 44L, return_ranef = TRUE)
-  expect_true(f$converged)
-  expect_lt(f$inner_step, 2e-7)
+  verify_mode <- function(s, i, n_s, n_i, fixed = NULL) {
+    f <- cpp_fit_crossed_glmm(y, X, s, intercept, n_s, i, intercept, n_i,
+      integer(), matrix(numeric(), 0L, 0L), 0L, chance = .995, corr_mode = 0L,
+      regularized = TRUE, max_em_iter = 400L, max_pirls_iter = 44L, return_ranef = TRUE,
+      fix_cov = !is.null(fixed), init_Sigma_subj = fixed$subject, init_Sigma_item = fixed$item)
+    expect_true(f$converged)
+    expect_lt(f$inner_step, 2e-7)
 
-  # Differentiate the error probability directly and solve the dense system.
-  sd_s <- sqrt(f$Sigma_subj[1])
-  sd_i <- sqrt(f$Sigma_item[1])
-  Z <- cbind(diag(64)[s + 1L, ] * sd_s, diag(24)[i + 1L, ] * sd_i)
-  v <- c(f$u_subj / sd_s, f$u_item / sd_i)
-  eta <- drop(X %*% f$beta + Z %*% v)
-  error <- (1 - .995) * plogis(-eta)
-  score <- ifelse(y == 1, (1 - .995) * dlogis(eta) / (1 - error), -plogis(eta))
-  w <- score^2 - score * (1 - 2 * plogis(eta))
-  H <- diag(length(v)) + crossprod(Z, w * Z)
-  ll <- sum(dbinom(1 - y, 1, error, log = TRUE)) - sum(v^2) / 2 - sum(log(diag(chol(H))))
-  expect_equal(f$logLik, ll, tolerance = 1e-8)
-  expect_lt(max(abs(solve(H, drop(crossprod(Z, score)) - v))), 2e-7)
+    # Differentiate the error probability directly and solve the dense system.
+    sd_s <- sqrt(f$Sigma_subj[1])
+    sd_i <- sqrt(f$Sigma_item[1])
+    Z <- cbind(diag(n_s)[s + 1L, ] * sd_s, diag(n_i)[i + 1L, ] * sd_i)
+    v <- c(f$u_subj / sd_s, f$u_item / sd_i)
+    eta <- drop(X %*% f$beta + Z %*% v)
+    error <- (1 - .995) * plogis(-eta)
+    score <- ifelse(y == 1, (1 - .995) * dlogis(eta) / (1 - error), -plogis(eta))
+    w <- score^2 - score * (1 - 2 * plogis(eta))
+    H <- diag(length(v)) + crossprod(Z, w * Z)
+    ll <- sum(dbinom(1 - y, 1, error, log = TRUE)) - sum(v^2) / 2 - sum(log(diag(chol(H))))
+    expect_equal(f$logLik, ll, tolerance = 1e-8)
+    expect_lt(max(abs(solve(H, drop(crossprod(Z, score)) - v))), 2e-7)
+    f
+  }
+  verify_mode(s, i, 64L, 24L)
+  verify_mode(i, s, 24L, 64L)
+
+  # Free fits start at role-specific SDs. Compare the two orderings at
+  # exactly the same covariance, with unequal variances to detect a mix-up.
+  original <- verify_mode(s, i, 64L, 24L, list(subject = matrix(.64), item = matrix(.25)))
+  swapped <- verify_mode(i, s, 24L, 64L, list(subject = matrix(.25), item = matrix(.64)))
+  expect_equal(swapped$beta, original$beta, tolerance = 1e-8)
+  expect_equal(swapped$logLik, original$logLik, tolerance = 1e-8)
 })
 
 test_that("unavailable native diagnostics are missing rather than zero or working likelihoods", {
@@ -118,33 +131,4 @@ test_that("analysis descriptions distinguish moment convergence from covariance 
     expect_identical(grepl("approximate moment updates", description), g > 0 || rho != 0)
     if (g > 0 || rho != 0) expect_match(description, "does not include a marginal covariance-score check")
   }
-})
-
-test_that("three errors at a .995 guessing floor give a verified conditional mode", {
-  # Synthetic draw 4 of seed 818, frozen independently of the simulator.
-  s <- rep(0:63, 24L)
-  i <- rep(0:23, each = 64L)
-  y <- rep(1L, length(s))
-  y[c(222, 234, 862)] <- 0L
-  X <- cbind(1, (s + i) %% 2L - .5)
-  intercept <- matrix(1, length(y))
-  f <- cpp_fit_crossed_glmm(y, X, s, intercept, 64L, i, intercept, 24L,
-    integer(), matrix(numeric(), 0L, 0L), 0L, chance = .995, corr_mode = 0L,
-    regularized = TRUE, max_em_iter = 400L, max_pirls_iter = 44L, return_ranef = TRUE)
-  expect_true(f$converged)
-  expect_lt(f$inner_step, 2e-7)
-
-  # Differentiate the error probability directly and solve the dense system.
-  sd_s <- sqrt(f$Sigma_subj[1])
-  sd_i <- sqrt(f$Sigma_item[1])
-  Z <- cbind(diag(64)[s + 1L, ] * sd_s, diag(24)[i + 1L, ] * sd_i)
-  v <- c(f$u_subj / sd_s, f$u_item / sd_i)
-  eta <- drop(X %*% f$beta + Z %*% v)
-  error <- (1 - .995) * plogis(-eta)
-  score <- ifelse(y == 1, (1 - .995) * dlogis(eta) / (1 - error), -plogis(eta))
-  w <- score^2 - score * (1 - 2 * plogis(eta))
-  H <- diag(length(v)) + crossprod(Z, w * Z)
-  ll <- sum(dbinom(1 - y, 1, error, log = TRUE)) - sum(v^2) / 2 - sum(log(diag(chol(H))))
-  expect_equal(f$logLik, ll, tolerance = 1e-8)
-  expect_lt(max(abs(solve(H, drop(crossprod(Z, score)) - v))), 2e-7)
 })
