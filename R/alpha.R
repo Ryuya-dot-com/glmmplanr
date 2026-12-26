@@ -66,8 +66,7 @@ compare_alpha <- function(object, alpha, beta_ratio = NULL, cost_ratio = NULL, p
 
   cond <- s$failure_policy == "conditional"
   denom <- if (cond) object$n_valid else object$nsim
-  valid <- all(object$n_valid > 0 & object$valid_rate >= s$limits[["min_valid_rate"]]) &&
-    (!cond || all(object$valid_rate >= s$spec$min_valid_rate))
+  valid <- all(object$n_valid > 0 & object$valid_rate >= validation_min_valid(s))
   fits <- lapply(s$estimates, function(x) x[x$valid, , drop = FALSE])
   ok_coverage <- isTRUE(object$coverage_lo[2] >= s$limits[["min_coverage"]])
   rows <- lapply(sort(unname(alpha)), function(a) {

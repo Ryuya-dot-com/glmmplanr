@@ -27,7 +27,9 @@ specify_target(
 \item{effect}{Character string naming the focal fixed effect (e.g.,
 \code{"exposure"}, \code{"spacing"}, or \code{"exposure:spacing"}). Both factor-level term
 labels and model-matrix column names (e.g., \code{"exposure1:spacing1"}) are
-accepted. For a design with no experimental factors, use \code{"(Intercept)"}.
+accepted. If a name refers to different effects, specify the term
+(e.g., \code{"term=task1"}) or coefficient (\code{"column=task1"}) explicitly.
+For a design with no experimental factors, use \code{"(Intercept)"}.
 On the logit scale its null is a zero conditional intercept (probability
 0.5 for an ordinary logit at zero random effects). On the probability
 scale the one cell gives an absolute probability: use \code{criterion = "ci_width"}
@@ -62,6 +64,8 @@ is \eqn{\ge} \code{power_min}.
 Probability-scale targets with weights of only one sign do not define a
 zero-difference null; use \code{"ci_width"} or an explicit \code{"rope"} for these
 targets. The region must overlap the attainable range of the target.
+Lapses restrict this range. Position-dependent rates are checked
+again on the actual schedule.
 Excluding a region does not establish equivalence. \code{"power"}, \code{"both"} and \code{"joint"} require both signs.
 }}
 
@@ -89,6 +93,8 @@ and \code{"bayes_laplace"}, analytical fixed-effect SEs combine the
 Tierney-Kadane Laplace Hessian with a diagonal log-SD variance propagation
 term; correlated-slope designs (especially under $m$-AFC or sparsity)
 should be cross-checked against \code{"stan_hmc"} or parametric bootstrap SEs.
+Both native engines check the penalized or unpenalized fixed-effect
+score at the final covariance, including in bootstrap refits.
 Covariance-score stopping is available for zero-guessing, uncorrelated
 fits. Correlated or guessing-adjusted fits use approximate moment updates;
 convergence on these paths does not certify stationarity of the marginal

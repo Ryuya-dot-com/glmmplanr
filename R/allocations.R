@@ -133,6 +133,41 @@ search_allocations <- function(spec, scenarios, allocations, n_subj_range, n_ite
     s_grid <- unique(grid_df$n_subj)
     i_grid <- unique(grid_df$n_item)
   }
+  # Filter before assigning stream slots, fitting a surface or counting tests.
+  # Every required scenario must admit the same allocation.
+  targets <- if (is.null(scenarios)) list(planned = spec$dgp) else scenarios
+  if (is.null(names(targets)) || any(!nzchar(names(targets))))
+    names(targets) <- paste0("scenario_", seq_along(targets))
+  excluded_target <- NULL
+  if (spec$scale != "logit" && spec$criterion != "ci_width") {
+    for (name in names(targets)) {
+      dgp <- targets[[name]]
+      if (is.null(dgp$trial_process)) next
+      sp <- spec
+      sp$dgp <- dgp
+      sp$contrast_weights <- align_cell_weights(dgp$design, spec$contrast_weights)
+      reason <- mapply(function(ns, ni) {
+        schedule <- generate_design_schedule(dgp$design, ns, ni)
+        if (!schedule$identifiable) return("The scheduled cells are not identifiable.")
+        tryCatch({
+          scheduled <- schedule_target(sp, schedule)
+          if (sp$criterion != "rope" && zero_target(scheduled))
+            "The scheduled effect is zero. Detection measures Type I error." else ""
+        }, glmmplanr_inapplicable_target = conditionMessage)
+      }, grid_df$n_subj, grid_df$n_item)
+      omit <- nzchar(reason)
+      if (!any(omit)) next
+      excluded_target <- rbind(excluded_target, data.frame(grid_df[omit, , drop = FALSE],
+        scenario = name, reason = reason[omit]))
+      if (all(omit))
+        cli::cli_abort("No allocation is applicable in every scenario. Scenario {.val {name}}. {reason[1L]}",
+                       class = "glmmplanr_inapplicable_target", excluded = excluded_target)
+      grid_df <- grid_df[!omit, , drop = FALSE]
+      rownames(grid_df) <- NULL
+      s_grid <- unique(grid_df$n_subj)
+      i_grid <- unique(grid_df$n_item)
+    }
+  }
   n_grid_stride <- nrow(grid_df)
   grid_df$orig_grid_id <- seq_len(n_grid_stride)
   grid_df$grid_id <- seq_len(n_grid_stride)
@@ -144,5 +179,6 @@ search_allocations <- function(spec, scenarios, allocations, n_subj_range, n_ite
     grid_df$n_trials_scheduled_mean <- Reduce(`+`, lapply(scheduled, as.numeric)) / length(designs)
   }
   grid_df$preference_score <- compute_preference_score(grid_df, prefer = prefer)
-  list(grid = grid_df, participants = s_grid, items = i_grid, excluded = excluded)
+  list(grid = grid_df, participants = s_grid, items = i_grid, excluded = excluded,
+       excluded_target = excluded_target)
 }

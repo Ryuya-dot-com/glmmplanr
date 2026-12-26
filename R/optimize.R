@@ -29,6 +29,11 @@
 #' Power-based searches require a nonzero planned effect in every scenario.
 #' Use [validate_design_point()] to evaluate false positives at zero. For
 #' ROPE exclusion each scenario must admit values in the proposed region.
+#' A trial process can change these conditions with the allocation.
+#' Designs that cannot address the target are removed before simulation.
+#' See `search_meta$excluded_target` for the first blocking scenario and
+#' reason per excluded allocation. If none remain, the error carries the
+#' same table in `excluded`.
 #' @param spec A `"glmmplanr_spec"` object produced by [specify_target()].
 #' @param ... Unused. Name `allocations` explicitly.
 #' @param allocations Optional two-column data frame with one exact
@@ -362,9 +367,10 @@ optimize_sample_size <- function(
         allocations = if (exact) grid_df[c("n_subj", "n_item")],
         n_grid_total = nrow(grid_df),
         excluded_max_run = candidates$excluded,
+        excluded_target = candidates$excluded_target,
         n_grid_verified = nrow(verified_df),
         n_stage2_decisions = n_decisions,
-        simulation_version = 5L,
+        simulation_version = 6L,
         n_grid_stride = n_grid_stride,
         n_eval_init = as.integer(n_eval_init),
         n_eval_adapt = as.integer(n_eval_adapt),
@@ -525,6 +531,7 @@ sequential_topup_conf_level <- function(
 reclassify_verified_mc <- function(df, spec, conf_level) {
   if (is.null(df) || nrow(df) == 0L || !is.finite(conf_level)) return(df)
   for (i in seq_len(nrow(df))) {
+    if (is.na(df$decision_status[i])) next
     n_tot <- df$nsim[i]
     n_val <- df$n_valid[i]
     denom <- if (spec$failure_policy == "effective") n_tot else n_val

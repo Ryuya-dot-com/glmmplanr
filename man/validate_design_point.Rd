@@ -132,7 +132,9 @@ Reconsider allocations if the power target failed.
 }
 
 \strong{Which limit applies?} Check the observed fraction of valid fits
-in each condition against \code{min_valid_rate}. Among valid intervals
+in each condition against \code{min_valid_rate}. For conditional rates,
+the higher of the target and validation minima applies to both
+null and planned conditions. Among valid intervals
 under the planned effect, the lower confidence bound for coverage must
 reach \code{min_coverage}. Under a zero effect, the upper bound for false
 positives must stay at or below \code{max_null_detection}.

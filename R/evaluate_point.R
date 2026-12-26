@@ -114,6 +114,7 @@ evaluate_design_point <- function(
   if (!inherits(spec, "glmmplanr_spec")) {
     cli::cli_abort("{.arg spec} must be a {.cls glmmplanr_spec} object.")
   }
+  check_stored_target(spec)
   if (!is.null(data_fn) && !is.function(data_fn)) {
     cli::cli_abort("{.arg data_fn} must be NULL or a function of {.code (schedule, spec)}.")
   }
@@ -169,6 +170,8 @@ evaluate_design_point <- function(
   }
 
   schedule <- generate_design_schedule(spec$dgp$design, n_subj = n_subj, n_item = n_item)
+  if (is.null(data_fn) && schedule$identifiable && !is.null(spec$dgp$trial_process))
+    spec <- schedule_target(spec, schedule)
   check_trials <- if (!is.null(data_fn)) custom_trial_check(schedule$trials)
   re_primary <- if (fast_stage && !is.null(spec$stage1_re)) spec$stage1_re else spec$analysis_re
   cpp_cache <- if (workers == 1L && is.null(data_fn) && engine_use %in% c("cpp_laplace", "bayes_laplace")) {

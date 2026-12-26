@@ -1556,7 +1556,7 @@ counts <- read.csv(file.path(path, "three_choice_confirmation_summary.csv"))
 counts[c("effect", "persons", "items", "attempted", "valid", "covered", "narrow", "detected")]
 ```
 
-To repeat the fits, pass the installed `three_choice_confirmation.R` script and an existing output directory to `Rscript --vanilla`. The script writes fresh trial and summary CSV files there. Use an empty output directory to preserve earlier runs.
+The CSV files preserve the 0.1.0 results. Current slope scaling and fitting checks can change the generating coefficients and fitted values. To run the design with the current implementation, pass the installed `three_choice_confirmation.R` script and an existing output directory to `Rscript --vanilla`. The script writes fresh trial and summary CSV files there. Use an empty output directory to preserve earlier runs.
 
 When comparing two runs on the same seeds, match each trial by effect, design and seed. Check validity on each matched trial and report the largest absolute differences in the coefficient and SE among pairs of valid fits, in logits. Recompute coverage, detection and width attainment from the unrounded values. Inspect any trial whose outcome changes near a threshold, even if the numerical difference is small. For a fresh set of seeds, use Monte Carlo intervals to interpret differences in rates.
 

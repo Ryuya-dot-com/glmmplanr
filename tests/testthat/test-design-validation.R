@@ -30,9 +30,14 @@ test_that("joint attainment counts the intersection and pools replication counts
   expect_equal(updated$pattern_nsim, 7L)
   expect_equal(updated$pattern_n_invalid, updated$nsim - updated$n_valid)
   legacy <- res
-  legacy$search_meta$simulation_version <- 2L
+  legacy$search_meta$simulation_version <- 5L
+  expect_error(topup_verification(legacy, 3L, verbose = FALSE), "fixed-effect score")
+  expect_warning(switch_preference(legacy, "balanced"), "fixed-effect score")
+  # Missing pattern counts still permit top-up under the same fitting method.
+  legacy <- res
   legacy$verified <- legacy$verified[setdiff(names(legacy$verified), c(pattern_columns, "replications"))]
   expect_warning(topped <- topup_verification(legacy, 3L, topup_policy = "pooled", verbose = FALSE)$verified, "adaptive")
+  legacy$search_meta$simulation_version <- 2L
   legacy$spec$prior_tau_sd <- 0.1
   expect_error(topup_verification(legacy, 3L, topup_policy = "pooled", verbose = FALSE), "prior_tau_sd")
   expect_equal(topped$nsim, 7L)

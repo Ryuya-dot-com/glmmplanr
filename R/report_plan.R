@@ -415,8 +415,12 @@ report_search_method <- function(x, sp, opt, unit_lbl) {
     verified <- x$search_meta$n_grid_verified
     details <- sprintf("Final verification covered %d of %d candidate designs.", verified, total)
   }
+  excluded <- x$search_meta$excluded_target
+  if (NROW(excluded))
+    details <- c(details, sprintf("The scheduled target excluded %d allocation(s) before simulation. %s",
+      nrow(excluded), paste(unique(excluded$reason), collapse = " ")))
   details <- c(details, sprintf("The selected model-matrix column was `%s`.", sp$effect_col))
-  if (any(sp$contrast_weights != cell_contrast_weights(des, sp$effect_col))) {
+  if (any(sp$contrast_weights != coefficient_weights(des, sp$effect_col))) {
     w <- sp$contrast_weights[sp$contrast_weights != 0]
     details <- c(details, sprintf(
       "The probability summary uses custom cell weights (%s). The logit estimate and width refer to the conditional coefficient for `%s`. The decision is based on %s.",

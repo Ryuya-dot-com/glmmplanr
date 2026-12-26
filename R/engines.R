@@ -415,6 +415,8 @@ run_cpp_glmm_core <- function(
 
   reason_txt <- if (conv) {
     ""
+  } else if (identical(st, "fixed_effect_not_converged")) {
+    "Fixed-effect score failed the final convergence check."
   } else if (identical(st, "max_iter_finite")) {
     score <- fit$covariance_score_norm
     detail <- if (length(score) == 1L && is.finite(score) && score > 0) {
@@ -909,9 +911,9 @@ detection_label <- function(spec, truth = spec$true_effect_target, override = NU
 }
 
 check_search_target <- function(spec, context = "") {
+  check_stored_target(spec, context)
   null <- probability_contrast_null_status(spec$dgp, spec$contrast_weights, spec$scale, spec$prob_estimand)
   if (spec$criterion == "rope") {
-    check_rope_range(spec$rope, spec$dgp, spec$contrast_weights, spec$scale, spec$criterion, context)
     # A non-default region is unambiguous even in plans saved before the flag existed.
     explicit <- isTRUE(spec$rope_explicit) ||
       (is.null(spec$rope_explicit) && !identical(as.numeric(spec$rope), default_rope(spec$scale)))

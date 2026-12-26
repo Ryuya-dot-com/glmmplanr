@@ -5,6 +5,9 @@ print.glmmplanr_result <- function(x, ...) {
   opt <- x$optimal
   sp_opt <- selected_spec(x)
   cli::cli_h2("Participant and item search")
+  excluded <- x$search_meta$excluded_target
+  if (NROW(excluded))
+    cli::cli_text("Excluded before simulation: {nrow(excluded)} allocation(s). See {.code search_meta$excluded_target} for reasons.")
   cli::cli_text("{analysis_description(sp_opt)}")
   unit_lbl <- switch(sp_opt$scale, logit = "logit", pp = "pp", prob = "prob")
 

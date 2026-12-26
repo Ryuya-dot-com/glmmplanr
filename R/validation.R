@@ -140,6 +140,12 @@ validation_next_step <- function(check, n_valid, nsim, level) {
   "Check feasibility and all other required scenarios before adoption."
 }
 
+# Every conditional rate, including false positives, needs enough valid fits.
+validation_min_valid <- function(settings) {
+  max(0, settings$limits[["min_valid_rate"]],
+      if (identical(settings$failure_policy, "conditional")) settings$spec$min_valid_rate)
+}
+
 #' Review the evidence for a participant and item allocation
 #'
 #' @param object A complete result from [validate_design_point()].
@@ -165,7 +171,8 @@ validation_next_step <- function(check, n_valid, nsim, level) {
 #'   target has no decision at zero or when the true effect is unknown.
 #'   The displayed
 #'   comparisons use unrounded bounds. Conditional rates use valid fits and
-#'   also require the minimum valid fraction. The original object retains
+#'   require the stricter of the target and validation minima in every
+#'   condition. The original object retains
 #'   all full-precision estimates, including `joint_attainment` and its bounds.
 #'   The decision does not check
 #'   recruitment constraints, justify the assumed effect, establish independence
@@ -196,6 +203,7 @@ summary.glmmplanr_validation <- function(object, ...) {
     cli::cli_abort("Use the complete, unchanged result from {.fn validate_design_point}.")
   }
   sp <- s$spec
+  if (!is.null(sp)) check_stored_target(sp)
   des <- sp$dgp$design
   p <- match("planned", rows)
   h <- match("null", rows)
@@ -205,8 +213,9 @@ summary.glmmplanr_validation <- function(object, ...) {
   check <- if (scope == "zero") c(power = "not applicable at zero effect") else
     c(target = if (is.na(status)) "unverified" else status)
   if (is.null(sp)) check["settings"] <- "unverified"
-  if (!is.null(sp) && s$failure_policy == "conditional" && x$valid_rate[p] < sp$min_valid_rate)
-    check["planned valid fraction"] <- "fail"
+  for (i in which(x$valid_rate < validation_min_valid(s))) {
+    check[paste(rows[i], "valid fraction")] <- "fail"
+  }
   if (!is.finite(x$true_target[p])) {
     check["planned effect"] <- "unverified"
   }
@@ -216,11 +225,6 @@ summary.glmmplanr_validation <- function(object, ...) {
   if (is.null(limits)) {
     check["validation limits"] <- "unspecified"
   } else {
-    for (i in seq_along(rows)) {
-      if (x$valid_rate[i] < limits[["min_valid_rate"]]) {
-        check[paste(rows[i], "valid fraction")] <- "fail"
-      }
-    }
     if (is.finite(x$coverage_lo[p])) {
       check["planned coverage"] <- classify_mc_threshold(
         x$coverage_lo[p], x$coverage_hi[p], limits[["min_coverage"]])
@@ -323,7 +327,7 @@ validation_report <- function(x) {
       "and valid intervals for coverage."), 100 * s$mc_conf_level,
       if (s$failure_policy == "effective") "all attempts" else "valid fits", s$failure_policy),
     if (s$failure_policy == "conditional" && !is.null(sp))
-      sprintf("The conditional target requires %g%% valid fits.", 100 * sp$min_valid_rate),
+      sprintf("The conditional target requires %g%% valid fits in each condition.", 100 * sp$min_valid_rate),
     if (!is.null(limits)) sprintf(paste("Additional limits require at least %g%% valid fits in each condition",
       "and a planned coverage lower bound of at least %g%%."), 100 * limits[["min_valid_rate"]],
       100 * limits[["min_coverage"]]),
@@ -407,7 +411,7 @@ print.glmmplanr_validation <- function(x, ..., details = FALSE) {
         show_bound("Planned coverage", s$coverage_lo, s$coverage_hi, "minimum", limits[["min_coverage"]])
       valid <- sprintf("%s %g%%", x$condition, 100 * x$valid_rate)
       cat(sprintf("Valid fits: %s (minimum %g%% per condition)\n",
-                  paste(valid, collapse = ", "), 100 * limits[["min_valid_rate"]]))
+                  paste(valid, collapse = ", "), 100 * validation_min_valid(settings)))
     }
     if (!is.na(s$target_status)) cat("Target only:", s$target_status, "\n")
     cat(s$target_evidence, "\n", s$next_step, "\n", sep = "")

@@ -212,9 +212,12 @@ position_means <- function(dgp, mu, estimand) {
 schedule_target <- function(spec, schedule, adjustments = trial_adjustments(spec$dgp, schedule$trials)) {
   if (is.null(spec$dgp$trial_process)) return(spec)
   spec$dgp <- position_distribution(spec$dgp, schedule, adjustments)
+  if (spec$criterion == "rope")
+    check_rope_range(spec$rope, spec$dgp, spec$contrast_weights, spec$scale, spec$criterion)
   if (spec$scale != "logit" && any(spec$dgp$position_distribution$lapse > 0)) {
     null <- probability_contrast_null_status(spec$dgp, spec$contrast_weights, spec$scale, spec$prob_estimand)
-    if (!null$ok && spec$criterion %in% c("power", "both", "joint")) cli::cli_abort(null$reason)
+    if (!null$ok && spec$criterion %in% c("power", "both", "joint"))
+      cli::cli_abort(null$reason, class = "glmmplanr_inapplicable_target")
     spec$has_null_target <- null$ok
   }
   spec$true_prob_diff <- true_prob_effect(spec$dgp, spec$contrast_weights, spec$prob_estimand)

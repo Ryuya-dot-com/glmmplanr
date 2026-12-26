@@ -29,7 +29,8 @@ follow-up, see the one-week comparison in \code{example("specify_target")}.
 Maps a fixed-effect model-matrix column \code{effect_col} onto its
 exact linear contrast weights \eqn{w \in \mathbb{R}^M} across the \code{M}
 experimental condition cells via the Moore-Penrose / least-squares inverse of
-\code{design$X_cells}.
+\code{design$X_cells}. If a term and a different column share a name,
+use \code{"term=task1"} or \code{"column=task1"} as in \code{\link[=specify_target]{specify_target()}}.
 
 For example, in a \eqn{2 \times 2} centered sum-coded design:
 \itemize{

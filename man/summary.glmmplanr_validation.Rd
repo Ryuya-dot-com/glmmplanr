@@ -38,7 +38,8 @@ planned effect, detection estimates Type I error. A power-dependent
 target has no decision at zero or when the true effect is unknown.
 The displayed
 comparisons use unrounded bounds. Conditional rates use valid fits and
-also require the minimum valid fraction. The original object retains
+require the stricter of the target and validation minima in every
+condition. The original object retains
 all full-precision estimates, including \code{joint_attainment} and its bounds.
 The decision does not check
 recruitment constraints, justify the assumed effect, establish independence

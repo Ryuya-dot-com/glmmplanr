@@ -154,7 +154,7 @@ evaluate_grid_batch <- function(
     row$curtailed <- stopped[i]
     row <- append_reduced_metrics(row, r, spec, n_subj, n_item, engine_use)
     if (keep_raw) raw[[i]] <- r
-    if (!fast_stage) row$replications <- I(list(if (row$decision_status == "indeterminate") r))
+    if (!fast_stage) row$replications <- I(list(if (identical(row$decision_status, "indeterminate")) r))
     rows[[i]] <- row
   }
   list(summary = do.call(rbind, rows), raw = raw)

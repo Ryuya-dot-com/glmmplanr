@@ -371,6 +371,7 @@ struct FitResult {
   double final_inner_step = 1.0;
   int outer_used = 0;
   bool singular = false;
+  double beta_score_norm = NA_REAL;
   bool strictly_converged = false;
   std::string status = "engine_error";
 };
@@ -2007,51 +2008,9 @@ struct GLMMWorkspace {
       // profile optimization rather than tightening EM iterations indefinitely.
       return fix_cov || !profile_covariance || covariance_score_norm < 5e-3;
     };
-    // Reuse the Laplace beta/mode refinement inside covariance updates so
-    // covariance and beta solve the same approximate marginal objective.
-    auto polish_laplace = [&](const Eigen::MatrixXd& L_s_fin,
-                              const Eigen::MatrixXd& L_i_fin,
-                              const Eigen::MatrixXd& L_t_fin, bool covariance_step = false) {
+    auto solve_mode = [&]() {
       fin_obs_ready = false;
       log_lik_laplace = NA_REAL;
-      curvature_failed = false;
-      update_ZL(L_s_fin, L_i_fin, L_t_fin, 7);
-
-      Eigen::VectorXd S22_inv_r2(dim_2);
-      const int beta_steps = covariance_step ? 1 : 3;
-      for (int polish = 0; polish < beta_steps; ++polish) {
-        eval_trials(beta, v_s, v_2, chance, true);
-        double ld_polish = 0.0;
-        if (!assemble_and_factor_core(beta, v_s, v_2, P_beta, rhs_s_buf, rhs_2_buf,
-            rhs_b_buf, llt_22_fin_ws, ld_polish)) break;
-        Eigen::VectorXd grad_lap_b = grad_beta_from_factored(rhs_s_buf, rhs_2_buf, rhs_b_buf, llt_22_fin_ws, &S22_inv_r2);
-
-        ldlt_b_ws.compute(H_bb_schur);
-        d_beta_buf.noalias() = ldlt_b_ws.solve(grad_lap_b);
-        double lap_norm = d_beta_buf.lpNorm<Eigen::Infinity>();
-        if (covariance_step) {
-          if (!std::isfinite(lap_norm)) {
-            inner_converged = false;
-            return;
-          }
-          // This is a primary beta update, not only a final local polish.
-          // Bound a large step instead of silently leaving beta unchanged.
-          if (lap_norm >= 1.5) {
-            d_beta_buf /= lap_norm;
-            lap_norm = 1.0;
-          }
-        }
-        if (lap_norm < 1.5) {
-          d_v2_buf.noalias() = S22_inv_r2 - S22_inv_S2b_saved * d_beta_buf;
-          sub_Gt_mul_vec(rs_tilde_buf, d_v2_buf, &d_beta_buf, d_vs_buf);
-          apply_Rt_ass_in_place(d_vs_buf);
-          beta += d_beta_buf;
-          v_2 += d_v2_buf;
-          v_s += d_vs_buf;
-        }
-        if (lap_norm < 1e-5) break;
-      }
-
       inner_converged = false;
       for (int it = 0; it < max_pirls_iter; ++it) {
         double ll_cur = eval_trials(beta, v_s, v_2, chance, true);
@@ -2130,6 +2089,54 @@ struct GLMMWorkspace {
           }
         }
       }
+    };
+
+    // Reuse the Laplace beta/mode refinement inside covariance updates so
+    // covariance and beta solve the same approximate marginal objective.
+    auto polish_laplace = [&](const Eigen::MatrixXd& L_s_fin,
+                              const Eigen::MatrixXd& L_i_fin,
+                              const Eigen::MatrixXd& L_t_fin, bool covariance_step = false) {
+      fin_obs_ready = false;
+      log_lik_laplace = NA_REAL;
+      curvature_failed = false;
+      update_ZL(L_s_fin, L_i_fin, L_t_fin, 7);
+
+      Eigen::VectorXd S22_inv_r2(dim_2);
+      const int beta_steps = covariance_step ? 1 : 3;
+      for (int polish = 0; polish < beta_steps; ++polish) {
+        eval_trials(beta, v_s, v_2, chance, true);
+        double ld_polish = 0.0;
+        if (!assemble_and_factor_core(beta, v_s, v_2, P_beta, rhs_s_buf, rhs_2_buf,
+            rhs_b_buf, llt_22_fin_ws, ld_polish)) break;
+        Eigen::VectorXd grad_lap_b = grad_beta_from_factored(rhs_s_buf, rhs_2_buf, rhs_b_buf, llt_22_fin_ws, &S22_inv_r2);
+
+        ldlt_b_ws.compute(H_bb_schur);
+        d_beta_buf.noalias() = ldlt_b_ws.solve(grad_lap_b);
+        double lap_norm = d_beta_buf.lpNorm<Eigen::Infinity>();
+        if (covariance_step) {
+          if (!std::isfinite(lap_norm)) {
+            inner_converged = false;
+            return;
+          }
+          // This is a primary beta update, not only a final local polish.
+          // Bound a large step instead of silently leaving beta unchanged.
+          if (lap_norm >= 1.5) {
+            d_beta_buf /= lap_norm;
+            lap_norm = 1.0;
+          }
+        }
+        if (lap_norm < 1.5) {
+          d_v2_buf.noalias() = S22_inv_r2 - S22_inv_S2b_saved * d_beta_buf;
+          sub_Gt_mul_vec(rs_tilde_buf, d_v2_buf, &d_beta_buf, d_vs_buf);
+          apply_Rt_ass_in_place(d_vs_buf);
+          beta += d_beta_buf;
+          v_2 += d_v2_buf;
+          v_s += d_vs_buf;
+        }
+        if (lap_norm < 1e-5) break;
+      }
+
+      solve_mode();
     };
 
     auto run_em_map = [&](
@@ -2521,6 +2528,75 @@ struct GLMMWorkspace {
 
     if (inner_converged && outer_converged) polish_laplace(L_s_fin, L_i_fin, L_t_fin);
 
+    // The EM stopping rule and the conditional-mode score do not test the
+    // marginal fixed effects. Check their penalized profile score at the
+    // returned covariance, even for bootstrap fits that skip the Hessian.
+    double beta_score_norm = NA_REAL;
+    auto refine_beta = [&]() -> bool {
+      auto objective = [&]() {
+        return log_lik_laplace - 0.5 * beta.dot(P_beta * beta);
+      };
+      Eigen::MatrixXd inverse;
+      Eigen::VectorXd previous_gradient, step;
+      for (int iter = 0; ; ++iter) {
+        Eigen::VectorXd gradient = grad_beta_from_factored(
+          rhs_s_buf, rhs_2_buf, rhs_b_buf, llt_22_fin_ws);
+        ldlt_b_ws.compute(H_bb_schur);
+        if (!gradient.allFinite() || ldlt_b_ws.info() != Eigen::Success ||
+            !ldlt_b_ws.isPositive() || ldlt_b_ws.vectorD().minCoeff() <= 0.0) return false;
+        // Local information units make the tolerance invariant to contrast scaling.
+        beta_score_norm = std::sqrt(gradient.dot(ldlt_b_ws.solve(gradient)));
+        if (!std::isfinite(beta_score_norm)) return false;
+        if (beta_score_norm <= 1e-5) return true;
+        if (iter >= 40) return false;
+
+        // Inverse BFGS for the negative profile objective. Reset the metric
+        // when the secant does not have positive curvature.
+        double curvature = 0.0;
+        Eigen::VectorXd y;
+        if (iter > 0) {
+          y = previous_gradient - gradient;
+          curvature = step.dot(y);
+        }
+        if (curvature > 1e-12) {
+          Eigen::VectorXd u = inverse * y;
+          inverse += ((1.0 + y.dot(u) / curvature) * (step * step.transpose()) -
+                      u * step.transpose() - step * u.transpose()) / curvature;
+        } else {
+          inverse = ldlt_b_ws.solve(Eigen::MatrixXd::Identity(P, P));
+        }
+        Eigen::VectorXd direction = inverse * gradient;
+        double slope = gradient.dot(direction);
+        if (!(slope > 0.0) || !std::isfinite(slope)) return false;
+        const double start = objective();
+        const Eigen::VectorXd b0 = beta, s0 = v_s, v0 = v_2;
+        double scale = std::min(1.0, 1.5 / direction.lpNorm<Eigen::Infinity>());
+        bool accepted = false;
+        for (int bt = 0; bt < 20; ++bt, scale *= 0.5) {
+          step = scale * direction;
+          beta = b0 + step;
+          v_s = s0;
+          v_2 = v0;
+          solve_mode();
+          if (inner_converged && std::isfinite(objective()) &&
+              objective() >= start + 1e-4 * scale * slope) {
+            accepted = true;
+            break;
+          }
+        }
+        if (!accepted) {
+          beta = b0;
+          v_s = s0;
+          v_2 = v0;
+          solve_mode();
+          return false;
+        }
+        previous_gradient = gradient;
+      }
+    };
+    const bool beta_ok = inner_converged && outer_converged && refine_beta();
+    res.beta_score_norm = beta_score_norm;
+
     Eigen::MatrixXd H_bb_saved = H_bb_schur;
     Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> es_cond(0.5 * (H_bb_saved + H_bb_saved.transpose()));
     bool pos_def_b = es_cond.eigenvalues().minCoeff() > 1e-8;
@@ -2537,7 +2613,7 @@ struct GLMMWorkspace {
     Eigen::MatrixXd vcov_beta = vcov_cond;
 
     // Exact Tierney-Kadane Laplace Hessian wrt beta + profile covariance sensitivity J_beta_theta
-    if (compute_joint_vcov && inner_converged && outer_converged && pos_def_b) {
+    if (compute_joint_vcov && beta_ok && pos_def_b) {
       const Eigen::VectorXd v_s_opt = v_s;
       const Eigen::VectorXd v_2_opt = v_2;
       auto compute_uncertainty = [&]() -> bool {
@@ -2730,6 +2806,9 @@ struct GLMMWorkspace {
     } else if (!outer_converged) {
       res.status = "max_iter_finite";
       res.strictly_converged = false;
+    } else if (!beta_ok) {
+      res.status = "fixed_effect_not_converged";
+      res.strictly_converged = false;
     } else {
       res.status = "converged";
       res.strictly_converged = true;
@@ -2882,6 +2961,7 @@ Rcpp::List wrap_fit_result(const FitResult& res, bool has_testlet, bool regulari
   // Rcpp < 1.0.13 caps List::create() at 20 elements; append the rest.
   out.push_back(res.final_outer_diff, "outer_diff");
   out.push_back(res.final_inner_step, "inner_step");
+  out.push_back(res.beta_score_norm, "beta_score_norm");
   return out;
 }
 

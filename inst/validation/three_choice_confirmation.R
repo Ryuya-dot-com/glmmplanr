@@ -30,7 +30,7 @@ out_dir <- args[[1L]]
 dgp_planned <- three_choice_reference_dgp()
 des <- dgp_planned$design
 # Historical CSV label "null" denotes equal marginal accuracies within spacing.
-# The calibrated conditional exposure coefficient is about +0.004097 logit.
+# Read the conditional coefficient from the calibrated model. It depends on the generating specification.
 dgp_null <- calibrate_dgp(
   des,
   cell_probs = c(

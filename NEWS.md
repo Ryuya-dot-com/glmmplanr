@@ -1,5 +1,16 @@
 # glmmplanr 0.2.0
 
+## Corrections to planning and fitting
+
+* Distinguish a model term from a different coefficient of the same name
+  with `term=` and `column=`. An ambiguous name now stops the calculation.
+* Native Laplace fits check the fixed-effect score after finding the
+  conditional mode. Refit old native plans before adding replications.
+* Conditional validation and alpha comparisons use the same minimum
+  valid fraction in each condition.
+* Exclusion regions account for lapses. Search checks scheduled targets
+  before screening, and records inapplicable allocations separately.
+
 ## Planning a study
 
 * Check one fixed allocation with `example("validate_design_point")`.

@@ -1229,7 +1229,7 @@ test_that("pooled top-up rejects pre-v4 plans affected by unnormalized weight SE
     method = "grid", nsim_final = 3L, seed = 919L,
     workers = 1L, verbose = FALSE, control = optimize_control(nsim_sensitivity = 0L)
   )
-  expect_equal(plan_v4$search_meta$simulation_version, 5L)
+  expect_equal(plan_v4$search_meta$simulation_version, 6L)
   expect_identical(plan_v4$verified$decision_status, "indeterminate")
 
   plan_legacy <- plan_v4
@@ -1591,7 +1591,7 @@ test_that("isolated_seeded_call under Box-Muller preserves glmmplanr library pat
     method = "grid", nsim_final = 3L, seed = 42L,
     workers = 1L, verbose = FALSE, control = optimize_control(nsim_sensitivity = 0L)
   )
-  expect_equal(plan_bm$search_meta$simulation_version, 5L)
+  expect_equal(plan_bm$search_meta$simulation_version, 6L)
 })
 
 test_that("extreme asymmetric contrast weights calibrate valid nulls or distinguish numerical precision boundaries", {
@@ -2028,7 +2028,7 @@ test_that("switch_preference warns on legacy pre-v4 saved plans, Rasch plans ret
 })
 
 test_that("v4 positive-chance plans warn in switch_preference, crossed duplicate conditions abort, and mafc_binomial round-trips without truncation", {
-  # 1. simulation_version = 5L distinguishes pre-fix v4 positive-chance plans
+  # 1. Positive-chance plans made before v5 used different link limits.
   des_hi <- design_crossed(list(condition = c("A", "B")))
   dgp_hi <- calibrate_dgp(des_hi, c(A = 0.9675, B = 0.985), chance = 0.95, subj_sd = 0.3, item_sd = 0.3)
   sp_hi <- specify_target(
@@ -2040,7 +2040,7 @@ test_that("v4 positive-chance plans warn in switch_preference, crossed duplicate
     method = "grid", nsim_final = 24L, seed = 2026L,
     workers = 1L, verbose = FALSE, control = optimize_control(nsim_sensitivity = 0L)
   )
-  expect_equal(plan_v5$search_meta$simulation_version, 5L)
+  expect_equal(plan_v5$search_meta$simulation_version, 6L)
   expect_equal(plan_v5$verified$n_valid, 24L)
   expect_identical(plan_v5$verified$decision_status, "pass")
 

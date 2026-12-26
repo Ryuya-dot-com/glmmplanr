@@ -130,6 +130,11 @@ in a random-item Rasch model, use \code{plan_rasch(bank = "sampled")}.
 Power-based searches require a nonzero planned effect in every scenario.
 Use \code{\link[=validate_design_point]{validate_design_point()}} to evaluate false positives at zero. For
 ROPE exclusion each scenario must admit values in the proposed region.
+A trial process can change these conditions with the allocation.
+Designs that cannot address the target are removed before simulation.
+See \code{search_meta$excluded_target} for the first blocking scenario and
+reason per excluded allocation. If none remain, the error carries the
+same table in \code{excluded}.
 }
 \examples{
 des <- design_crossed(list(learning = c("incidental", "instruction")),

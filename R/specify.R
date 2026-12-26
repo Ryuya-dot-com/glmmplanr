@@ -40,7 +40,9 @@
 #' @param effect Character string naming the focal fixed effect (e.g.,
 #'   `"exposure"`, `"spacing"`, or `"exposure:spacing"`). Both factor-level term
 #'   labels and model-matrix column names (e.g., `"exposure1:spacing1"`) are
-#'   accepted. For a design with no experimental factors, use `"(Intercept)"`.
+#'   accepted. If a name refers to different effects, specify the term
+#'   (e.g., `"term=task1"`) or coefficient (`"column=task1"`) explicitly.
+#'   For a design with no experimental factors, use `"(Intercept)"`.
 #'   On the logit scale its null is a zero conditional intercept (probability
 #'   0.5 for an ordinary logit at zero random effects). On the probability
 #'   scale the one cell gives an absolute probability: use `criterion = "ci_width"`
@@ -78,6 +80,8 @@
 #'   Probability-scale targets with weights of only one sign do not define a
 #'   zero-difference null; use `"ci_width"` or an explicit `"rope"` for these
 #'   targets. The region must overlap the attainable range of the target.
+#'   Lapses restrict this range. Position-dependent rates are checked
+#'   again on the actual schedule.
 #'   Excluding a region does not establish equivalence. `"power"`, `"both"` and `"joint"` require both signs.
 #' @param power_min Minimum target power (or ROPE exclusion probability),
 #'   omitted for `criterion = "ci_width"`. For detection the
@@ -100,6 +104,8 @@
 #'   Tierney-Kadane Laplace Hessian with a diagonal log-SD variance propagation
 #'   term; correlated-slope designs (especially under $m$-AFC or sparsity)
 #'   should be cross-checked against `"stan_hmc"` or parametric bootstrap SEs.
+#'   Both native engines check the penalized or unpenalized fixed-effect
+#'   score at the final covariance, including in bootstrap refits.
 #'   Covariance-score stopping is available for zero-guessing, uncorrelated
 #'   fits. Correlated or guessing-adjusted fits use approximate moment updates;
 #'   convergence on these paths does not certify stationarity of the marginal
@@ -249,9 +255,10 @@ specify_target <- function(
 
   effect_col <- resolve_effect_column(dgp$design, effect)
   true_beta <- unname(dgp$beta[[effect_col]])
-  c_weights <- cell_contrast_weights(dgp$design, effect_col, custom_weights = contrast_weights)
+  c_weights <- if (is.null(contrast_weights)) coefficient_weights(dgp$design, effect_col) else
+    align_cell_weights(dgp$design, contrast_weights, arg = "custom_weights")
   if (scale == "logit" && !is.null(contrast_weights) &&
-      any(c_weights != cell_contrast_weights(dgp$design, effect_col))) {
+      any(c_weights != coefficient_weights(dgp$design, effect_col))) {
     cli::cli_warn(c(
       "The logit target is the conditional coefficient for {.val {effect_col}}.",
       "i" = "{.arg contrast_weights} applies only to probability summaries. Use {.code scale = 'pp'} or {.code scale = 'prob'} to target that contrast."
@@ -393,19 +400,36 @@ specify_target <- function(
   )
 }
 
+# A serialized specification can predate ambiguity and lapse checks.
+check_stored_target <- function(spec, context = "") {
+  col <- suppressMessages(resolve_effect_column(spec$dgp$design, spec$effect_input))
+  if (!identical(col, spec$effect_col))
+    cli::cli_abort("The stored effect no longer identifies the same coefficient. Rebuild the target.")
+  if (spec$criterion == "rope")
+    check_rope_range(spec$rope, spec$dgp, spec$contrast_weights, spec$scale, spec$criterion, context)
+  invisible(TRUE)
+}
+
 resolve_effect_column <- function(design, effect) {
-  if (!is.character(effect) || length(effect) != 1L || !nzchar(effect)) {
+  if (!is.character(effect) || length(effect) != 1L || is.na(effect) || !nzchar(trimws(effect))) {
     cli::cli_abort("{.arg effect} must be a single non-empty character string.")
   }
   col_names <- colnames(design$X_cells)
-  if (effect %in% col_names) {
-    return(effect)
-  }
+  column_only <- startsWith(effect, "column=")
+  term_only <- startsWith(effect, "term=")
+  effect <- trimws(sub("^(column|term)=", "", effect))
+  is_column <- !term_only && effect %in% col_names
   parts <- trimws(strsplit(effect, ":", fixed = TRUE)[[1L]])
-  for (term_lbl in names(design$effect_map)) {
+  if (!column_only) for (term_lbl in names(design$effect_map)) {
     term_parts <- trimws(strsplit(term_lbl, ":", fixed = TRUE)[[1L]])
     if (length(parts) == length(term_parts) && setequal(parts, term_parts)) {
       cols <- design$effect_map[[term_lbl]]
+      if (is_column && (length(cols) != 1L || cols[1L] != effect)) {
+        cli::cli_abort(c(
+          "Ambiguous effect {.val {effect}} names both a term and a different coefficient.",
+          "i" = "Use {.val {paste0('term=', effect)}} or {.val {paste0('column=', effect)}}."
+        ))
+      }
       if (length(cols) > 1L) {
         cli::cli_inform(c(
           "i" = "Term {.val {effect}} spans {length(cols)} contrast columns ({.val {cols}}); targeting first column {.val {cols[1L]}}.",
@@ -415,6 +439,7 @@ resolve_effect_column <- function(design, effect) {
       return(cols[1L])
     }
   }
+  if (is_column) return(effect)
   cli::cli_abort(c(
     "Effect {.val {effect}} not found in design.",
     "i" = "Available fixed-effect terms: {.val {names(design$effect_map)}}",
@@ -606,13 +631,13 @@ default_rope <- function(scale) {
 check_rope_range <- function(rope, dgp, weights, scale, criterion, context = "") {
   if (scale == "logit") return(TRUE)
   units <- if (scale == "pp") 100 else 1
-  pos <- sum(weights[weights > 0])
-  neg <- sum(weights[weights < 0])
-  lower <- (dgp$chance * pos + neg) * units
-  upper <- (pos + dgp$chance * neg) * units
+  support <- probability_support(dgp, weights, envelope = TRUE)
+  lower <- support$lower * units
+  upper <- support$upper * units
   overlap <- rope[2L] > lower && rope[1L] < upper
   if (!overlap && criterion == "rope") {
-    cli::cli_abort("{context}The ROPE must overlap the attainable target range ({lower} to {upper} on the {.val {scale}} scale).")
+    cli::cli_abort("{context}The ROPE must overlap the attainable target range ({lower} to {upper} on the {.val {scale}} scale).",
+                   class = "glmmplanr_inapplicable_target")
   }
   overlap
 }

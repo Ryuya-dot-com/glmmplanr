@@ -87,6 +87,7 @@ evaluate_sequential_design <- function(spec, looks, n_item, nsim = 200L, seed = 
   if (uses_box_muller()) return(isolated_seeded_call("evaluate_sequential_design", environment(), match.call()))
   if (!inherits(spec, "glmmplanr_spec") || !spec$criterion %in% c("power","ci_width","joint"))
     cli::cli_abort("Specify a power, ci_width or joint target.")
+  check_stored_target(spec)
   spending <- match.arg(spending)
   drift_action <- match.arg(drift_action)
   nsim <- validate_positive_int(nsim, "nsim")

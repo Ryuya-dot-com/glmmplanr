@@ -75,7 +75,7 @@ synthesis_effect <- function(x) {
   }
   des <- x$dgp$design
   logit <- identical(x$scale, "logit")
-  weights <- if (logit) cell_contrast_weights(des, x$effect_col) else x$contrast_weights
+  weights <- if (logit) coefficient_weights(des, x$effect_col) else x$contrast_weights
   unit <- switch(x$scale, pp = "percentage points", prob = "probability units", logit = "logit units")
   estimand <- if (logit) "conditional" else x$prob_estimand
   population <- if (estimand == "conditional") {

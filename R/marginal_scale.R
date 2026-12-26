@@ -10,7 +10,8 @@
 #' Maps a fixed-effect model-matrix column `effect_col` onto its
 #' exact linear contrast weights \eqn{w \in \mathbb{R}^M} across the `M`
 #' experimental condition cells via the Moore-Penrose / least-squares inverse of
-#' `design$X_cells`.
+#' `design$X_cells`. If a term and a different column share a name,
+#' use `"term=task1"` or `"column=task1"` as in [specify_target()].
 #'
 #' For example, in a \eqn{2 \times 2} centered sum-coded design:
 #' * Main effect of factor A: \eqn{w = (-0.5, -0.5, +0.5, +0.5)} (marginal mean
@@ -38,18 +39,19 @@ cell_contrast_weights <- function(design, effect_col, custom_weights = NULL) {
   if (!inherits(design, "glmmplanr_design")) {
     cli::cli_abort("{.arg design} must be a {.cls glmmplanr_design} object.")
   }
-  cell_nms <- design$cells$cell_name
   if (!is.null(custom_weights)) {
     return(align_cell_weights(design, custom_weights, arg = "custom_weights"))
   }
 
+  coefficient_weights(design, resolve_effect_column(design, effect_col))
+}
+
+# Internal callers already hold a resolved column, even if its name is also a term.
+coefficient_weights <- function(design, effect_col) {
   X <- design$X_cells
-  if (!(effect_col %in% colnames(X))) {
-    effect_col <- resolve_effect_column(design, effect_col)
-  }
   proj <- qr.solve(crossprod(X), t(X))
   w <- as.numeric(proj[effect_col, ])
-  stats::setNames(w, cell_nms)
+  stats::setNames(w, design$cells$cell_name)
 }
 
 # Internal cell-vector alignment helper shared by cell_probs and contrast weights
@@ -537,7 +539,7 @@ marginal_column <- function(design, effect) {
   w <- align_cell_weights(design, effect)
   cols <- setdiff(colnames(design$X_cells), "(Intercept)")
   matches <- cols[vapply(cols, function(col) {
-    identical(w, cell_contrast_weights(design, col))
+    identical(w, coefficient_weights(design, col))
   }, logical(1))]
   if (length(matches) != 1L)
     cli::cli_abort("These weights do not match a single model contrast. Keep the original target and use validate_design_point() at explicit cell probabilities.")

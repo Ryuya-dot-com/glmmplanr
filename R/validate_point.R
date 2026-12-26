@@ -1,3 +1,27 @@
+# Bounds for the same scheduled cell means used to generate responses.
+# Before a schedule exists use an outer envelope over possible lapse rates.
+probability_support <- function(dgp, weights, envelope = FALSE) {
+  g <- dgp$chance
+  a <- dgp$position_distribution
+  floor_p <- g
+  ceiling_p <- 1
+  if (!is.null(a)) {
+    rate <- drop(a$weights %*% a$lapse)
+    floor_p <- g + rate * (a$q - g)
+    ceiling_p <- 1 - rate * (1 - a$q)
+  } else if (envelope && !is.null(dgp$trial_process)) {
+    rate <- dgp$trial_process$lapse
+    q <- lapse_success(dgp)
+    floor_p <- min(g + rate * (q - g))
+    ceiling_p <- max(1 - rate * (1 - q))
+  }
+  positive <- pmax(weights, 0)
+  negative <- pmin(weights, 0)
+  list(floor = floor_p, ceiling = ceiling_p,
+       lower = sum(positive * floor_p) + sum(negative * ceiling_p),
+       upper = sum(positive * ceiling_p) + sum(negative * floor_p))
+}
+
 probability_contrast_null_status <- function(dgp, weights, scale, prob_estimand = "marginal") {
   if (identical(scale, "logit")) {
     return(list(ok = TRUE, kind = "ok", reason = NULL))
@@ -13,16 +37,9 @@ probability_contrast_null_status <- function(dgp, weights, scale, prob_estimand 
   w_scale <- max(abs(weights))
   w_unit <- weights / w_scale
   g <- dgp$chance
-  a <- dgp$position_distribution
-  floor_p <- g
-  ceiling_p <- 1
-  if (!is.null(a)) {
-    rate <- drop(a$weights %*% a$lapse)
-    floor_p <- (1 - rate) * g + rate * a$q
-    ceiling_p <- (1 - rate) + rate * a$q
-  }
-  lower_u <- sum(pmin(w_unit, 0) * ceiling_p) + sum(pmax(w_unit, 0) * floor_p)
-  upper_u <- sum(pmax(w_unit, 0) * ceiling_p) + sum(pmin(w_unit, 0) * floor_p)
+  support <- probability_support(dgp, w_unit)
+  lower_u <- support$lower
+  upper_u <- support$upper
   mult <- if (identical(scale, "pp")) 100.0 else 1.0
   lower <- lower_u * w_scale * mult
   upper <- upper_u * w_scale * mult
@@ -89,7 +106,7 @@ probability_contrast_null_status <- function(dgp, weights, scale, prob_estimand 
   p_null <- dgp_cell_probabilities(trial_null, "marginal")
   resid_tol <- min(1e-8, 0.01 * min(-lower_u, upper_u))
   unit_null_resid <- abs(true_prob_effect(trial_null, w_unit, prob_estimand))
-  if (!is.finite(unit_null_resid) || unit_null_resid > resid_tol || any(p_null <= floor_p | p_null >= ceiling_p)) {
+  if (!is.finite(unit_null_resid) || unit_null_resid > resid_tol || any(p_null <= support$floor | p_null >= support$ceiling)) {
     return(list(
       ok = FALSE,
       kind = "numerical_boundary",
@@ -182,7 +199,9 @@ null_target_spec <- function(spec) {
 #'   Reconsider allocations if the power target failed.
 #'
 #' **Which limit applies?** Check the observed fraction of valid fits
-#' in each condition against `min_valid_rate`. Among valid intervals
+#' in each condition against `min_valid_rate`. For conditional rates,
+#' the higher of the target and validation minima applies to both
+#' null and planned conditions. Among valid intervals
 #' under the planned effect, the lower confidence bound for coverage must
 #' reach `min_coverage`. Under a zero effect, the upper bound for false
 #' positives must stay at or below `max_null_detection`.
