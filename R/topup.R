@@ -187,7 +187,7 @@ diagnose_saved_plan_incompatibility <- function(result, old_specs) {
   }
   if (is.null(meta$simulation_version) || meta$simulation_version < 8L) {
     affected <- vapply(old_specs, function(sp)
-      engine_supports_singularity(sp$engine) || identical(sp$laplace_failure, "stan_hmc") ||
+      isTRUE(engine_supports_singularity(sp$engine)) || identical(sp$laplace_failure, "stan_hmc") ||
         identical(sp$corr_density, "matrix"), logical(1))
     if (any(affected)) reasons <- c(reasons,
       "Recompute to retain the original fit status and any refits separately.")

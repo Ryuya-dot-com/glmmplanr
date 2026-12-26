@@ -96,3 +96,13 @@ test_that("Stan recovery is explicit, uses the original responses and retains fa
   expect_false(retry$primary$converged)
   expect_identical(retry$primary$status, "mcmc_not_converged")
 })
+
+test_that("legacy rankings work without engine metadata and affected fits cannot be pooled", {
+  old <- list(search_meta = list(simulation_version = 7L))
+  why <- function(...) diagnose_saved_plan_incompatibility(old, list(list(...)))
+  expect_length(why(criterion = "power"), 0)
+  expect_length(why(engine = "bayes_laplace"), 0)
+  expect_match(why(engine = "cpp_laplace"), "original fit status")
+  expect_match(why(engine = "lme4"), "original fit status")
+  expect_match(why(engine = "bayes_laplace", corr_density = "matrix"), "original fit status")
+})
