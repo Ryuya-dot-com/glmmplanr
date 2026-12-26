@@ -55,7 +55,7 @@ gh_quad_1d <- function(n_nodes = 21L) {
   res
 }
 
-#' Modified Logit Link and Inverse Link for m-AFC Tasks
+#' Convert Between Guessing-Adjusted Logits and Conditional Probabilities
 #'
 #' Maps between linear predictor \eqn{\eta \in (-\infty, \infty)} and response
 #' probability \eqn{P \in (g, 1)} with lower guessing asymptote \eqn{g \in [0, 1)}:
@@ -66,8 +66,8 @@ gh_quad_1d <- function(n_nodes = 21L) {
 #' @param chance Lower asymptote (guessing probability \eqn{g \in [0, 1)}, e.g. `1/3` for 3AFC).
 #' @return Numeric vector on the conditional logit or probability scale.
 #' @examples
-#' eta <- convert_scale(to = "logit", 0.7, chance = 1/3)
-#' convert_scale(to = "probability", eta, chance = 1/3)
+#' eta <- convert_scale(to = "logit", p = 0.7, chance = 1/3)
+#' convert_scale(to = "probability", eta = eta, chance = 1/3)
 #' @keywords internal
 #' @usage NULL
 #' @section Logit arguments:
@@ -95,19 +95,28 @@ mafc_plogis <- function(eta, chance = 0) {
   chance + (1 - chance) * stats::plogis(eta)
 }
 
-#' Convert Intuitive Accuracy Range to Random-Effect Standard Deviation
+#' Convert a Central Probability Range to a Random-Intercept SD
 #'
-#' Converts a substantive empirical range of subject or item response
-#' probabilities (e.g., 95% of subjects fall between 40% and 85% accuracy at a
-#' baseline condition) into the corresponding random-intercept standard
-#' deviation \eqn{\tau_0} on the conditional (guessing-adjusted) logit scale.
+#' Vary one normally distributed random intercept while holding other
+#' predictors and random effects fixed. Supply a central range of the
+#' resulting response probabilities, such as the 2.5th and 97.5th
+#' percentiles across participants for one item. Observed score extremes
+#' include trial noise. A confidence interval for a mean measures a different
+#' source of uncertainty.
+#'
+#' The SD is the distance between the two adjusted logits divided by
+#' `2 * qnorm((1 + ci_level) / 2)`. This conversion uses the width alone.
+#' To recover the original range, retain the midpoint on the logit scale.
 #'
 #' @param prob_range Numeric vector `c(p_low, p_high)` with `chance < p_low < p_high < 1`.
 #' @param chance Guessing probability \eqn{g \in [0, 1)} (default `0`).
 #' @param ci_level Central interval probability mass (default `0.95`).
 #' @return Positive numeric scalar giving the random-effect SD on the conditional logit scale.
 #' @examples
-#' convert_scale(to = "sd", c(0.40, 0.85), chance = 1 / 3)
+#' bounds <- c(.40, .85)
+#' eta <- convert_scale(to = "logit", p = bounds, chance = 1/3)
+#' sigma <- convert_scale(to = "sd", prob_range = bounds, chance = 1/3)
+#' convert_scale(to = "range", sd = sigma, intercept = mean(eta), chance = 1/3)
 #' @keywords internal
 #' @usage NULL
 #' @section SD arguments:
@@ -145,10 +154,16 @@ prob_range_to_sd <- function(prob_range, chance = 0, ci_level = 0.95) {
   unname((eta_bounds[2L] - eta_bounds[1L]) / (2 * z_crit))
 }
 
-#' Convert Random-Effect SD Back to Conditional Probability Interval
+#' Convert a Random-Intercept SD to a Central Probability Range
 #'
-#' @param sd Positive numeric standard deviation on the conditional logit scale.
-#' @param intercept Conditional logit mean at reference condition (default `0`).
+#' Hold the other model terms fixed. Transform the central interval of
+#' one normal random intercept into response probabilities. With zero SD
+#' both endpoints equal the probability at `intercept`.
+#'
+#' @param sd Nonnegative standard deviation on the conditional logit scale.
+#' @param intercept Linear predictor when this random effect is zero.
+#'   With a guessing floor of one third, the default `0` gives a median
+#'   response probability of two thirds.
 #' @param chance Guessing probability \eqn{g \in [0, 1)} (default `0`).
 #' @param ci_level Central interval probability mass (default `0.95`).
 #' @return Numeric vector `c(low, high)` of response probabilities.
@@ -188,7 +203,7 @@ sd_to_prob_range <- function(sd, intercept = 0, chance = 0, ci_level = 0.95) {
 #' @return An object of class `"family"`.
 #' @examples
 #' three_choice <- mafc_binomial(chance = 1/3)
-#' # At a linear predictor of zero the probability is midway from 1/3 to 1.
+#' # Zero on this scale is halfway between the guessing floor and certainty.
 #' three_choice$linkinv(0)  # 2/3
 #' @export
 mafc_binomial <- function(chance = 0) {

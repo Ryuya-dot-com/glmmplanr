@@ -48,12 +48,14 @@ first exposure. The gap is the difference in scheduled positions.
 \details{
 The sequential likelihood includes each first response and conditions
 each later response on observed history inside the random-effect integral.
-Coefficients are shared across participants and items. With no repeated
-pairs only fatigue is fitted. Entire participant dropout is supported.
+History coefficients are shared across participants and items. With
+\code{adjust = TRUE} and no repeated pairs, only the position effect is fitted.
+Participants may drop out before answering any items.
 Missing individual responses would require integrating unobserved history
 and are rejected. This model assumes a single session without resets.
-The previous answer is an association conditional on latent effects.
-A correct guess can also be followed by a correct response.
+The memory coefficient measures an association conditional on the random
+effects and other predictors. An earlier correct answer could be a guess.
+Neither this association nor a position effect establishes a causal mechanism.
 If a joint score stalls, the native fit restarts once from the final
 estimates using the same model and convergence criteria. The restarted
 indicator records this for the final model.
@@ -61,5 +63,9 @@ Use a separate simulation for lapse mixtures or other \code{\link[=trial_process
 mechanisms.
 }
 \examples{
-repetition_process(.3, .1, -.15, .8, half_life = 60)
+h <- repetition_process(learning = .3, differential = .1, fatigue = -.15,
+                        memory = .8, half_life = 60)
+# At a gap of 60 positions, the prior correct versus incorrect contrast
+# on the logit scale above the guessing floor is 0.4.
+h$memory * 2^(-60 / h$half_life)
 }

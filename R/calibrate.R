@@ -3,7 +3,7 @@
 #' @description
 #' Enter average probabilities such as `0.60` and `0.70` for 60% and 70%.
 #' Use the names in `design$cells$cell_name`. Check the mapping with
-#' `predict(dgp)`, then choose a comparison with [specify_target()].
+#' `summary(dgp)$cell_diagnostics`, then choose a comparison with [specify_target()].
 #'
 #' A three-choice test can use `chance = 1/3` if the planned model includes
 #' that fixed guessing floor. For ordinary logistic regression use `chance = 0`.
@@ -17,21 +17,23 @@
 #' \eqn{P(Y = 1 \mid X)} into data-generating conditional fixed-effect
 #' coefficients \eqn{\beta} on the guessing-adjusted logit scale using
 #' one-dimensional Gauss-Hermite quadrature over the combined normal random-effect
-#' variance per cell and `nleqslv`, correcting both non-collapsibility
-#' (random-effect attenuation toward the midpoint) and lower guessing
-#' asymptotes (\eqn{g = 1/m} in forced-choice tasks).
+#' variance per cell and `nleqslv`. Averaging over random effects pulls
+#' each cell probability toward \eqn{(1 + g)/2}, the midpoint between
+#' the chosen guessing floor and one. Contrasts across cells can change
+#' in either direction when the random-effect variances differ.
 #'
 #' The reduction to a single normal variance per cell is exact. The integral
 #' is evaluated numerically and checked against adaptive integration.
 #' @param design A `"glmmplanr_design"` object created by [design_crossed()].
 #' @param trial_process Optional [trial_process()] for simulation. With this
 #'   option, inputs and prior checks describe attentive responses at position
-#'   one. Use [predict.glmmplanr_dgp()] with a schedule for the actual contrast.
+#'   one. To average over the scheduled trials, supply both a schedule and
+#'   named contrast weights to [predict.glmmplanr_dgp()].
 #' @param cell_probs Numeric vector of target marginal accuracy probabilities
 #'   (one per design cell), strictly inside `(chance, 1)`. Use the names in
 #'   `design$cells$cell_name` (e.g., `c(incidental_massed = 0.50, ...)`).
 #'   Unnamed vectors must follow that exact order. Matrices and arrays are
-#'   rejected. Check the mapping with `predict()` before setting a target.
+#'   rejected.
 #' @param chance Guessing probability (lower asymptote \eqn{g \in [0, 1)},
 #'   default `0`). Use `0` for an ordinary binary logit model -- including
 #'   recall, production, yes/no or old/new judgments (even though there are two
@@ -39,13 +41,17 @@
 #'   `lme4::glmer(..., family = binomial())`. Set `chance = 1/m` (e.g., `1/3`
 #'   for 3AFC, `0.25` for 4AFC) only when you intend to model and analyze a
 #'   fixed lower guessing asymptote \eqn{g + (1 - g)\,\mathrm{logit}^{-1}(\eta)}.
-#' @param subj_sd Optional numeric scalar (intercept SD) or vector (intercept +
-#'   slope SDs) on the conditional logit scale for subjects.
-#' @param item_sd Optional numeric scalar (intercept SD) or vector (intercept +
-#'   slope SDs) on the conditional logit scale for items.
+#' @param subj_sd Participant SDs on the conditional logit scale. Supply
+#'   an intercept SD or all SDs in `colnames(design$Z_subj_cells)` order
+#'   or by name. Required unless you supply `subj_prob_range`.
+#' @param item_sd Item SDs on the same scale. Supply an intercept SD or all
+#'   SDs in `colnames(design$Z_item_cells)` order or by name. Required
+#'   unless you supply `item_prob_range`.
 #' @param subj_prob_range Optional numeric vector `c(low, high)` giving the 95%
 #'   subject accuracy range used to specify the intercept SD via its width on
-#'   the adjusted logit scale. Calibration sets the location from `cell_probs`,
+#'   the adjusted logit scale. Both endpoints must lie in `(chance, 1)`.
+#'   Vary just the participant intercept, holding other random effects at
+#'   zero. Calibration sets the location from `cell_probs`,
 #'   so the fitted endpoints can shift. Ignored when `subj_sd` is supplied.
 #' @param item_prob_range Optional numeric vector `c(low, high)` giving the 95%
 #'   item accuracy range used in the same way. Ignored if `item_sd` is
@@ -53,11 +59,17 @@
 #' @param slope_sd_ratio Numeric scalar or vector specifying the ratio of random
 #'   slope SDs to the corresponding random intercept SD (default `0`, i.e.,
 #'   random intercepts only unless you explicitly specify a positive ratio such
-#'   as `0.35` or pass full SD vectors in `subj_sd` / `item_sd`).
+#'   as `0.35` or pass full SD vectors in `subj_sd` / `item_sd`). The same
+#'   ratio applies to each grouping factor, including testlets. A full SD
+#'   vector overrides the ratio for that group. If slope sets differ,
+#'   use an unnamed scalar ratio or supply full SD vectors.
 #' @param corr_structure Correlation specification for random effects: a single
 #'   equicorrelation scalar \eqn{\rho} (default `0.20`), `"zero"` (uncorrelated
 #'   random effects), a correlation matrix, or a named list
-#'   `list(subj = ..., item = ...)`.
+#'   `list(subj = ..., item = ...)`. Include `testlet` in the list for
+#'   a testlet design. Match each positive-definite matrix to all columns
+#'   of the corresponding random-effects design, including zero-SD terms.
+#'   A zero SD forces the associated covariances to zero.
 #' @param control Control list created by `plan_control(stage = "calibration")` holding optional
 #'   testlet variance arguments (`testlet_sd`, `testlet_prob_range`,
 #'   `participant_testlet_sd`) and numerical settings (`n_quad`, `check_nsim`,
@@ -84,7 +96,8 @@
 #'                          chance = 1/3, subj_sd = .8, item_sd = .6,
 #'                          slope_sd_ratio = .35)
 #' predict(varying)
-#' # The same average probabilities can coexist with different slope SDs.
+#' # The averages stay the same. The slope SDs are .28 and .21 logits.
+#' c(learner = unname(varying$tau_subj[2]), word = unname(varying$tau_item[2]))
 #' @export
 calibrate_dgp <- function(
   design,
@@ -707,6 +720,11 @@ compute_prior_predictive_check <- function(dgp, n_draws = 4000L, seed = 1L) {
 #' Inspect the corresponding conditional coefficients and how much they
 #' differ from converting the probabilities directly to logits. Use the
 #' plot to see how response probabilities vary across participants and items.
+#' The draws vary the random effects at fixed model parameters. Their
+#' quantiles describe heterogeneity, not uncertainty about the mean.
+#' For a model calibrated with [trial_process()], these checks describe
+#' attentive responses on the first trial. See [trial_process()] for a
+#' contrast averaged over the schedule.
 #'
 #' @param dgp A `"glmmplanr_dgp"` object (or `"glmmplanr_spec"` / `"glmmplanr_result"`).
 #' @param plot Logical; if `TRUE` (default), includes a plot showing
@@ -730,8 +748,8 @@ compute_prior_predictive_check <- function(dgp, n_draws = 4000L, seed = 1L) {
 #'   In `cell_diagnostics`, `quad_prob` averages over the random effects and
 #'   `conditional_prob` gives the response probability with all random effects
 #'   set to zero. Both include the specified guessing floor.
-#'   The plot uses [ggplot2::theme_bw()]. Add [ggplot2::labs()] to supply
-#'   your own title or caption.
+#'   The plot uses [ggplot2::theme_bw()]. The dashed line marks the target
+#'   marginal probability. A dotted line marks a positive guessing floor.
 #'   `summary(dgp)` returns the diagnostic tables without drawing new values.
 #'   `plot(dgp)` returns the prior-predictive plot. `plot(check)` retrieves
 #'   the figure already stored in a diagnostic created with `plot = TRUE`.

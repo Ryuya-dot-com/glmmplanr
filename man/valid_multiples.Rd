@@ -14,12 +14,15 @@ valid_multiples(n_range, k, arg_name = "n_range")
 \item{arg_name}{Name for error reporting.}
 }
 \value{
-Sorted integer vector of valid multiples of \code{k} (or full min/max grid).
+Sorted integer vector of multiples of \code{k}. A range containing
+no positive multiple raises an error.
 }
 \description{
 For a range of two values, return all positive multiples of \code{k} inside
 the range. For one value or three or more values, round each to the
 nearest multiple of \code{k}, with a minimum of \code{k}, and remove duplicates.
+Ties use R's \code{round()} on the quotient, so the count can decrease.
+Check workload and other design constraints separately.
 }
 \examples{
 # Four lists require groups of four learners.

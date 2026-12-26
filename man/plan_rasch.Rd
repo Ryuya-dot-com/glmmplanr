@@ -32,7 +32,7 @@ about whether a Rasch model is appropriate. For a limit that applies to
 every item, use \code{max_error = c(difficulty_max_abs_error = 0.4)}.
 The \code{difficulty} target uses root mean square error across items.
 \code{items_per_subject} sets the number drawn independently for each person.
-This draw can produce different item sets from a study with fixed booklets.
+This sampling scheme does not enforce fixed booklets.
 Check \code{summary(generate_design_schedule(...))} before running the plan.
 }
 \section{Fixed arguments}{
@@ -70,6 +70,6 @@ summary(generate_design_schedule(design, 24, length(difficulties)))
 plan <- plan_rasch(bank = "fixed", item_difficulties = difficulties,
                    n_subj = 24, max_error = c(difficulty = .8), nsim = 5)
 summary(plan)
-# Five replications illustrate the columns. Inspect the interval before
-# drawing conclusions about the probability of meeting the error limit.
+# Even five successes in five attempts leave a wide Monte Carlo interval.
+# Read the joint row before judging whether the design meets the target.
 }

@@ -33,15 +33,19 @@ validation_power_scope <- function(x, s, p) {
 #'   and interval method. For a trial run divide the elapsed seconds by
 #'   the total number of attempted studies across conditions.
 #' @return One row with the number of conditions, attempted studies, and
-#'   bootstrap refits if each primary fit succeeds. Secondary analyses
-#'   after a singular fit can add work. The optional elapsed time is a
-#'   linear projection. No models are fitted and no seeds are consumed.
+#'   bootstrap refits if each primary fit succeeds. A usable zero null adds
+#'   a second condition. For schedule-dependent lapses this count is
+#'   provisional until the allocation is specified. Only marginal probability
+#'   targets using the bootstrap with a non-Stan engine incur bootstrap
+#'   refits. Secondary analyses after singularity or a numerical failure
+#'   can add work. The optional elapsed time is a linear projection.
 #' @examples
 #' d <- design_crossed(list(method = c("A", "B")))
 #' g <- calibrate_dgp(d, c(A = .55, B = .65), subj_sd = .6, item_sd = .4)
 #' spec <- specify_target(g, "method", scale = "pp")
 #' # Planned and null conditions each use 500 studies. No studies run here.
 #' summary(spec, nsim = 500L)
+#' # With the default bootstrap, 1,000 successful studies require 99,000 refits.
 #' @export
 summary.glmmplanr_spec <- function(object, ..., nsim = 200L, seconds_per_simulation = NULL) {
   if (...length()) cli::cli_abort("Name {.arg nsim} and {.arg seconds_per_simulation} explicitly.")
@@ -146,7 +150,11 @@ validation_min_valid <- function(settings) {
       if (identical(settings$failure_policy, "conditional")) settings$spec$min_valid_rate)
 }
 
-#' Review the evidence for a participant and item allocation
+#' Review the Evidence for a Participant and Item Allocation
+#'
+#' Read the overall `decision` alongside `target_status`. A design can pass
+#' the planned target while its coverage or false-positive rate remains
+#' uncertain. The summary uses the stored validation results.
 #'
 #' @param object A complete result from [validate_design_point()].
 #' @param ... Reserved for method extensions.
@@ -169,13 +177,11 @@ validation_min_valid <- function(settings) {
 #'   For `joint`, both events must occur in the same replication. At a zero
 #'   planned effect, detection estimates Type I error. A power-dependent
 #'   target has no decision at zero or when the true effect is unknown.
-#'   The displayed
-#'   comparisons use unrounded bounds. Conditional rates use valid fits and
+#'   Comparisons use unrounded bounds. Conditional rates use valid fits and
 #'   require the stricter of the target and validation minima in every
-#'   condition. The original object retains
-#'   all full-precision estimates, including `joint_attainment` and its bounds.
-#'   The decision does not check
-#'   recruitment constraints, justify the assumed effect, establish independence
+#'   condition. The original object retains the unrounded rates, including
+#'   `joint_attainment` and its bounds. The decision does not check recruitment
+#'   constraints, justify the assumed effect, establish independence
 #'   from a search, or adjust for selecting among candidates. Keep the full
 #'   saved object for [report_plan()]. To compare designs, combine their
 #'   summaries with `rbind(summary(first), summary(second))` so that each
@@ -185,7 +191,8 @@ validation_min_valid <- function(settings) {
 #' sp <- specify_target(g, "mapping:training", scale = "logit")
 #' v <- validate_design_point(sp, 24, 12, nsim = 5L, seed = 914L,
 #'   limits = c(min_valid_rate = .9, min_coverage = .925, max_null_detection = .075))
-#' # Use these fields in your report so that it reflects the current check.
+#' # Five simulations per condition illustrate how to read the decision.
+#' # Report the fields from the full, prespecified validation of your design.
 #' review <- summary(v)
 #' review[c("target_status", "decision", "reason")]
 #' writeLines(strwrap(review$next_step, width = 72))
@@ -382,8 +389,12 @@ validation_report <- function(x) {
 
 #' Print the Overall Decision for an Independent Check
 #'
+#' Display the study target, overall decision and reasons for unresolved or
+#' failed checks. Use `print(x, details = TRUE)` to inspect each condition.
+#'
 #' @param x A complete result of [validate_design_point()].
-#' @param ... Extra arguments for the detailed data frame.
+#' @param ... Extra arguments to print the data frame. These require
+#'   `details = TRUE`.
 #' @param details Print the original rows after the decision.
 #' @details Read `summary(x)$decision` on the original object. For a smaller
 #'   table of individual statistics, subset `as.data.frame(x)`. A passing

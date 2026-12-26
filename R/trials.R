@@ -1,9 +1,12 @@
 #' Model practice, fatigue, carryover and inattentive responses
 #'
 #' [calibrate_dgp()] calibrates attentive first-trial probabilities. On
-#' subsequent trials the attentive predictor changes by linear * x +
-#' quadratic * x^2. With probability lapse the response instead succeeds
-#' with probability lapse_prob. Positions count scheduled trials before
+#' subsequent trials the attentive predictor changes by
+#' `linear * x + quadratic * x^2` plus any carryover shift. For attentive accuracy
+#' \eqn{p} and lapse rate \eqn{l}, the probability correct is
+#' \eqn{(1-l)p + lq}, where \eqn{q} is `lapse_prob`. A nonzero initial
+#' lapse rate can change accuracy even on the first trial.
+#' Positions count scheduled trials before
 #' missingness. The fitted GLMM omits these mechanisms, so this evaluates
 #' sensitivity to model misspecification. Logit targets remain attentive
 #' coefficients. Probability targets use the scheduled positions within each
@@ -117,7 +120,8 @@ previous_cell <- function(tr, reset_by_block) {
 #'                                 transition_balance = TRUE)
 #' check_order(generate_design_schedule(by_position, 48, 24))$transitions
 #' check_order(generate_design_schedule(by_transition, 48, 24))$transitions
-#' # Compare the diagonal counts (repeats) with the off-diagonal counts (switches).
+#' # Compare repeats on the diagonal with switches off the diagonal.
+#' # The second rule gives 48 * (24 - 1) / 4 = 276 of each transition.
 #' @export
 check_order <- function(schedule, reset_by_block = FALSE) {
   if (!is.list(schedule) || !is.data.frame(schedule$trials))

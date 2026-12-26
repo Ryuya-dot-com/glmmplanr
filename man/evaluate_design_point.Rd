@@ -89,7 +89,21 @@ of the worker count.}
 }
 \value{
 A single-row \code{data.frame} summarizing all evaluation and diagnostic
-layers. \code{power} is the rate at which the target interval excludes zero.
+layers. \code{power} is the rate at which the target interval excludes zero
+in either direction. By default failed fits count as non-detections.
+With a conditional failure policy the denominator is \code{n_valid}.
+At a true effect of zero, the rate estimates Type I error. For a custom
+generator with unknown truth it describes detection only. In both cases
+\code{criterion_met} and \code{decision_status} are missing for power, both and
+joint criteria.
+
+\code{criterion_met} checks the estimated rates. \code{decision_status} checks
+their Wilson bounds. Both apply the validity requirement for conditional
+rates. A point estimate can meet the target while its interval still
+straddles the threshold. Coverage, bias and RMSE use valid fits.
+For a known nonzero effect, \code{type_m_error} is the mean ratio of absolute
+estimated to absolute true effect among detections. \code{type_s_error} is
+the fraction of detections with the wrong sign.
 \code{singular_rate} uses the initially converged ML fits with known
 singularity (\code{n_initial_ml}). \code{n_boundary} counts joint native ML
 solutions with a minimum eigenvalue at most 1e-8 times the largest
@@ -98,14 +112,11 @@ after accounting for the numerical floor, among \code{n_boundary_checked}.
 final ML fits. Regularized refits leave that denominator. \code{n_refit}
 counts policy refits. \code{n_stan_retry} and \code{n_stan_valid} count Stan
 recovery attempts and valid recoveries, respectively.
-At zero this estimates Type I error. For a custom generator with unknown
-truth it is a detection rate. In both cases \code{criterion_met} and
-\code{decision_status} are missing for power, both and joint criteria.
-\code{effective_logit_power} counts significant conditional coefficients among all
-replications. Error counts are in \code{attr(res, "error_summary")}.
-Absolute probability targets without a zero-difference null have \code{NA}
-detection-power and joint detection/width fields; precision and coverage
-remain available.
+\code{effective_logit_power} is the fraction of all attempts with a
+significant conditional coefficient. Error counts are in the
+\code{error_summary} attribute. For any probability target without a usable
+zero null, detection and joint attainment are missing. Width attainment
+remains available with a width limit, and coverage with known truth.
 \code{pattern_nsim} and \code{pattern_n_invalid} count diagnosed replications and
 invalid target fits. For each subject/item pattern (all correct, all
 incorrect, unobserved), \verb{n_rep_*} counts replications with any such unit
@@ -136,7 +147,8 @@ spec <- specify_target(dgp, "learning", scale = "pp",
                        prob_se_method = "joint_delta")
 result <- evaluate_design_point(spec, n_subj = 48, n_item = 24,
                                 nsim = 40L, stream_seeds = 417L)
-result[c("nsim", "n_valid", "power", "power_mc_lo", "power_mc_hi")]
+result[c("nsim", "n_valid", "power", "power_mc_lo", "power_mc_hi",
+         "criterion_met", "decision_status")]
 # The interval describes uncertainty in simulated power. It is not
 # an interval for the 10-point gain itself.
 }

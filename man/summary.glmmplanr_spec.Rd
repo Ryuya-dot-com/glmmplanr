@@ -22,9 +22,12 @@ the total number of attempted studies across conditions.}
 }
 \value{
 One row with the number of conditions, attempted studies, and
-bootstrap refits if each primary fit succeeds. Secondary analyses
-after a singular fit can add work. The optional elapsed time is a
-linear projection. No models are fitted and no seeds are consumed.
+bootstrap refits if each primary fit succeeds. A usable zero null adds
+a second condition. For schedule-dependent lapses this count is
+provisional until the allocation is specified. Only marginal probability
+targets using the bootstrap with a non-Stan engine incur bootstrap
+refits. Secondary analyses after singularity or a numerical failure
+can add work. The optional elapsed time is a linear projection.
 }
 \description{
 Use \code{summary(spec, nsim = 500)} to preview the cost of 500 simulated
@@ -37,4 +40,5 @@ g <- calibrate_dgp(d, c(A = .55, B = .65), subj_sd = .6, item_sd = .4)
 spec <- specify_target(g, "method", scale = "pp")
 # Planned and null conditions each use 500 studies. No studies run here.
 summary(spec, nsim = 500L)
+# With the default bootstrap, 1,000 successful studies require 99,000 refits.
 }

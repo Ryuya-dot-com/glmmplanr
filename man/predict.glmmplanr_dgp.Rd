@@ -29,12 +29,15 @@ fixed linear predictor before applying the guessing-adjusted link.}
 the weighted sum in probability units. Multiply by 100 for percentage
 points. Do not combine with newdata or the link scale.}
 
-\item{schedule}{Supply an unchanged schedule and weights to average over scheduled
-positions for a trial process.}
+\item{schedule}{For a model with \code{\link[=trial_process]{trial_process()}}, supply both an
+unchanged schedule and named \code{weights}. The contrast averages over
+scheduled trials within each cell, including any carryover and lapses.
+For attentive first-trial probabilities use \code{summary(object)$cell_diagnostics}.
+The link scale and \code{newdata} are unavailable with a trial process.}
 }
 \value{
 Named cell values or one numeric contrast implied by the planning assumptions.
-These values describe reference cells. They do not estimate power,
+These values do not estimate power,
 performance for a specific learner, or a sampling interval.
 }
 \description{
@@ -45,5 +48,6 @@ d <- design_crossed(list(method = c("restudy", "retrieval")))
 g <- calibrate_dgp(d, c(restudy = .6, retrieval = .7), subj_sd = .8, item_sd = .6)
 predict(g)
 predict(g, type = "conditional")
+# The marginal gain is .10, or 10 percentage points.
 predict(g, weights = cell_contrast_weights(d, "method"))
 }

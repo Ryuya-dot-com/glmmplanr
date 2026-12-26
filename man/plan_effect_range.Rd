@@ -54,7 +54,9 @@ one side of zero. All equivalence targets must lie strictly inside the margin.}
 
 \item{goal}{\code{"difference"} for a two-sided Wald test against zero,
 \code{"equivalence"} for two one-sided tests (TOST), or \code{"both"} for joint
-success on the same simulated data.}
+success on the same simulated data. The \code{"both"} goal here requires
+detection and equivalence in one study. In \code{\link[=specify_target]{specify_target()}}, the
+criterion of the same name checks detection and precision separately.}
 
 \item{margin_pp}{Positive symmetric equivalence margin in pp. Required
 for equivalence and joint success. Omit for a difference alone.}
@@ -131,9 +133,12 @@ or \code{NULL}. \code{pareto} retains all non-dominated confirmed pairs.
 \code{screen} and \code{verification} contain counts, rates and bounds by point.
 \code{decision_status} checks success at targets or error at controls.
 \code{validity_status} checks fit validity separately.
-\code{events} counts valid decisions, \code{count} includes possible errors from
-invalid control fits, and \code{rate} divides \code{count} by all attempts.
-\code{coverage} is conditional on valid estimates. See \code{\link[=report_plan]{report_plan()}}.
+\code{events} counts successes at targets and errors at controls among
+valid fits. The \code{count} column adds invalid fits at controls, and
+\code{rate} divides \code{count} by all attempts. The \code{coverage} column measures
+coverage of the \code{1 - alpha} interval among valid fits, even when the
+equivalence decision uses a \code{1 - 2 * equivalence_alpha} interval.
+See \code{\link[=report_plan]{report_plan()}}.
 
 With \code{details = TRUE}, each row gives the weakest lower bound for
 success or fit validity, or the largest upper bound for one type of
@@ -213,5 +218,6 @@ trial <- plan_effect_range(g, "method", c(-1, 1), pairs,
 screened <- update(trial, action = "screen")
 checked <- update(screened, action = "verify")
 summary(checked)
+# Three attempts cannot verify these limits, even with perfect outcomes.
 # A non-significant difference alone does not establish equivalence.
 }

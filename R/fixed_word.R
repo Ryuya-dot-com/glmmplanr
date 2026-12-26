@@ -34,10 +34,12 @@
 #'
 #'   Reference responses are shared across null and planned conditions. The
 #'   two comparison conditions use the same learner effects and uniforms.
-#'   Candidates reuse the seed, so their Monte Carlo results can be correlated. Detection,
+#'   Reusing the seed can correlate results across candidates. Detection,
 #'   width and joint attainment count failed fits as misses. Coverage and
-#'   mean width use valid intervals. Monte Carlo intervals are pointwise Wilson
-#'   intervals. All calculations condition on the fixed B bank.
+#'   mean width use valid intervals. `coverage` divides the number of covering
+#'   intervals by the number of valid intervals. `covering_yield` divides it
+#'   by all attempts. Monte Carlo intervals are pointwise Wilson intervals.
+#'   All calculations condition on the fixed B bank.
 #'   Generation assumes a common method shift on the logit scale across B
 #'   words and no carryover from A. Changing a B difficulty changes both
 #'   arms. A method-by-word interaction requires a different generator.
@@ -56,7 +58,10 @@
 #'                       words_a = c(3, 10), words_b = c(2, 10))
 #' direct <- evaluate_design(type = "fixed_words", layouts,
 #'   post_prob = c(paired_association = .62, gap_filling = .67), nsim = 4)
-#' direct$summary[c("design_id", "condition", "valid", "attempted", "detected")]
+#' # The planned advantage is 5 percentage points. Inspect interval availability
+#' # before interpreting detection. Four attempts only illustrate the output.
+#' direct$summary[c("design_id", "condition", "truth_pp", "valid",
+#'                  "attempted", "detected")]
 #' @keywords internal
 #' @usage NULL
 #' @section Fixed words arguments:

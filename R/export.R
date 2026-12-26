@@ -9,25 +9,30 @@
 #' The examples display `stimulus` (or the item ID) and wait for a key.
 #' Adapt the examples for task-specific displays, scoring and breaks.
 #'
-#' @param schedule Result of [generate_design_schedule()].
+#' @param schedule Result of [generate_design_schedule()] or the schedule
+#'   stored by `evaluate_design(type = "sequential")`.
 #' @param stimuli Optional data frame keyed uniquely by `item_id`, or by
 #'   `item_id` and `cell_id`. All scheduled keys must match. Other columns
 #'   are carried through (e.g. `stimulus`). Omit any private scoring columns.
 #' @param format Output platform. JSON export requires the jsonlite package.
-#' @param response_keys Optional vector of single digit keys for a forced-choice
+#' @param response_keys Optional vector of at least two distinct digits for a forced-choice
 #'   task (e.g. 1:3). Restricts responses in the jsPsych and PCIbex loaders.
 #'   CSV users must configure the keyboard themselves. The manifest records
 #'   these keys. Keep the correct answers in a separate [score_schedule()] key.
 #' @param path Output directory. Existing files are never replaced.
 #' @param unit Default `"participant"` preserves every assignment. Use
 #'   `"list"` only when ordered trials coincide for all members of each list.
-#'   List files omit participant and global trial IDs.
+#'   List files omit participant and global trial IDs. Record each assigned
+#'   participant slot separately. To recover `trial_id` before scoring,
+#'   match the recorded `schedule_id`, `subj_id` and `trial_position` to
+#'   the original schedule. A list ID alone cannot identify a participant.
 #' @param look Wave to release from a sequential plan. Required for multi-look
 #'   schedules. Only trials with this `first_look` are written. Returning
 #'   participants receive just the additions, and new participants receive
-#'   their full current bank. Retain `schedule_id` and `trial_id` for scoring.
+#'   all their trials to date. Use a fresh directory for each wave.
+#'   With participant files, retain `schedule_id` and `trial_id` for scoring.
 #' @return Invisibly, the participant manifest, also written as `manifest.csv`.
-#'   For PCIbex, pcibex_counter is the zero-based index into the distinct
+#'   For PCIbex, `pcibex_counter` is the zero-based index into the distinct
 #'   group labels sorted as strings by PennController 2.0. Set the counter
 #'   from this wave's manifest and verify the logged assignment.
 #' @examples
@@ -208,14 +213,17 @@ response_digits <- function(x) {
 #' shared assignment fields. Keep the answer key separate from participant
 #' files. A schedule identifier authenticates neither stimuli nor answers.
 #' @param schedule Fixed schedule or the saved sequential plan's schedule.
-#' @param responses Data frame with schedule_id, trial_id and response.
-#'   Represent nonresponse explicitly by NA. Codes are compared as strings,
+#' @param responses Data frame with `schedule_id`, `trial_id` and `response`.
+#'   Represent nonresponse explicitly by `NA`. Codes are compared as strings,
 #'   case sensitively, without trimming. Blank codes are rejected.
-#' @param answer_key Data frame with item_id and correct_response, optionally
-#'   also cell_id when the answer depends on condition. Each key must be unique.
-#' @param look Cumulative look number for a sequential schedule.
-#' @param response_keys Optional set of permitted digit keys, e.g. 1:3.
-#' @return Scheduled trials with response and a binary y (NA if missing),
+#' @param answer_key Data frame with `item_id` and `correct_response`, optionally
+#'   also `cell_id` when the answer depends on condition. Each scheduled
+#'   item or item-cell pair must match exactly one answer.
+#' @param look Required for a sequential schedule. Unlike [export_schedule()],
+#'   scoring uses all waves up to and including this look.
+#' @param response_keys Optional vector of at least two distinct digits, e.g.
+#'   `1:3`. These must cover both observed responses and correct answers.
+#' @return Trials in schedule order with `response` and binary `y` (`NA` if missing),
 #'   suitable for [analyze_sequential_look()].
 #' @examples
 #' schedule <- generate_design_schedule(design_crossed(list()), 2, 2)

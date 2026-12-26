@@ -38,5 +38,6 @@ by_transition <- design_crossed(conditions, order_seed = 2026,
                                 transition_balance = TRUE)
 check_order(generate_design_schedule(by_position, 48, 24))$transitions
 check_order(generate_design_schedule(by_transition, 48, 24))$transitions
-# Compare the diagonal counts (repeats) with the off-diagonal counts (switches).
+# Compare repeats on the diagonal with switches off the diagonal.
+# The second rule gives 48 * (24 - 1) / 4 = 276 of each transition.
 }

@@ -24,7 +24,11 @@ test_that("zero-effect detection retains precision and has no power decision", {
     expect_false(grepl("H1 [Cc]overage|[Pp]ower =|[Pp]ower [(]|not evaluated", value))
   }
   st <- stress_test_models(g, "mode", 16, 8, nsim = 2)
-  expect_match(paste(as_gt(st)[["_boxhead"]]$column_label, collapse = " "), "Type I error [(]planned")
+  tbl <- as_gt(st)
+  labels <- paste(tbl[["_boxhead"]]$column_label, collapse = " ")
+  expect_match(labels, "Type I error [(]planned")
+  expect_match(labels, "Mean width (logit)", fixed = TRUE)
+  expect_false(grepl("Maximal", tbl[["_heading"]]$subtitle))
 })
 
 test_that("surfaces use evaluated scenarios and separate null and non-null rates", {

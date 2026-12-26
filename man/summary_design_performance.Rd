@@ -38,8 +38,13 @@
 \item{digits}{Number of significant digits for printing.}
 }
 \value{
-\code{summary()} returns the stored, unrounded performance table, including the
-counts and rates for the simulated study designs. No simulations are run.
+\code{summary()} returns the full, unrounded performance table without
+rerunning the simulations. Coverage uses valid intervals. Detection uses
+all attempts except in a meta-analysis with a conditional failure policy,
+where \code{attainment_denominator} counts successful syntheses. Detection
+at a zero target measures Type I error. For a meta-analysis with zero
+population mean, a criterion requiring power has no decision (\code{NA}),
+including when summarizing an earlier saved independent-study plan.
 \code{print()} shows up to ten rows of counts and performance metrics and
 returns the plan invisibly.
 }

@@ -15,15 +15,20 @@ cells when \code{design$contrast != "treatment"}, or reference-cell accuracy whe
 
 \item{effects_pp}{Named numeric vector of marginal accuracy differences in
 \strong{percentage points} (e.g., \code{c(exposure = 8, spacing = 5, "exposure:spacing" = 5)}).
-Omitted terms default to \code{0}.}
+Omitted terms default to \code{0}. Each entry is a coefficient in
+\code{design$X_cells} on the probability scale, multiplied by 100.
+With interactions and treatment coding, main effects compare levels
+at the reference levels of the other factors. Inspect
+\code{\link[=cell_contrast_weights]{cell_contrast_weights()}} to check each comparison.}
 }
 \value{
-Named numeric vector of cell probabilities ready for \code{\link[=calibrate_dgp]{calibrate_dgp()}}.
+Named probabilities in \verb{(0, 1)}. Before using them in
+\code{\link[=calibrate_dgp]{calibrate_dgp()}}, check that every value exceeds \code{chance}.
 }
 \description{
-If a study reports an overall mean and a gain, use the design coding
-to recover the condition means. With two levels and the default sum
-coding, a mean of 65\% and a gain of 10 points imply 60\% and 70\%.
+With two levels and default sum coding, an equally weighted mean of
+65\% and a gain of 10 percentage points imply 60\% and 70\%. A pooled
+proportion can give a different mean if the cell sizes differ.
 }
 \details{
 Builds a named vector of marginal \code{cell_probs} from a grand-mean (or
@@ -37,5 +42,7 @@ des <- design_crossed(list(learning = c("incidental", "instruction")),
 # Under sum coding .65 is the mean of the two probabilities.
 p <- cell_probs_from_diffs(des, baseline_prob = .65, effects_pp = c(learning = 10))
 p
-# Use these named probabilities as cell_probs in calibrate_dgp().
+# Treatment coding uses the reference condition as the baseline.
+tr <- design_crossed(des$factors, contrast = "treatment")
+cell_probs_from_diffs(tr, baseline_prob = .60, effects_pp = c(learning = 10))
 }

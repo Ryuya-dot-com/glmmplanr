@@ -2,7 +2,8 @@
 #'
 #' For each simulated meta-analysis, generate fresh learner and item samples in
 #' each study, fit both primary GLMMs, and pool each estimand separately by REML
-#' with a Knapp-Hartung t interval. Every study measures its items at both times.
+#' with a Knapp-Hartung t interval using **metafor**. The same learners answer
+#' all items in their study at both times.
 #' @param x A plan from `evaluate_design(type = "prepost")`. Its population, model and
 #'   fixed standardization weights apply to every study. Its saved draws and
 #'   original sample sizes are not used to generate new studies.
@@ -16,7 +17,9 @@
 #'   under both the planned effect and the zero-mean condition.
 #' @param width_pp Maximum full width of the pooled 95 percent interval in
 #'   percentage points. The planned decision evaluates whether the probability
-#'   of jointly excluding zero and meeting this width reaches 80 percent.
+#'   of jointly excluding zero and meeting this width reaches 80 percent
+#'   for each nonzero mean separately. At a zero mean, detection measures
+#'   Type I error and `decision_status` is `NA`.
 #' @param min_studies Minimum number of usable estimates to pool, at least two.
 #'   Defaults to the entire proposed set.
 #' @param nsim Independent meta-analysis replications **per condition**.
@@ -31,19 +34,26 @@
 #'   use all attempts, and have pointwise Wilson Monte Carlo intervals.
 #' @details Under the null the central treatment transition probabilities equal
 #'   the controls, retaining the specified heterogeneity. Coverage refers to
-#'   the mean in the population of studies, not the realized sample mean.
+#'   the population mean across studies. The between-study SD of the
+#'   standardized effect is `(1 - reference_pre) * pre0_sd_pp` percentage
+#'   points. For the pre-incorrect subset it is `pre0_sd_pp`.
 #'   The two estimates from the same study overlap. Each synthesis contains
 #'   only one estimate per study. Shared item banks, overlapping learners and
 #'   joint inference for both targets require a different dependence model.
 #' @examples
 #' if (requireNamespace("metafor", quietly = TRUE)) {
-#'   p <- evaluate_design(type = "prepost", 24, 20, .4, c(.30, .42), c(.80, .82), nsim = 1)
+#'   p <- evaluate_design(type = "prepost", 24, 20, .4,
+#'                        c(.30, .42), c(.80, .82), nsim = 1)
 #'   studies <- data.frame(n_per_arm = c(24, 32, 24), n_item = c(16, 20, 20))
-#'   evaluate_design(type = "prepost_meta", p, studies, pre0_sd_pp = 6, nsim = 1)$summary
+#'   # With 40% pre-correct, the standardized effect has SD 0.6 * 6 = 3.6 points.
+#'   # One draw per condition illustrates the output. Use more to estimate rates.
+#'   pool <- evaluate_design(type = "prepost_meta", p, studies,
+#'                           pre0_sd_pp = 6, nsim = 1)
+#'   pool$summary[c("analysis", "condition", "true_mean", "n_valid", "mean_width")]
 #' }
 #' @keywords internal
 #' @usage NULL
-#' @section Prepost meta arguments:
+#' @section Arguments for pretest and posttest meta-analysis:
 #' ```r
 #' evaluate_design(type = "prepost_meta", x, studies, pre0_sd_pp = 0,
 #'   width_pp = 8, min_studies = nrow(studies), nsim = 100L, seed = 1L)

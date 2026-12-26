@@ -74,5 +74,5 @@ dgp <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
 settings <- plan_control(stage = "target", prob_boot = 9L)
 spec <- specify_target(dgp, "learning", scale = "pp", control = settings)
 summary(spec, nsim = 20L)
-# Two conditions with 20 studies each allow 360 primary bootstrap refits.
+# At most 2 conditions x 20 studies x 9 primary bootstrap refits = 360.
 }

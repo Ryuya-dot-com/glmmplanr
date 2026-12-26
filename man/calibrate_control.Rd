@@ -9,10 +9,13 @@
 \item{testlet_sd}{Optional numeric scalar or vector of conditional logit SDs
 for passages/testlets when \code{design$has_testlet} is \code{TRUE} (defaults to
 \code{0.5 * item_intercept_sd} if neither \code{testlet_sd} nor \code{testlet_prob_range}
-is supplied).}
+is supplied to \code{\link[=calibrate_dgp]{calibrate_dgp()}}). When starting from coefficients,
+\code{\link[=dgp_from_parameters]{dgp_from_parameters()}} requires \code{testlet_sd} for testlet designs.}
 
-\item{testlet_prob_range}{Optional numeric vector \code{c(low, high)} for passage
-/ testlet 95\% accuracy range when \code{design$has_testlet} is \code{TRUE}.}
+\item{testlet_prob_range}{Optional central 95\% accuracy range
+\code{c(low, high)} across passages in \code{\link[=calibrate_dgp]{calibrate_dgp()}}. It sets the
+intercept SD from the width on the adjusted logit scale when
+\code{testlet_sd} is omitted.}
 
 \item{participant_testlet_sd}{Conditional logit SD of an independent
 participant-by-passage intercept in the generating model. Use positive
@@ -51,8 +54,10 @@ Equivalence in units matching \code{scale} (defaults to \code{c(-0.18, 0.18)} on
 
 \item{failure_policy}{How non-converged or failed replications enter sample
 size pass/fail decisions: \code{"effective"} (default; failed fits count as \code{0})
-or \code{"conditional"} (evaluates power among valid fits while requiring
-\code{valid_rate >= min_valid_rate}).}
+or \code{"conditional"} (uses valid fits as the denominator and requires
+\code{valid_rate >= min_valid_rate}). This choice applies to detection,
+width attainment, their joint occurrence and ROPE exclusion.
+Coverage and mean width always summarize valid fits.}
 
 \item{min_valid_rate}{Minimum acceptable proportion of valid converged fits
 when \code{failure_policy = "conditional"} (default \code{0.90}).}
@@ -81,8 +86,9 @@ to regularized estimation changes the estimator. Validate the full rule.}
 \item{lkj_eta}{Shape parameter \eqn{\eta} for the LKJ correlation prior in
 Stan and the transformed joint objective in \code{"bayes_laplace"} (default \code{2.0}).}
 
-\item{prior_beta_sd}{Weakly informative Normal prior SD on non-intercept
-fixed effects in Bayesian engines (default \code{2.5}).}
+\item{prior_beta_sd}{SD of the zero-mean normal prior for non-intercept
+fixed effects in the Bayesian engines (default \code{2.5}). The intercept
+prior has SD \code{1.5 * prior_beta_sd}.}
 
 \item{prior_tau_sd}{Scale parameter for the Half-Student-t(\eqn{\nu = 3})
 prior on random-effect SDs in \code{"stan_hmc"} and \code{"bayes_laplace"} (default
@@ -104,7 +110,10 @@ mode, score or curvature failures on the same data with Stan. Each
 retry uses four chains, 600 warmup and 1,000 sampling iterations per
 chain. This can be expensive. Intervals use posterior means and SDs
 after convergence checks. Data and bootstrap failures are ineligible.
-This mixed rule can differ from fitting every dataset with Stan.}
+This mixed rule can differ from fitting every dataset with Stan.
+The observed-data diagnostics \code{\link[=check_influence]{check_influence()}} and
+\code{\link[=check_robustness]{check_robustness()}} keep the specified estimator throughout and
+do not retry failed Laplace fits with Stan.}
 
 \item{n_eval_init}{Number of space-filling initial lattice points evaluated
 during screening when \code{method = "surrogate_gp"} (default \code{16L}).}
@@ -131,11 +140,13 @@ capped at the grid size. All verification and top-up intervals use
 this same family size even when the search stops early. A full grid
 uses all designs. Multi-scenario plans count candidate-by-scenario pairs.}
 
-\item{n_verify}{Number of Pareto-frontier candidate designs verified at
-\code{nsim_final} replications per design (default \code{4L}).}
+\item{n_verify}{Initial number of candidates to verify after surrogate
+screening (default \code{4L}), capped at the number available. The search
+may verify additional candidates. A full grid verifies every candidate.}
 
-\item{early_stop}{Logical; when \code{TRUE} (default) and \code{nsim_final >= 200L},
-applies group-sequential futility curtailment during verification.}
+\item{early_stop}{If \code{TRUE} (default), a verification batch with at least
+two candidates and \code{nsim_final >= 200L} can stop simulations early for
+futility. This does not introduce interim analyses into the study.}
 
 \item{nsim_sensitivity}{Number of Monte Carlo simulations per level used to
 build the 3-level random-slope sensitivity table at the recommended design
@@ -147,7 +158,7 @@ are zero or no random-slope columns exist.}
 \code{"mirai"}, \code{"multicore"}, or \code{"sequential"}.}
 }
 \value{
-A validated control list of class \code{"glmmplanr_calibrate_control"},
+A control list of class \code{"glmmplanr_calibrate_control"},
 \code{"glmmplanr_target_control"}, or \code{"glmmplanr_optimize_control"}.
 }
 \description{

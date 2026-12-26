@@ -2,9 +2,9 @@
 #' @description
 #' How many learners and words do you need to detect a gain from 60% to
 #' 70% correct? After loading the package, run `example("glmmplanr")`.
-#' This three-choice test compares instruction with incidental learning
-#' **once, after recruitment ends**. Compare two ways of collecting
-#' 1,152 responses, then check which fits a 48-learner recruitment limit.
+#' Before recruitment, plan a three-choice test with **one final analysis**
+#' comparing instruction with incidental learning. Compare two allocations
+#' of 1,152 responses and check which fits a 48-learner recruitment limit.
 #'
 #' **Checking one allocation?** Run `example("validate_design_point")`.
 #' It starts with ranges of accuracy across people and words and checks
@@ -37,7 +37,9 @@
 #'
 #' Power is the chance of detecting the planned effect when it is present.
 #' A false positive is a detection when the true effect is zero.
-#' Coverage is the proportion of intervals containing the true effect.
+#' Coverage is the proportion of valid study intervals containing the
+#' true effect. By default, a failed fit counts as a missed detection and
+#' contributes no interval to coverage. Report the valid fraction too.
 #' Monte Carlo intervals show how precisely the simulation estimates a rate.
 #'
 #' 1. Use [specify_target()] to state the comparison, scale and goal.
@@ -81,7 +83,7 @@
 #' subset(eligible, trials_per_subject <= 20, select = c(n_subj, n_item))
 #' # An empty table means neither option meets both limits.
 #'
-#' # Illustrative assumptions for a three-choice test.
+#' # Assume a fixed one-third guessing floor. Three options alone do not imply it.
 #' # The effect is constant on the adjusted logit scale in this example.
 #' dgp <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
 #'                      chance = 1/3, subj_sd = .8, item_sd = .6,

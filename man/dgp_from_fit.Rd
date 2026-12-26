@@ -48,7 +48,8 @@ Include assumptions for any quantities absent from the report.}
 
 \item{data}{Pilot trial data with binary scores and design factors or cell IDs.}
 
-\item{response}{Binary response column name.}
+\item{response}{Name of a numeric 0/1 or logical response column.
+Rows with missing responses are excluded from the pilot fit.}
 
 \item{chance}{Guessing floor for the pilot model.}
 }
@@ -110,7 +111,8 @@ pilot <- transform(pilot, y = r2 == "Y")
 g <- dgp_from_pilot(pilot, d, participant = "id", item = "item",
                     source = list(data = "VerbAgg, first 48 IDs", score = "r2 == Y"))
 g$target_cell_probs
-# For an existing model, retain the original grouping and coding.
+# Fit the same model directly. The two routes should give similar marginal
+# probabilities, even if the factor coding differs.
 fitted <- lme4::glmer(y ~ situ + (1 | id) + (1 | item),
                       data = pilot, family = stats::binomial())
 predict(dgp_from_fit(fitted, d, participant = "id", item = "item"))

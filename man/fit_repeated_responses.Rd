@@ -13,7 +13,8 @@ fit_repeated_responses(spec, schedule, responses, history)
 
 \item{responses}{One row per scheduled trial with schedule_id, trial_id
 and binary y, for example from \code{\link[=score_schedule]{score_schedule()}}. Rows may be reordered.
-Use NA for all responses of a participant who dropped out.}
+Use \code{NA} for all responses of a participant who dropped out. All retained
+participants must have complete histories.}
 
 \item{history}{A \code{\link[=repetition_process]{repetition_process()}}. Only adjust and fit_half_life
 govern analysis. The generating coefficients are never used as fitted
@@ -22,8 +23,9 @@ coefficients, starting values or offsets.}
 \value{
 One row with status, validity, initial target coefficient beta and
 standard error se, participant and item correlations with approximate
-interval endpoints, and fitted history coefficients. Use estimates
-only when valid. Unavailable correlations or coefficients are NA.
+interval endpoints, and fitted history coefficients. \code{valid} refers to
+the fixed effect. Check each correlation and its endpoints separately.
+Unavailable correlations or history coefficients are \code{NA}.
 }
 \description{
 Fit the analysis used for repeated-response planning
@@ -35,7 +37,12 @@ g <- calibrate_dgp(d, c(.60,.70), chance = 1/3, subj_sd = c(.8,.32),
 sp <- specify_target(g, "method", "logit", analysis_re = "maximal")
 sc <- repeated_schedule(d, 24, 12, 2)
 recorded <- sc$trials[c("trial_id", "schedule_id")]
+# Independent mock answers illustrate the data format only. In a study,
+# use scored answers collected in the scheduled order.
 set.seed(123)
 recorded$y <- rbinom(nrow(recorded), 1, .65)
-fit_repeated_responses(sp, sc, recorded, repetition_process(.3,.1,-.15,1,24))
+h <- repetition_process(learning = .3, differential = .1, fatigue = -.15,
+                        memory = 1, half_life = 24)
+fit <- fit_repeated_responses(sp, sc, recorded, h)
+fit[c("status", "valid", "nobs", "subj_lo", "subj_hi", "item_lo", "item_hi")]
 }

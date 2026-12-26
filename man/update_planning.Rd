@@ -19,7 +19,8 @@ and \link[=topup_verification]{additional replications} for details. For a range
 \code{\link[=plan_effect_range]{plan_effect_range()}} for the test levels and parallel options.}
 
 \item{action}{Required. For a sample size search, \code{"rerank"} uses the
-existing results and \code{"topup"} runs additional simulations. For an
+existing results and \code{"topup"} adds simulations for unresolved search
+decisions. Neither action replaces \code{\link[=validate_design_point]{validate_design_point()}}. For an
 effect range, \code{"screen"} advances a preview and \code{"verify"} independently
 checks the screen. Only one action is performed per call.}
 }
@@ -31,5 +32,7 @@ Continue a Saved Search or Change the Allocation Preference
 }
 \examples{
 example("optimize_sample_size", package = "glmmplanr", local = environment(), echo = FALSE)
-update(plan, action = "rerank", prefer = "fewer_items", verbose = FALSE)
+revised <- update(plan, action = "rerank", prefer = "fewer_items", verbose = FALSE)
+# Reranking changes the preference while retaining the simulation results.
+revised$optimal[c("n_subj", "n_item", "decision_status")]
 }

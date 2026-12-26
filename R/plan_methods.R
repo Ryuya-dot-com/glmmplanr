@@ -3,14 +3,15 @@
 #' @param x A result from [optimize_sample_size()].
 #' @param row.names,optional,... Passed to the data frame method.
 #' @return One row per verified candidate, including failed and indeterminate
-#'   candidates. Numeric values retain full precision. Nested replication
-#'   records are available in the original object. The `decision_status`
+#'   candidates. Numeric values retain full precision. List columns are omitted.
+#'   Inspect the original result for any saved replication records. The `decision_status`
 #'   column describes the search target only. For an overall decision,
 #'   use `summary()` on a separate [validate_design_point()] result.
 #' @examples
 #' # Reuse the two allocations from the vocabulary study.
 #' example("optimize_sample_size", package = "glmmplanr", local = environment(), echo = FALSE)
-#' as.data.frame(plan)[c("n_subj", "n_item", "nsim", "power")]
+#' candidates <- as.data.frame(plan)
+#' candidates[c("n_subj", "n_item", "nsim", "power", "power_mc_lo", "decision_status")]
 #' @export
 as.data.frame.glmmplanr_result <- function(x, row.names = NULL, optional = FALSE, ...) {
   df <- x$verified
@@ -25,8 +26,13 @@ as.data.frame.glmmplanr_result <- function(x, row.names = NULL, optional = FALSE
 #'   `evaluate_design(type = "prepost_meta")`.
 #' @param ... Reserved for method extensions.
 #' @param digits Number of significant digits for printing.
-#' @return `summary()` returns the stored, unrounded performance table, including the
-#'   counts and rates for the simulated study designs. No simulations are run.
+#' @return `summary()` returns the full, unrounded performance table without
+#'   rerunning the simulations. Coverage uses valid intervals. Detection uses
+#'   all attempts except in a meta-analysis with a conditional failure policy,
+#'   where `attainment_denominator` counts successful syntheses. Detection
+#'   at a zero target measures Type I error. For a meta-analysis with zero
+#'   population mean, a criterion requiring power has no decision (`NA`),
+#'   including when summarizing an earlier saved independent-study plan.
 #'   `print()` shows up to ten rows of counts and performance metrics and
 #'   returns the plan invisibly.
 #' @name summary_design_performance
@@ -108,18 +114,23 @@ print.glmmplanr_prepost_meta <- function(x, digits = 4L, ...) {
 #'   item-level errors and finite-estimate counts in a fixed bank.
 #' @param target Name of a recovery target, or `"joint"` for all tolerances in
 #'   the same replication. Applies to the default plot.
-#' @param metric Error measure for the item plot, in logits.
+#' @param metric Error measure for the item plot, in logits. A positive bias
+#'   means that the estimated difficulty is too high on average.
 #' @inheritParams plot.glmmplanr_result
 #' @param ... Additional arguments passed to data frame coercion, otherwise unused.
 #' @return `summary()` and `as.data.frame()` return the full unrounded table,
 #'   one row per candidate and target. `print()` returns the plan invisibly.
 #'   `plot()` returns an editable ggplot. Item errors use finite estimates
 #'   only. The count panel retains every item, including those with no estimate.
-#'   Figures use [ggplot2::theme_bw()]. Add [ggplot2::labs()] to supply your
-#'   own title or caption.
+#'   Figures use [ggplot2::theme_bw()]. The default fixed-bank plot shows
+#'   pointwise Wilson intervals for attainment across all attempted studies.
 #' @examples
-#' bank <- plan_rasch(bank = "fixed", c(-1, 0, 1), 20L, c(difficulty = .5), nsim = 4L)
+#' bank <- plan_rasch(bank = "fixed", item_difficulties = c(-4, -1, 0, 1, 4),
+#'                    n_subj = 20L, max_error = c(difficulty = .5), nsim = 8L)
+#' # Compare whole-bank attainment with the data available for each item.
 #' subset(as.data.frame(bank), target == "joint")
+#' bank$item_summary[c("true_difficulty", "n_finite", "bias")]
+#' # A small bias at an extreme difficulty may reflect very few finite estimates.
 #' plot(bank, type = "items", metric = "bias")
 NULL
 
@@ -315,15 +326,18 @@ as_gt.glmmplanr_rasch <- function(x, ...) {
 #'   slopes, the formula uses `cell_id` (the row index in `design$cells`) to
 #'   look up each numeric random-slope column separately. `family()` supplies
 #'   the planned analysis link and guessing floor. These describe the model
-#'   structure; the planning engine, priors and interval method also affect
-#'   inference. `coef()` gives the named conditional DGP coefficients in logits.
+#'   structure. To reproduce the analysis, also match the estimator, priors
+#'   and interval method. `coef()` gives the named conditional DGP coefficients in logits.
 #' @examples
 #' d <- design_crossed(list(learning = c("incidental", "instruction")))
-#' g <- calibrate_dgp(d, c(.60, .70), chance = 1/3, subj_sd = .8, item_sd = .6)
+#' g <- calibrate_dgp(d, c(incidental = .60, instruction = .70),
+#'                    chance = 1/3, subj_sd = .8, item_sd = .6)
 #' s <- specify_target(g, "learning", analysis_re = "intercept_only")
 #' print(formula(s), showEnv = FALSE)
 #' family(s)
+#' # Compare the conditional logit coefficient with the 10-point marginal gain.
 #' coef(g)
+#' predict(g)
 #' @name analysis_model
 NULL
 

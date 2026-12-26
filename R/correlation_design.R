@@ -217,9 +217,10 @@ rank_correlation_designs <- function(designs, checks) {
 #'   SDs, `analysis_re = "maximal"`, the generating link, `failure_policy =
 #'   "effective"` and a native Laplace engine without Stan recovery.
 #' @param designs Data frame with unique integer combinations of `n_subj`,
-#'   `n_item` and `repeats`. Each repeat presents every scheduled row once
-#'   with unchanged people, items and conditions. The default Latin square
-#'   has one row per participant and item pair before repetition.
+#'   `n_item` and `repeats`. Count cycles including the first. Each cycle
+#'   presents every scheduled row once with unchanged people, items and
+#'   conditions. A Latin square assigns one condition per scheduled pair.
+#'   A fully crossed design can assign several conditions per pair per cycle.
 #' @param max_error Maximum absolute estimation error on the correlation
 #'   scale. Supply one number or `c(subj = ..., item = ...)` in (0, 2].
 #' @param assurance Required probability that both correlations meet their
@@ -233,8 +234,8 @@ rank_correlation_designs <- function(designs, checks) {
 #'   each correlation among their usable intervals under the planned effect.
 #' @param max_type1 Optional maximum unconditional null detection probability.
 #' @param costs Nonnegative unit costs named `subj`, `item`, `trial`.
-#'   Defaults to minimizing the number of scheduled responses. Restrict
-#'   `designs` to feasible workloads before running the search.
+#'   At least one cost must be positive. The default minimizes the total
+#'   number of scheduled responses.
 #' @param nsim Monte Carlo replications per allocation, scenario and condition.
 #'   This is separate from the number of repeated presentations.
 #' @param seed Integer seed. Designs share random streams for paired
@@ -253,12 +254,15 @@ rank_correlation_designs <- function(designs, checks) {
 #' @details
 #' The model draws participant and item effects once per study. Without
 #' history, responses are independent given the random effects. Dropout removes
-#' all of that person's trials. The history model conditions on past outcomes
-#' and jointly estimates practice, differential practice, position and memory. A repeated
-#' cycle cannot resolve exact confounding of the grouping factors.
+#' all of that person's trials. With history, simulation conditions on previous
+#' responses. By default the analysis estimates practice, differential practice,
+#' position and memory when pairs recur. Set `adjust = FALSE` in
+#' [repetition_process()] to assess omission of these predictors. Multiple
+#' cycles cannot resolve exact confounding of the grouping factors.
 #'
-#' A design must have full scheduled latent covariance rank. A missing rank
-#' yields an indeterminate result. A singular final ML fit, removed correlation,
+#' A design must have full scheduled latent covariance rank. A deficient
+#' rank fails the check. An unavailable rank leaves it indeterminate.
+#' A singular final ML fit, removed correlation,
 #' deficient observed rank or unusable interval cannot count as successful
 #' recovery. Fixed-effect detection follows the specified singularity policy.
 #' All attempts count in power, accuracy and joint attainment. Bias, root
@@ -291,9 +295,12 @@ rank_correlation_designs <- function(designs, checks) {
 #'                    item_sd = c(.6, .28), corr_structure = .35)
 #' sp <- specify_target(g, "method", "logit", analysis_re = "maximal")
 #' choices <- expand.grid(n_subj = c(24, 48), n_item = 24, repeats = c(1, 2))
-#' # A smoke test. Use a larger simulation budget for decisions.
-#' p <- optimize_correlation(sp, choices, max_error = .25, nsim = 3, seed = 84)
-#' p$designs
+#' # A cap of 36 answers excludes the 48-answer schedules. Three simulations
+#' # cannot confirm 80% accuracy, even if both correlations meet the limit
+#' # in every study. Use a larger prespecified budget for decisions.
+#' p <- optimize_correlation(sp, choices, max_error = .25, max_responses = 36,
+#'                           nsim = 3, seed = 84)
+#' p$designs[c("n_subj", "n_item", "repeats", "per_participant", "status")]
 #' @seealso [optimize_sample_size()], [validate_design_point()], [fit_repeated_responses()]
 #' @export
 optimize_correlation <- function(

@@ -58,8 +58,9 @@ widths on the guessing-adjusted logit scale set the two intercept SDs.
 The endpoints can shift when matching the average accuracy in each
 condition. The comparison below uses different, directly specified SDs.
 
-**Choosing between allocations?** Run `example("glmmplanr")` to compare
-instruction with incidental learning **once, after recruitment ends**.
+**Choosing between allocations?** Before recruitment, run
+`example("glmmplanr")` to plan **one final analysis** comparing
+instruction with incidental learning.
 Use `?glmmplanr` to choose a starting point for your own data.
 
 If your protocol allows early stopping, open
@@ -69,12 +70,13 @@ analyses. Both examples use 60% and 70%, with different assumptions and
 decision rules.
 
 Would a three-choice vocabulary test detect a gain from 60% to 70% correct?
-We want at least 80% power for a **10 percentage point** difference averaged
+We want at least 80% power for a difference of **10 percentage points** averaged
 over learners and words. Each learner answers each word once. Conditions
 rotate across learners and words.
 
-**Check the assumptions first.** We assume a guessing floor of one third
-and a constant effect on the guessing-adjusted logit scale. If some learners
+**Check the assumptions first.** We assume a guessing floor of one third.
+The number of choices alone does not establish this floor. We also
+assume a constant effect on the guessing-adjusted logit scale. If some learners
 or words benefit more than others, repeat the check with plausible random
 slopes. The example values illustrate the calculation.
 
@@ -137,7 +139,9 @@ Both pairs require 1,152 responses. With only 40 replications per pair,
 Monte Carlo intervals can be wide. The lower bound must reach 80% for a
 power target to pass. An upper bound below 80% indicates a failure.
 An interval straddling 80% leaves the decision open. Failed fits count
-as non-detections by default.
+as non-detections by default. Coverage uses only valid study intervals.
+The Wilson intervals here measure simulation uncertainty in the rates.
+They are separate from the interval for the learning effect in each study.
 
 ### Confirm a candidate
 

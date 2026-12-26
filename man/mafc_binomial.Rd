@@ -24,6 +24,6 @@ Constructs a \code{family} object compatible with \code{\link[stats:glm]{stats::
 }
 \examples{
 three_choice <- mafc_binomial(chance = 1/3)
-# At a linear predictor of zero the probability is midway from 1/3 to 1.
+# Zero on this scale is halfway between the guessing floor and certainty.
 three_choice$linkinv(0)  # 2/3
 }

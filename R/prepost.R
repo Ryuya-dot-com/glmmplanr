@@ -1,4 +1,4 @@
-#' Plan a Two-Arm Study With One Binary Pretest and Posttest Per Learner and Item
+#' Plan a Two-Arm Study With Binary Pretest and Posttest Responses
 #'
 #' Simulates complete presentation of the same items before and after teaching.
 #' Each learner belongs to one of two equally sized arms. Both analyses use the
@@ -21,7 +21,9 @@
 #' @param nsim Number of independent simulated studies.
 #' @param seed Integer random seed.
 #' @param reporting Optional protocol descriptions as in [specify_target()].
-#'   The two planned analyses determine baseline strata, weights and contrast.
+#'   The two analyses determine the baseline and contrast. Omit `baseline_unit`,
+#'   `baseline_use`, `baseline_stratum`, `reference_weights`, `gain_numerator`
+#'   and `gain_denominator`.
 #' @details The all-item model fits arm, observed pretest correctness and their
 #'   interaction. The second model fits arm to the subset with pretest zero.
 #'   Both use the ordinary logistic link, crossed learner/item random intercepts,
@@ -33,18 +35,23 @@
 #'   score range and the effects of dropout require different analyses.
 #' @return A list with a `summary` row for each estimand, paired `replications`
 #'   with counts and diagnostics, and the generating `settings`. The `handoff`
-#'   table provides a row for each observed estimate and its sampling SE. Detection uses all replications, treating
-#'   failures as misses. Coverage, mean full interval width and bias use valid
+#'   table records the assumed effects. After data collection, enter each
+#'   estimate (`yi`) and its sampling standard error (`sei`) in percentage
+#'   points. Detection counts 95% intervals that exclude zero across all
+#'   replications, treating failures as misses. Coverage, mean width and bias use valid
 #'   fits. Bounds on rates are pointwise 95% Wilson Monte Carlo intervals.
 #'   With identical arm probabilities in both strata, detection measures
 #'   type I error. Use [report_plan()] for a readable report.
 #' @examples
 #' p <- evaluate_design(type = "prepost", 24, 20, pre_prob = .4,
 #'   post_pre0 = c(.30, .42), post_pre1 = c(.80, .82), nsim = 2)
-#' p$summary
+#' # Two replications illustrate the output. The planned effects are
+#' # 0.6 * 12 + 0.4 * 2 = 8 points for all pairs and 12 after a pretest error.
+#' p$summary[c("analysis", "truth_pp", "valid", "attempted", "mean_pairs")]
+#' p$handoff[c("analysis", "assumed_value", "yi", "sei")]
 #' @keywords internal
 #' @usage NULL
-#' @section Prepost arguments:
+#' @section Pretest and posttest arguments:
 #' ```r
 #' evaluate_design(type = "prepost", n_per_arm, n_item, pre_prob, post_pre0,
 #'   post_pre1, reference_pre = pre_prob, subj_sd = .6, item_sd = .4,

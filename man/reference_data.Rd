@@ -18,9 +18,9 @@ refit, or \code{"task"} for descriptive model fits for a given task.}
 A study reference or a data frame of task-specific assumptions.
 }
 \description{
-Use a study reference to reproduce a particular model, or filter task
-summaries to find plausible inputs for a sensitivity analysis. Check how
-the responses were scored before transferring any values.
+Project coefficients from a published study onto a new design, or
+filter task summaries for plausible sensitivity analyses. Check the
+scoring, allocation and link before transferring any values.
 }
 \details{
 The study ID is \code{"monaghan_2026"}. Choose \code{estimates = "reported"}
@@ -46,9 +46,10 @@ difficulties and booklet assignments require separate data.
 }
 
 \examples{
-# Compare candidate assumptions across three-choice tasks.
-head(reference_data(kind = "task", task = "3afc"))
-# Inspect the predicted probabilities from a published study.
+# Compare the observed fraction correct with the fitted marginal probability.
+task <- reference_data(kind = "task", task = "3afc")
+task[c("format", "observed", "cell_probs", "chance")]
+# Project a different study onto a balanced design with no guessing floor.
 ref <- reference_data(kind = "study", id = "monaghan_2026")
 predict(dgp_from(from = "parameters", design = ref))
 }

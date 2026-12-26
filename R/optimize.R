@@ -38,8 +38,9 @@
 #' @param ... Unused. Name `allocations` explicitly.
 #' @param allocations Optional two-column data frame with one exact
 #'   `n_subj` and `n_item` pair per row. Omit both ranges for this mode.
-#'   All pairs are checked and evaluated by grid search, without rounding
-#'   or adding combinations. Inspect counts with `summary(design, allocations = pairs)`.
+#'   Grid search checks each pair and evaluates those that meet the
+#'   schedule and target requirements. It neither rounds counts nor adds
+#'   combinations. Inspect counts with `summary(design, allocations = pairs)`.
 #' @param n_subj_range Candidate participant counts. Use `c(min, max)` for
 #'   inclusive bounds. With two lists, `c(24, 47)` allows at most 46 people.
 #'   A single value or three or more values are rounded to the nearest valid
@@ -47,10 +48,11 @@
 #' @param n_item_range Candidate item counts. The same length and rounding
 #'   rules apply. With two lists, `c(12, 23)` allows at most 22 items.
 #'   Check the actual pairs in `verified` before choosing a design.
-#' @param prefer Selection rule for choosing the primary recommended design from
-#'   among non-dominated Pareto-optimal `(N_subj, N_item)` pairs:
-#'   * `"balanced"` (default): Knee/elbow of the feasible contour minimizing
-#'     normalized distance from `(min_subj, min_item)`.
+#' @param prefer Rule for ranking allocations that pass the search criteria.
+#'   * `"balanced"` (default) minimizes the root mean square of the normalized
+#'     participant and item counts plus 0.01 times the normalized number of
+#'     scheduled trials. Counts are scaled from zero to one over the search
+#'     grid. The trial count uses the maximum across scenarios.
 #'   * `"fewer_subj"`: Minimizes participant count `N_subj` first, then `N_item`.
 #'   * `"fewer_items"`: Minimizes stimulus/item count `N_item` first, then `N_subj`.
 #'   * `"fewer_trials"`: Minimizes scheduled total trials (`N_trials_scheduled`).
@@ -58,9 +60,12 @@
 #'     comparing maximum and mean trial counts across scenarios.
 #' @param scenarios Optional named list of `"glmmplanr_dgp"` objects (e.g., from
 #'   [scenario_dgps()]) for **robust multi-scenario
-#'   planning**. When supplied, identifies both the standard-scenario design and
-#'   the all-scenario robust design along with the sample-size increments
-#'   (`+delta_subj`, `+delta_item`, `+delta_trials`).
+#'   planning**. The `robust` component compares the design selected across
+#'   all scenarios with the one selected for the reference scenario alone.
+#'   The differences (`delta_subj`, `delta_item`, `delta_trials`) subtract the
+#'   reference design's counts and can be negative. They are missing if
+#'   either search has no passing design. If schedules differ by scenario,
+#'   `delta_trials` is missing even when both designs pass.
 #'   Only the supplied scenarios constrain list balance and bank size. The
 #'   search uses their common multiples and the largest required bank minimum.
 #'   On `surface`, scheduled and expected trial counts are the respective maxima
@@ -70,12 +75,16 @@
 #'   For nonzero effects, the comparison reports the lowest power. For all-zero
 #'   effects it reports the highest Type I error rate. With both kinds of effect,
 #'   use `as_gt(plan, "robust")` to inspect rates separately.
-#' @param standard_scenario Optional character name selecting the reference
-#'   `"standard"` scenario inside `scenarios`.
+#' @param standard_scenario Optional name of the reference scenario.
+#'   By default the search uses `"standard"` if present. Otherwise it orders
+#'   scenarios by absolute probability contrast and takes the middle one
+#'   (the lower middle one for an even number of scenarios).
 #' @param method Use `"grid"` or `"surrogate_gp"`. The default is grid search
 #'   for exact pairs and surrogate search for ranges.
-#' @param nsim_final Number of Monte Carlo simulations per candidate Pareto
-#'   design during verification (default `1000L`).
+#' @param nsim_final Planned verification simulations per candidate and
+#'   scenario (default `1000L`), before any top-up. With early stopping,
+#'   some candidates may use fewer attempts. Check `nsim` in `verified`
+#'   or in `robust$scenario_evaluations` for a multi-scenario search.
 #' @param workers Integer number of parallel workers (default `1L`).
 #' @param seed Integer seed (default `20261119L`). Each stage and candidate
 #'   uses a separate L'Ecuyer-CMRG stream with one substream per replication.
@@ -92,7 +101,8 @@
 #'   the search criterion only. Use [validate_design_point()] with a fresh seed
 #'   and prespecified limits before choosing a design.
 #'   If `feasible` is false, `optimal` identifies a diagnostic candidate and
-#'   `optimal_high_confidence` is null. `verified_pareto` contains confirmed designs.
+#'   `optimal_high_confidence` is `NULL`. The `verified_pareto` table contains
+#'   non-dominated pairs that passed the search.
 #'   `verified` includes the response-pattern diagnostics of [evaluate_design_point()].
 #'   When pooling with a saved plan that omits response-pattern counts,
 #'   `pattern_nsim` counts only diagnosed replications.
@@ -398,14 +408,16 @@ optimize_sample_size <- function(
   )
 }
 
-#' Switch the Preferred Trade-Off Rule Without Re-Running Simulations
+#' Change the Allocation Preference Without Repeating Simulations
 #'
 #' The saved target must still be valid in every evaluated scenario.
 #' Revise incompatible targets and rerun [optimize_sample_size()] first.
 #'
-#' Re-ranks already verified Pareto-optimal `(N_subj, N_item)` candidates under
-#' a different `prefer` rule (`"balanced"`, `"fewer_subj"`, `"fewer_items"`, or
-#' `"fewer_trials"`).
+#' Use `update(object, action = "rerank", prefer = ...)` to rank saved
+#' candidates by a different rule (`"balanced"`, `"fewer_subj"`, `"fewer_items"`,
+#' or `"fewer_trials"`). If no candidate passed, `feasible` stays false and
+#' `optimal` remains a diagnostic candidate. Changing the preference cannot
+#' resolve an indeterminate search or verify a new allocation.
 #'
 #' @param object The saved result from [optimize_sample_size()].
 #' @param prefer Required. Choose one preference rule.

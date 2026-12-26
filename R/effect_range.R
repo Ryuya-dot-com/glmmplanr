@@ -174,7 +174,9 @@ range_summary <- function(allocations, screen, verification) {
 #'   `n_subj` and `n_item`. Every pair must support the design without rounding.
 #' @param goal `"difference"` for a two-sided Wald test against zero,
 #'   `"equivalence"` for two one-sided tests (TOST), or `"both"` for joint
-#'   success on the same simulated data.
+#'   success on the same simulated data. The `"both"` goal here requires
+#'   detection and equivalence in one study. In [specify_target()], the
+#'   criterion of the same name checks detection and precision separately.
 #' @param margin_pp Positive symmetric equivalence margin in pp. Required
 #'   for equivalence and joint success. Omit for a difference alone.
 #' @param n_points Number of equally spaced targets including the endpoints
@@ -278,9 +280,12 @@ range_summary <- function(allocations, screen, verification) {
 #'   `screen` and `verification` contain counts, rates and bounds by point.
 #'   `decision_status` checks success at targets or error at controls.
 #'   `validity_status` checks fit validity separately.
-#'   `events` counts valid decisions, `count` includes possible errors from
-#'   invalid control fits, and `rate` divides `count` by all attempts.
-#'   `coverage` is conditional on valid estimates. See [report_plan()].
+#'   `events` counts successes at targets and errors at controls among
+#'   valid fits. The `count` column adds invalid fits at controls, and
+#'   `rate` divides `count` by all attempts. The `coverage` column measures
+#'   coverage of the `1 - alpha` interval among valid fits, even when the
+#'   equivalence decision uses a `1 - 2 * equivalence_alpha` interval.
+#'   See [report_plan()].
 #'
 #'   With `details = TRUE`, each row gives the weakest lower bound for
 #'   success or fit validity, or the largest upper bound for one type of
@@ -308,6 +313,7 @@ range_summary <- function(allocations, screen, verification) {
 #' screened <- update(trial, action = "screen")
 #' checked <- update(screened, action = "verify")
 #' summary(checked)
+#' # Three attempts cannot verify these limits, even with perfect outcomes.
 #' # A non-significant difference alone does not establish equivalence.
 #' @export
 plan_effect_range <- function(

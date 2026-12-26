@@ -26,7 +26,9 @@ decision_colours <- function() {
 #' @inheritParams plot.glmmplanr_result
 #' @details Availability uses all attempts. Coverage uses valid intervals.
 #'   Detection and attainment use all attempts for a direct comparison and the
-#'   specified failure policy for a synthesis. A zero denominator is displayed
+#'   specified failure policy for a synthesis. At a zero population mean,
+#'   detection measures Type I error even in the planned condition.
+#'   A zero denominator is displayed
 #'   as not estimable. A candidate with no attainable zero-effect null is
 #'   identified in the null view. Plotting reads saved summaries without refitting.
 #' @return A customizable `ggplot` object.
@@ -35,6 +37,8 @@ decision_colours <- function() {
 #' d <- data.frame(n_reference = c(4, 24), n_comparison = c(4, 24),
 #'                 words_a = c(3, 10), words_b = c(2, 10))
 #' direct <- evaluate_design(type = "fixed_words", d, nsim = 3)
+#' # Three studies per condition illustrate the panels. If no interval is
+#' # usable, coverage is undefined and availability is zero.
 #' plot(direct)
 #' plot(direct, condition = "null")
 NULL

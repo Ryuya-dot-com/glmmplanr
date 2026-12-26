@@ -5,7 +5,7 @@
 \title{Run Additional Independent Top-Up Replications on Borderline Candidates}
 \arguments{
 \item{nsim_extra}{Required. Supply a positive integer number of additional
-replications per borderline candidate.}
+replications per indeterminate row.}
 
 \item{topup_policy}{How top-up replications are used to update borderline
 candidates:
@@ -22,9 +22,9 @@ independent top-up rounds on \code{"indeterminate"} candidates:
 \itemize{
 \item \code{"geometric"} (default): Applies geometric alpha-spending
 (\eqn{\alpha_r = \alpha / 2^{r+1}}) to round \eqn{r} Wilson intervals.
-\item \code{"none"}: Uses unadjusted round-wise Wilson intervals (emits a warning
-because repeated independent testing of \code{"indeterminate"} candidates
-inflates the overall false-pass rate).
+\item \code{"none"} omits the adjustment across rounds but retains any
+Bonferroni adjustment across decisions. A warning reminds you that
+repeated checks can increase the overall false-pass rate.
 }}
 
 \item{workers}{Positive integer. If omitted, the search's worker count
@@ -42,8 +42,11 @@ Updated \code{"glmmplanr_result"} object with refined candidate diagnostics.
 }
 \description{
 All evaluated scenarios are checked for valid targets before any simulation.
-Runs \code{nsim_extra} new simulations for each \code{"indeterminate"} design in a
-previous search. Each round uses an independent random number stream.
+Use \code{update(object, action = "topup", nsim_extra = ...)} to run new
+simulations for each \code{"indeterminate"} candidate in a saved search.
+In a multi-scenario search, only indeterminate candidate-by-scenario
+rows receive new simulations. With no such rows, the result is unchanged.
+Each round uses a fresh random number stream.
 }
 \details{
 Repeatedly checking candidates until one passes can increase the chance
@@ -80,6 +83,7 @@ initial <- optimize_sample_size(
 as.data.frame(initial)[c("n_subj", "n_item", "nsim", "decision_status")]
 more <- update(initial, action = "topup", nsim_extra = 40L, workers = 1L,
                verbose = FALSE)
-more$verified[c("n_subj", "n_item", "nsim", "decision_status")]
+# Each updated row uses the 40 new attempts alone. Check its Wilson level too.
+more$verified[c("n_subj", "n_item", "nsim", "mc_conf_level_used", "decision_status")]
 }
 \keyword{internal}

@@ -13,7 +13,9 @@
 #' `design$X_cells`. If a term and a different column share a name,
 #' use `"term=task1"` or `"column=task1"` as in [specify_target()].
 #'
-#' For example, in a \eqn{2 \times 2} centered sum-coded design:
+#' With two factors A and B, each with two levels and default sum coding,
+#' the cells are ordered `A1_B1`, `A1_B2`, `A2_B1`, `A2_B2`.
+#'
 #' * Main effect of factor A: \eqn{w = (-0.5, -0.5, +0.5, +0.5)} (marginal mean
 #'   difference \eqn{\bar{P}_{A2} - \bar{P}_{A1}}),
 #' * \eqn{2 \times 2} interaction `A:B`: \eqn{w = (+1, -1, -1, +1)}
@@ -21,8 +23,10 @@
 #' @param design A `"glmmplanr_design"` object.
 #' @param effect_col Name of a model-matrix column or a term that
 #'   identifies one column. Use `colnames(design$X_cells)` to see the choices.
-#' @param custom_weights Optional numeric vector of length `design$n_cells` (named
-#'   or unnamed) overriding automatic contrast extraction.
+#' @param custom_weights Optional finite numeric vector with one weight per
+#'   cell and at least one nonzero entry. Name every weight or use
+#'   `design$cells$cell_name` order. When supplied, `effect_col` is ignored.
+#'   For a difference between two averages, the weights should sum to zero.
 #' @return Named numeric vector of cell contrast weights of length `design$n_cells`.
 #' @examples
 #' des <- design_crossed(list(learning = c("incidental", "instruction")),
@@ -113,12 +117,14 @@ align_cell_weights <- function(design, weights, arg = "weights", require_nonzero
 #'
 #' @param dgp A `"glmmplanr_dgp"` object.
 #' @param weights Numeric vector of cell contrast weights from [cell_contrast_weights()].
-#' @param schedule Optional output of [generate_design_schedule()]. With a trial
-#'   process, supply it to average over each cell's scheduled positions. Without
-#'   a schedule the contrast refers to attentive first-trial probabilities.
+#' @param schedule Output of [generate_design_schedule()]. For a model with
+#'   [trial_process()], `predict()` requires both `schedule` and named
+#'   `weights`. It averages over the scheduled trials within each cell.
+#'   For the attentive first-trial probabilities, inspect
+#'   `summary(dgp)$cell_diagnostics`. Otherwise the schedule is optional.
 #' @param estimand Either `"marginal"` (default; integrates out subject, item,
 #'   and optional testlet random effects via Gauss-Hermite quadrature) or
-#'   `"conditional"` (evaluates at average cluster random effects \eqn{u = 0}).
+#'   `"conditional"` (sets all random effects to zero).
 #' @return Numeric scalar giving the weighted sum of cell probabilities
 #'   (multiply by `100` for percentage points).
 #' @examples
@@ -332,9 +338,9 @@ estimate_prob_effect_delta <- function(
 
 #' Turn a Mean and a Difference into Condition Probabilities
 #'
-#' If a study reports an overall mean and a gain, use the design coding
-#' to recover the condition means. With two levels and the default sum
-#' coding, a mean of 65% and a gain of 10 points imply 60% and 70%.
+#' With two levels and default sum coding, an equally weighted mean of
+#' 65% and a gain of 10 percentage points imply 60% and 70%. A pooled
+#' proportion can give a different mean if the cell sizes differ.
 #'
 #' @details
 #' Builds a named vector of marginal `cell_probs` from a grand-mean (or
@@ -347,15 +353,22 @@ estimate_prob_effect_delta <- function(
 #'   `design$contrast == "treatment"`.
 #' @param effects_pp Named numeric vector of marginal accuracy differences in
 #'   **percentage points** (e.g., `c(exposure = 8, spacing = 5, "exposure:spacing" = 5)`).
-#'   Omitted terms default to `0`.
-#' @return Named numeric vector of cell probabilities ready for [calibrate_dgp()].
+#'   Omitted terms default to `0`. Each entry is a coefficient in
+#'   `design$X_cells` on the probability scale, multiplied by 100.
+#'   With interactions and treatment coding, main effects compare levels
+#'   at the reference levels of the other factors. Inspect
+#'   [cell_contrast_weights()] to check each comparison.
+#' @return Named probabilities in `(0, 1)`. Before using them in
+#'   [calibrate_dgp()], check that every value exceeds `chance`.
 #' @examples
 #' des <- design_crossed(list(learning = c("incidental", "instruction")),
 #'                       allocation = "latin_square")
 #' # Under sum coding .65 is the mean of the two probabilities.
 #' p <- cell_probs_from_diffs(des, baseline_prob = .65, effects_pp = c(learning = 10))
 #' p
-#' # Use these named probabilities as cell_probs in calibrate_dgp().
+#' # Treatment coding uses the reference condition as the baseline.
+#' tr <- design_crossed(des$factors, contrast = "treatment")
+#' cell_probs_from_diffs(tr, baseline_prob = .60, effects_pp = c(learning = 10))
 #' @export
 cell_probs_from_diffs <- function(design, baseline_prob, effects_pp = numeric(0)) {
   if (!inherits(design, "glmmplanr_design")) {
@@ -423,11 +436,10 @@ cell_probs_from_diffs <- function(design, baseline_prob, effects_pp = numeric(0)
 #' named combinations in `cases`. Multiplying a zero slope SD leaves it zero.
 #'
 #' @details
-#' Creates a named list of calibrated `"glmmplanr_dgp"` scenarios (for example,
-#' conservative 5-point, standard 8-point, and optimistic 10-point improvements)
-#' that can be passed directly to `optimize_sample_size(..., scenarios = ...)`
-#' to find both the standard-assumption optimum and the worst-case robust
-#' optimum along with the additional sample size required for robustness.
+#' Supply two or more models to [optimize_sample_size()] as `scenarios`.
+#' Compare the reference scenario with designs that meet the search
+#' criterion in every supplied scenario. Check feasibility before
+#' interpreting differences in sample size.
 #' @param base_dgp A calibrated `"glmmplanr_dgp"` object serving as the baseline
 #'   reference template.
 #' @param ... Unused. Name `cases` explicitly.
@@ -438,19 +450,26 @@ cell_probs_from_diffs <- function(design, baseline_prob, effects_pp = numeric(0)
 #'   Omit the separate scenario vectors when using this table. For marginal
 #'   differences with more than two cells supply the named contrast weights
 #'   as `effect`. See [cell_contrast_weights()].
-#' @param effect Target column or term. Defaults to the study's focal effect
-#'   when set, or the only non-intercept coefficient. With more than two
-#'   cells, a marginal change requires the named cell weights for one
-#'   model contrast, including when using `effect_diffs_pp`.
+#' @param effect Target column or term. Specify it explicitly when `cases`
+#'   includes an effect column. With separate vectors it defaults to the
+#'   study's focal effect, if set, or the only non-intercept coefficient.
+#'   With more than two cells, a marginal change requires named cell
+#'   weights for one model contrast, including with `effect_diffs_pp`.
 #' @param effect_diffs_pp Numeric marginal differences in percentage points,
-#'   holding the other probability-scale coefficients fixed.
+#'   holding the other probability-scale coefficients fixed. For a model
+#'   with [trial_process()] these differences refer to attentive first
+#'   trials. Check the scheduled contrast separately with `predict()`.
 #' @param slope_multipliers Optional nonnegative multipliers for random-slope
 #'   SDs, of length one or the number of scenarios. Scaling a zero SD leaves zero.
 #' @param effect_multiplier Alternatively, multiply one conditional logit
 #'   coefficient by each nonnegative value, keeping the other fixed effects
-#'   unchanged. A half effect on this scale takes the square root of an odds
-#'   ratio. A zero interaction on this scale can yield a nonzero probability
-#'   interaction. The multipliers are sensitivity assumptions.
+#'   unchanged. A multiplier of 0.5 takes the square root of the
+#'   exponentiated coefficient. For a two-level comparison with guessing
+#'   floor \eqn{g}, the odds ratio refers to the adjusted probability
+#'   \eqn{(p - g)/(1 - g)}, where \eqn{p} is the conditional probability
+#'   correct. For an interaction, the exponentiated coefficient can be
+#'   a ratio of odds ratios. A zero logit interaction can yield a nonzero
+#'   probability interaction.
 #' @return A named list of `"glmmplanr_dgp"` objects.
 #' @examples
 #' des <- design_crossed(list(learning = c("incidental", "instruction")),

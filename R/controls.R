@@ -8,9 +8,12 @@
 #' @param testlet_sd Optional numeric scalar or vector of conditional logit SDs
 #'   for passages/testlets when `design$has_testlet` is `TRUE` (defaults to
 #'   `0.5 * item_intercept_sd` if neither `testlet_sd` nor `testlet_prob_range`
-#'   is supplied).
-#' @param testlet_prob_range Optional numeric vector `c(low, high)` for passage
-#'   / testlet 95% accuracy range when `design$has_testlet` is `TRUE`.
+#'   is supplied to [calibrate_dgp()]). When starting from coefficients,
+#'   [dgp_from_parameters()] requires `testlet_sd` for testlet designs.
+#' @param testlet_prob_range Optional central 95% accuracy range
+#'   `c(low, high)` across passages in [calibrate_dgp()]. It sets the
+#'   intercept SD from the width on the adjusted logit scale when
+#'   `testlet_sd` is omitted.
 #' @param participant_testlet_sd Conditional logit SD of an independent
 #'   participant-by-passage intercept in the generating model. Use positive
 #'   values to stress-test a passage-only analysis against residual local
@@ -25,7 +28,7 @@
 #' @param seed Integer seed for the prior-predictive check (default `1L`). Use
 #'   `NULL` to draw a master seed from the caller's random stream.
 #'
-#' @return A validated control list of class `"glmmplanr_calibrate_control"`,
+#' @return A control list of class `"glmmplanr_calibrate_control"`,
 #'   `"glmmplanr_target_control"`, or `"glmmplanr_optimize_control"`.
 #' @examples
 #' plan_control(stage = "calibration", testlet_sd = 0.45, participant_testlet_sd = 0.30)
@@ -93,8 +96,10 @@ calibrate_control <- function(
 #'   `"logit"`, `c(-3, 3)` on `"pp"`, or `c(-0.03, 0.03)` on `"prob"`).
 #' @param failure_policy How non-converged or failed replications enter sample
 #'   size pass/fail decisions: `"effective"` (default; failed fits count as `0`)
-#'   or `"conditional"` (evaluates power among valid fits while requiring
-#'   `valid_rate >= min_valid_rate`).
+#'   or `"conditional"` (uses valid fits as the denominator and requires
+#'   `valid_rate >= min_valid_rate`). This choice applies to detection,
+#'   width attainment, their joint occurrence and ROPE exclusion.
+#'   Coverage and mean width always summarize valid fits.
 #' @param min_valid_rate Minimum acceptable proportion of valid converged fits
 #'   when `failure_policy = "conditional"` (default `0.90`).
 #' @param mc_conf_level Confidence level for Wilson Monte Carlo uncertainty
@@ -123,12 +128,16 @@ calibrate_control <- function(
 #'   chain. This can be expensive. Intervals use posterior means and SDs
 #'   after convergence checks. Data and bootstrap failures are ineligible.
 #'   This mixed rule can differ from fitting every dataset with Stan.
+#'   The observed-data diagnostics [check_influence()] and
+#'   [check_robustness()] keep the specified estimator throughout and
+#'   do not retry failed Laplace fits with Stan.
 #' @param analysis_link Link function used in the analysis model: `"match_dgp"`
 #'   (default) or `"logit"`.
 #' @param lkj_eta Shape parameter \eqn{\eta} for the LKJ correlation prior in
 #'   Stan and the transformed joint objective in `"bayes_laplace"` (default `2.0`).
-#' @param prior_beta_sd Weakly informative Normal prior SD on non-intercept
-#'   fixed effects in Bayesian engines (default `2.5`).
+#' @param prior_beta_sd SD of the zero-mean normal prior for non-intercept
+#'   fixed effects in the Bayesian engines (default `2.5`). The intercept
+#'   prior has SD `1.5 * prior_beta_sd`.
 #' @param prior_tau_sd Scale parameter for the Half-Student-t(\eqn{\nu = 3})
 #'   prior on random-effect SDs in `"stan_hmc"` and `"bayes_laplace"` (default
 #'   `1.5`).
@@ -268,10 +277,12 @@ target_control <- function(
 #'   capped at the grid size. All verification and top-up intervals use
 #'   this same family size even when the search stops early. A full grid
 #'   uses all designs. Multi-scenario plans count candidate-by-scenario pairs.
-#' @param n_verify Number of Pareto-frontier candidate designs verified at
-#'   `nsim_final` replications per design (default `4L`).
-#' @param early_stop Logical; when `TRUE` (default) and `nsim_final >= 200L`,
-#'   applies group-sequential futility curtailment during verification.
+#' @param n_verify Initial number of candidates to verify after surrogate
+#'   screening (default `4L`), capped at the number available. The search
+#'   may verify additional candidates. A full grid verifies every candidate.
+#' @param early_stop If `TRUE` (default), a verification batch with at least
+#'   two candidates and `nsim_final >= 200L` can stop simulations early for
+#'   futility. This does not introduce interim analyses into the study.
 #' @param nsim_sensitivity Number of Monte Carlo simulations per level used to
 #'   build the 3-level random-slope sensitivity table at the recommended design
 #'   (default `200L`; set to `0L` to skip).

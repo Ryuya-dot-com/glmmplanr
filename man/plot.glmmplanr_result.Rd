@@ -27,8 +27,8 @@ criterion. For \code{"both"}, read power and width attainment separately.
 For \code{"joint"}, the two events must occur in the same study.
 ROPE exclusion counts intervals entirely outside the region.
 Dashed lines indicate targets where they cross the surface.
-\item \code{"pareto"} shows trade-offs among confirmed candidates.
-Unevaluated pairs may also be feasible.
+\item \code{"pareto"} compares non-dominated pairs that passed the search target.
+Other pairs may be feasible. Validate a chosen pair independently.
 \item \code{"surface3d"} shows an interactive \code{plotly} surface for a range search.
 Height and colour show predictions. Grid lines follow evenly spaced
 sample sizes and are thinned on dense grids. A black line marks the
@@ -82,5 +82,7 @@ and can be edited with \code{\link[plotly:layout]{plotly::layout()}}.
 \examples{
 # Reuse the two allocations from the vocabulary study.
 example("optimize_sample_size", package = "glmmplanr", local = environment(), echo = FALSE)
+# Inspect uncertainty for all pairs before comparing those that passed.
+plot(plan)
 plot(plan, type = "pareto")
 }

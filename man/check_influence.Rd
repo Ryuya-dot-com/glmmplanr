@@ -35,8 +35,10 @@ check_influence(
 \arguments{
 \item{spec}{A crossed GLMM target from \code{\link[=specify_target]{specify_target()}}. Its effect,
 scale, contrast weights, link, resolved engine and random-effects
-structure are held fixed across fits. Singularity is recorded. Automatic
-model switching would change the comparison and is disabled here.
+structure are held fixed across fits. Singularity is recorded. The
+simulation policies \code{on_singular} and \code{laplace_failure} do not trigger
+refits here. A failed regularized Laplace fit remains failed even if
+the simulation plan allows a Stan retry.
 Alternatively, pass a saved influence result as the only argument to
 restore its result class for use with \code{summary()}. No models are refitted.}
 
@@ -104,10 +106,10 @@ that stored its coefficients and covariance. They use no deletion fits.
 \code{confint(result)} gives the full-data coefficient intervals using the
 default normal approximation of \code{\link[stats:confint]{stats::confint()}}. With
 \code{type = "target"}, the estimate and its standard error use the target
-scale. Probability-scale targets use a delta-method standard error
-(joint delta for marginal targets) even if the planning specification
-requests a bootstrap. For Stan HMC, the interval uses the posterior
-mean and standard deviation with a normal approximation. For the
+scale. Except with Stan HMC, probability targets use a delta-method
+standard error (joint delta for marginal targets) even if the planning
+specification requests a bootstrap. For Stan HMC, the interval uses
+the posterior mean and SD with a normal approximation. For the
 regularized Laplace engine, it uses a local normal approximation.
 The result is a two-column matrix. Probability-scale limits can extend
 beyond the feasible range. Reading an interval does not refit the model.
@@ -161,6 +163,8 @@ spec <- specify_target(dgp, "condition", scale = "pp", analysis_re = "intercept_
 set.seed(18)
 trials <- simulate(dgp, n_subj = 12, n_item = 6)[[1]]
 result <- check_influence(spec, trials, unit = "item")
+# Compare each deletion with the B minus A estimate from all observed trials.
+result$full[c("estimate", "status")]
 result$deletions[c("id", "n_observed", "estimate", "change", "status")]
 plot(result)
 # Positive change means a larger B minus A estimate without that item.

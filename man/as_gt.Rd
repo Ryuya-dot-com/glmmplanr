@@ -32,21 +32,24 @@ as_gt(x, ...)
 A \code{gt_tbl} object created by \code{\link[gt:gt]{gt::gt()}}.
 }
 \description{
-Formats verified Pareto-frontier sample sizes, scheduled vs. post-attrition
-trial counts, effective and conditional power with Monte Carlo uncertainty
-intervals, percentage-point and logit 95\% interval widths, convergence /
-singularity rates, multi-scenario robustness increments, and random-slope
-sensitivity analyses. At zero effect the detection column gives Type I
-error. Tables mixing zero and nonzero effects identify the quantity per row.
-Conditional decisions require the minimum valid-fit rate even when the
-interval alone would pass.
+For a sample size search, compare the verified allocations, expected
+workload, fit diagnostics and available sensitivity results. The Wilson
+interval describes Monte Carlo uncertainty in the detection rate under
+the chosen failure policy. The conditional rate uses valid fits only.
+Mean widths describe the study intervals at level \code{1 - alpha}, in logits
+and percentage points. At a true zero contrast, detection estimates the
+Type I error rate. A conditional decision also requires enough valid fits.
+}
+\details{
+Rasch tables summarize precision by design and target. Model comparisons
+show the performance of each analysis under the supplied generating model.
 }
 \examples{
 # Reuse the two allocations from the vocabulary study.
 example("optimize_sample_size", package = "glmmplanr", local = environment(), echo = FALSE)
 # Read the search target alongside the uncertainty in power.
-table <- as_gt(plan)
-if (interactive()) print(table)
+results_table <- as_gt(plan)
+if (interactive()) print(results_table)
 # For the underlying numbers, use the plan directly.
 as.data.frame(plan)[c("n_subj", "n_item", "power_mc_lo", "power_mc_hi")]
 }

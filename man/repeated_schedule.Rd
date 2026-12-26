@@ -8,11 +8,15 @@ repeated_schedule(design, n_subj, n_item, repeats)
 }
 \arguments{
 \item{design}{A \code{\link[=design_crossed]{design_crossed()}} object. Supply order_seed for a new
-within-person permutation on each cycle. Otherwise the order repeats.}
+within-person permutation on each cycle. Otherwise the order repeats.
+For multiple cycles, leave \code{position_balance} and \code{transition_balance}
+at \code{FALSE} and \code{max_run} at \code{NULL}.}
 
 \item{n_subj, n_item}{Participant and item counts.}
 
-\item{repeats}{Number of cycles, including the first.}
+\item{repeats}{Number of cycles, including the first. Each cycle repeats the
+same assignments. With \code{allocation = "crossed"}, a participant can see
+the same item in several conditions within a single cycle.}
 }
 \value{
 A \code{\link[=generate_design_schedule]{generate_design_schedule()}} result with scheduled positions
@@ -23,5 +27,8 @@ Generate the schedule used by a history-adjusted correlation search
 }
 \examples{
 d <- design_crossed(list(method = c("A", "B")), order_seed = 45)
-head(repeated_schedule(d, 12, 8, 3)$trials)
+sc <- repeated_schedule(d, 12, 8, 3)
+# One learner, eight items, three cycles. Each item keeps its condition.
+one <- subset(sc$trials, subj_id == 1, select = c(trial_position, item_id, method))
+one[order(one$trial_position), ]
 }

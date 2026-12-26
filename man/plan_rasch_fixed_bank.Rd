@@ -15,7 +15,7 @@ examinee sample sizes (\eqn{\ge 2}).}
 \code{ability} is the within-study RMSE across all recruited examinees.
 \code{person_sd} and \code{person_variance} are absolute errors on their respective scales.
 \code{difficulty} is the bank-wide RMSE across all \code{length(item_difficulties)}
-items; \code{difficulty_max_abs_error} is the worst-item absolute error across
+items. \code{difficulty_max_abs_error} is the worst-item absolute error across
 the bank.}
 
 \item{person_sd}{Nonnegative numeric population SD of examinee ability
@@ -25,31 +25,31 @@ the bank.}
 per examinee for incomplete-block / matrix-sampling designs (\code{NULL} = full
 crossing).}
 
-\item{item_seed}{Positive integer seed governing deterministic incomplete
-item-block assignment (default \code{1L}).}
+\item{item_seed}{Integer seed for partial presentation (default \code{1L}). The
+assignment stays fixed across replications at a given sample size.}
 
 \item{attrition}{Trial-level random missingness rate in \verb{[0, 0.9)} (default \code{0}).}
 
 \item{participant_dropout}{Participant-level dropout rate in \verb{[0, 1)} (default \code{0}).}
 
-\item{method}{Calibration model:
+\item{method}{Calibration model. The following checks are necessary for the
+respective fits. Passing them does not guarantee finite variance estimates.
 \itemize{
-\item \code{"fixed_item"} (default): Marginal Maximum Likelihood with fixed item
-parameters identified by centering person abilities at mean zero
-(\code{constraint = "cases"}). Requires at least one participant with two or
-more observed responses on estimable (non-constant) items so the free
-person ability variance is identifiable from the data. Items with 0\% or
-100\% observed correct responses have no finite fixed-item MLE
-(\code{NA_real_}), rendering bank-wide difficulty targets unevaluable (counted
-as misses in the \code{nsim} assurance denominator).
-\item \code{"random_item"}: Crossed random-intercept GLMM (\code{y ~ 1 + (1 | subj) + (1 | item)}),
-estimating person and item effects by empirical Bayes conditional modes.
-Requires at least two observed participants, two observed items, at least
-one participant with two or more observed responses, and at least one
-item with two or more observed responses so person and item variances are
-identifiable. When the fit succeeds, an administered item with zero
-correct or zero incorrect responses receives a finite difficulty.
-Shrinkage toward the bank mean can be substantial for extreme items.
+\item \code{"fixed_item"} (default) estimates fixed difficulties by marginal maximum
+likelihood with mean ability set to zero. At least two examinees must
+answer items with both response categories, and at least one examinee
+must answer two such items. A constant item has no finite fixed-item
+estimate. Its missing difficulty makes bank-wide targets unevaluable.
+Even when both items vary, a complete two-item bank can have no finite
+variance estimate. If everyone who answers one item correctly also
+answers the other correctly, the built-in MML fit reports
+\verb{unbounded learner variance}.
+\item \code{"random_item"} fits a crossed random-intercept GLMM
+(\code{y ~ 1 + (1 | subj) + (1 | item)}) and uses empirical Bayes conditional
+modes. At least two examinees and two items must be observed. At least
+one examinee must answer two items and at least one item must have two
+respondents. A successful fit gives a finite difficulty for a constant
+observed item. Shrinkage can be substantial for extreme items.
 }}
 
 \item{engine}{Estimation engine: \code{"auto"} (default; selects \code{"mml"} for
@@ -64,10 +64,10 @@ tolerance(s) (default \code{0.80}).}
 \item{nsim}{Number of independent calibration studies per candidate \code{n_subj}
 (default \code{200L}).}
 
-\item{seed}{Integer master simulation seed (default \code{2026L}).}
+\item{seed}{Nonnegative integer master simulation seed (default \code{2026L}).}
 
-\item{mc_conf_level}{Confidence level for Wilson Monte Carlo intervals
-(default \code{0.95}).}
+\item{mc_conf_level}{Confidence level for pointwise Wilson Monte Carlo
+intervals (default \code{0.95}). Confirm a selected design with a fresh seed.}
 
 \item{workers}{Integer number of parallel workers (default \code{1L}).}
 
@@ -89,12 +89,15 @@ A \code{glmmplanr_rasch} list (see \link{rasch_plan_methods}) with:
 A fit without an error (\code{n_valid_fit}) can lack some item estimates.
 The joint row counts studies meeting all limits (\code{n_met}) out of
 all simulated studies (\code{nsim}), including unevaluable studies as misses.
-\item \code{recommended_n_subj}: Smallest candidate \code{n_subj} achieving \code{PASS} on
-\code{target == "joint"} (\code{NA_integer_} if none pass).
+A pass requires the lower bound to reach \code{assurance}. The \code{rmse} column
+summarizes evaluable studies by the root mean square of their errors.
+\item \code{recommended_n_subj} gives the smallest tested \code{n_subj} with decision
+\code{"pass"} for \code{target == "joint"} (\code{NA_integer_} if none pass).
 \item \code{item_summary}: Per-item \code{item_id}, \code{item_name} (preserving names from
 \code{item_difficulties} when supplied, otherwise character item indices),
-bias, RMSE, MAE, finite-estimate count, and all-zero / all-one counts
-across replications at each \code{n_subj}. \code{n_scheduled} and \code{component}
+bias, RMSE, MAE, finite-estimate count, and all-zero and all-one counts
+at each \code{n_subj}. Item errors use only finite estimates for that item.
+\code{n_scheduled} and \code{component}
 describe the pre-missingness schedule (see \code{\link[=generate_design_schedule]{generate_design_schedule()}}).
 \item \code{replications}: Replication-level error and diagnostic table.
 \item \code{item_difficulties}: True item difficulties (retaining input names when supplied).
@@ -162,6 +165,9 @@ fb <- plan_rasch(bank = "fixed",
   method = "fixed_item",
   nsim = 10L
 )
-summary(fb)
+# Read the joint row for both limits together. Even 10 successes in 10
+# studies give a lower 95\% Wilson bound of about 0.72, below 0.80.
+subset(summary(fb), target == "joint",
+       select = c(n_subj, n_met, nsim, mc_lo, mc_hi, decision))
 }
 \keyword{internal}

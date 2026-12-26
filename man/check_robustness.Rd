@@ -86,13 +86,18 @@ trials used. A failed reference leaves all changes missing. The other
 compatible specifications still produce their own estimates and intervals.
 
 As in \code{\link[=check_influence]{check_influence()}}, the diagnostic uses the specified engine and
-random effects with no automatic model switching. Intervals use a normal
-approximation. Probability targets use analytical delta-method SEs
-(joint delta for marginal targets), even when a planning specification
-requests bootstrap SEs. Stan HMC uses the posterior mean and SD.
+random effects. The simulation policies \code{on_singular} and
+\code{laplace_failure} do not trigger refits here. To compare with Stan HMC,
+include it as a separate specification. Intervals use a normal
+approximation. Stan HMC uses the posterior mean and SD. Other engines
+use analytical delta-method SEs for probability targets (joint delta
+for marginal targets), even when the plan requests bootstrap SEs.
 Bounds on the probability scale may extend beyond the feasible range.
 Differences across models describe sensitivity to the specifications
-supplied. Each interval describes one model's uncertainty about the target.
+supplied. A positive \code{change} means the estimate exceeds the reference
+estimate. Each interval describes uncertainty in one model's target
+estimate. The models share data, so subtracting their interval endpoints
+cannot give an interval for the change.
 }
 \examples{
 design <- design_crossed(list(condition = c("A", "B")))
@@ -104,7 +109,7 @@ trials <- simulate(dgp, n_subj = 16, n_item = 8)[[1]]
 models <- list(regularized = regularized, unpenalized = unpenalized)
 result <- check_robustness(models, trials)
 summary(result)
-# Compare both intervals with a 3-point benefit chosen before analysis.
+# Compare both B minus A intervals with a prespecified 3-percentage-point gain.
 plot(result, threshold = 3)
 # The first model is the reference. Report uncertainty in both estimates.
 }

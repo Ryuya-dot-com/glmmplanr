@@ -2,7 +2,7 @@
 % Please edit documentation in R/prepost.R
 \name{evaluate_prepost_design}
 \alias{evaluate_prepost_design}
-\title{Plan a Two-Arm Study With One Binary Pretest and Posttest Per Learner and Item}
+\title{Plan a Two-Arm Study With Binary Pretest and Posttest Responses}
 \arguments{
 \item{n_per_arm}{Number of learners in each arm (at least two).}
 
@@ -31,13 +31,17 @@ selecting on pretest correctness changes their distribution.}
 \item{seed}{Integer random seed.}
 
 \item{reporting}{Optional protocol descriptions as in \code{\link[=specify_target]{specify_target()}}.
-The two planned analyses determine baseline strata, weights and contrast.}
+The two analyses determine the baseline and contrast. Omit \code{baseline_unit},
+\code{baseline_use}, \code{baseline_stratum}, \code{reference_weights}, \code{gain_numerator}
+and \code{gain_denominator}.}
 }
 \value{
 A list with a \code{summary} row for each estimand, paired \code{replications}
 with counts and diagnostics, and the generating \code{settings}. The \code{handoff}
-table provides a row for each observed estimate and its sampling SE. Detection uses all replications, treating
-failures as misses. Coverage, mean full interval width and bias use valid
+table records the assumed effects. After data collection, enter each
+estimate (\code{yi}) and its sampling standard error (\code{sei}) in percentage
+points. Detection counts 95\% intervals that exclude zero across all
+replications, treating failures as misses. Coverage, mean width and bias use valid
 fits. Bounds on rates are pointwise 95\% Wilson Monte Carlo intervals.
 With identical arm probabilities in both strata, detection measures
 type I error. Use \code{\link[=report_plan]{report_plan()}} for a readable report.
@@ -58,7 +62,7 @@ incorrect response. Standardization weights are fixed, with no uncertainty
 from estimating a reference distribution. Gains divided by the available
 score range and the effects of dropout require different analyses.
 }
-\section{Prepost arguments}{
+\section{Pretest and posttest arguments}{
 
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{evaluate_design(type = "prepost", n_per_arm, n_item, pre_prob, post_pre0,
@@ -70,6 +74,9 @@ score range and the effects of dropout require different analyses.
 \examples{
 p <- evaluate_design(type = "prepost", 24, 20, pre_prob = .4,
   post_pre0 = c(.30, .42), post_pre1 = c(.80, .82), nsim = 2)
-p$summary
+# Two replications illustrate the output. The planned effects are
+# 0.6 * 12 + 0.4 * 2 = 8 points for all pairs and 12 after a pretest error.
+p$summary[c("analysis", "truth_pp", "valid", "attempted", "mean_pairs")]
+p$handoff[c("analysis", "assumed_value", "yi", "sei")]
 }
 \keyword{internal}

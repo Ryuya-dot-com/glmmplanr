@@ -1,13 +1,15 @@
 #' Display Sample Size or Model Comparison Results in a `gt` Table
 #'
-#' Formats verified Pareto-frontier sample sizes, scheduled vs. post-attrition
-#' trial counts, effective and conditional power with Monte Carlo uncertainty
-#' intervals, percentage-point and logit 95% interval widths, convergence /
-#' singularity rates, multi-scenario robustness increments, and random-slope
-#' sensitivity analyses. At zero effect the detection column gives Type I
-#' error. Tables mixing zero and nonzero effects identify the quantity per row.
-#' Conditional decisions require the minimum valid-fit rate even when the
-#' interval alone would pass.
+#' For a sample size search, compare the verified allocations, expected
+#' workload, fit diagnostics and available sensitivity results. The Wilson
+#' interval describes Monte Carlo uncertainty in the detection rate under
+#' the chosen failure policy. The conditional rate uses valid fits only.
+#' Mean widths describe the study intervals at level `1 - alpha`, in logits
+#' and percentage points. At a true zero contrast, detection estimates the
+#' Type I error rate. A conditional decision also requires enough valid fits.
+#'
+#' Rasch tables summarize precision by design and target. Model comparisons
+#' show the performance of each analysis under the supplied generating model.
 #'
 #' @param x A GLMM optimization, Rasch planning, or stress-test result.
 #' @param which Which table section(s) to display for `"glmmplanr_result"`:
@@ -19,8 +21,8 @@
 #' # Reuse the two allocations from the vocabulary study.
 #' example("optimize_sample_size", package = "glmmplanr", local = environment(), echo = FALSE)
 #' # Read the search target alongside the uncertainty in power.
-#' table <- as_gt(plan)
-#' if (interactive()) print(table)
+#' results_table <- as_gt(plan)
+#' if (interactive()) print(results_table)
 #' # For the underlying numbers, use the plan directly.
 #' as.data.frame(plan)[c("n_subj", "n_item", "power_mc_lo", "power_mc_hi")]
 #' @export
@@ -520,7 +522,7 @@ as_gt.glmmplanr_stress_test <- function(x, ...) {
   gt::gt(df, rowname_col = "model") |>
     gt::tab_header(
       title = "GLMM Specification Mismatch Stress-Test",
-      subtitle = sprintf("Paired Monte Carlo evaluation under Maximal DGP (N_subj = %d, N_item = %d)", df$n_subj[1L], df$n_item[1L])
+      subtitle = sprintf("Paired simulations under the supplied model (N_subj = %d, N_item = %d)", df$n_subj[1L], df$n_item[1L])
     ) |>
     gt::cols_hide(columns = c("n_subj", "n_item")) |>
     gt::cols_label(
@@ -528,8 +530,8 @@ as_gt.glmmplanr_stress_test <- function(x, ...) {
       conditional_power = paste("Cond.", label),
       valid_rate = "Valid",
       type1_error = "Type I error (null simulation)",
-      ci_width_mean = "CI (logit)",
-      prob_ci_width_mean_pp = "CI (pp)",
+      ci_width_mean = "Mean width (logit)",
+      prob_ci_width_mean_pp = "Mean width (pp)",
       coverage = "Coverage",
       singular_rate = "Singular",
       rmse = "RMSE",

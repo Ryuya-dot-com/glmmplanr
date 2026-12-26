@@ -7,8 +7,10 @@
 #'
 #' @param spec A crossed GLMM target from [specify_target()]. Its effect,
 #'   scale, contrast weights, link, resolved engine and random-effects
-#'   structure are held fixed across fits. Singularity is recorded. Automatic
-#'   model switching would change the comparison and is disabled here.
+#'   structure are held fixed across fits. Singularity is recorded. The
+#'   simulation policies `on_singular` and `laplace_failure` do not trigger
+#'   refits here. A failed regularized Laplace fit remains failed even if
+#'   the simulation plan allows a Stan retry.
 #'   Alternatively, pass a saved influence result as the only argument to
 #'   restore its result class for use with `summary()`. No models are refitted.
 #' @param data A data frame with one row per trial. Supply the design factors
@@ -77,10 +79,10 @@
 #'   `confint(result)` gives the full-data coefficient intervals using the
 #'   default normal approximation of [stats::confint()]. With
 #'   `type = "target"`, the estimate and its standard error use the target
-#'   scale. Probability-scale targets use a delta-method standard error
-#'   (joint delta for marginal targets) even if the planning specification
-#'   requests a bootstrap. For Stan HMC, the interval uses the posterior
-#'   mean and standard deviation with a normal approximation. For the
+#'   scale. Except with Stan HMC, probability targets use a delta-method
+#'   standard error (joint delta for marginal targets) even if the planning
+#'   specification requests a bootstrap. For Stan HMC, the interval uses
+#'   the posterior mean and SD with a normal approximation. For the
 #'   regularized Laplace engine, it uses a local normal approximation.
 #'   The result is a two-column matrix. Probability-scale limits can extend
 #'   beyond the feasible range. Reading an interval does not refit the model.
@@ -109,6 +111,8 @@
 #' set.seed(18)
 #' trials <- simulate(dgp, n_subj = 12, n_item = 6)[[1]]
 #' result <- check_influence(spec, trials, unit = "item")
+#' # Compare each deletion with the B minus A estimate from all observed trials.
+#' result$full[c("estimate", "status")]
 #' result$deletions[c("id", "n_observed", "estimate", "change", "status")]
 #' plot(result)
 #' # Positive change means a larger B minus A estimate without that item.
@@ -322,7 +326,9 @@ summarize_influence <- function(x) {
 }
 
 fit_observed_trials <- function(trials, spec) {
-  # Observed diagnostics fit each model once and use analytical uncertainty.
+  # A refit must use the same estimator as its reference. Simulation-only
+  # recovery would silently attach a Laplace label to an HMC estimate.
+  spec$laplace_failure <- "invalidate"
   spec$prob_se_method <- "joint_delta"
   tryCatch(fit_single_dataset(trials, spec),
            error = function(e) make_failed_fit("engine_error", conditionMessage(e)))

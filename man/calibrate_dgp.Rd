@@ -25,7 +25,7 @@ calibrate_dgp(
 (one per design cell), strictly inside \verb{(chance, 1)}. Use the names in
 \code{design$cells$cell_name} (e.g., \code{c(incidental_massed = 0.50, ...)}).
 Unnamed vectors must follow that exact order. Matrices and arrays are
-rejected. Check the mapping with \code{predict()} before setting a target.}
+rejected.}
 
 \item{chance}{Guessing probability (lower asymptote \eqn{g \in [0, 1)},
 default \code{0}). Use \code{0} for an ordinary binary logit model -- including
@@ -35,15 +35,19 @@ response options), and multiple-choice tasks analyzed with standard
 for 3AFC, \code{0.25} for 4AFC) only when you intend to model and analyze a
 fixed lower guessing asymptote \eqn{g + (1 - g)\,\mathrm{logit}^{-1}(\eta)}.}
 
-\item{subj_sd}{Optional numeric scalar (intercept SD) or vector (intercept +
-slope SDs) on the conditional logit scale for subjects.}
+\item{subj_sd}{Participant SDs on the conditional logit scale. Supply
+an intercept SD or all SDs in \code{colnames(design$Z_subj_cells)} order
+or by name. Required unless you supply \code{subj_prob_range}.}
 
-\item{item_sd}{Optional numeric scalar (intercept SD) or vector (intercept +
-slope SDs) on the conditional logit scale for items.}
+\item{item_sd}{Item SDs on the same scale. Supply an intercept SD or all
+SDs in \code{colnames(design$Z_item_cells)} order or by name. Required
+unless you supply \code{item_prob_range}.}
 
 \item{subj_prob_range}{Optional numeric vector \code{c(low, high)} giving the 95\%
 subject accuracy range used to specify the intercept SD via its width on
-the adjusted logit scale. Calibration sets the location from \code{cell_probs},
+the adjusted logit scale. Both endpoints must lie in \verb{(chance, 1)}.
+Vary just the participant intercept, holding other random effects at
+zero. Calibration sets the location from \code{cell_probs},
 so the fitted endpoints can shift. Ignored when \code{subj_sd} is supplied.}
 
 \item{item_prob_range}{Optional numeric vector \code{c(low, high)} giving the 95\%
@@ -53,12 +57,18 @@ supplied directly.}
 \item{slope_sd_ratio}{Numeric scalar or vector specifying the ratio of random
 slope SDs to the corresponding random intercept SD (default \code{0}, i.e.,
 random intercepts only unless you explicitly specify a positive ratio such
-as \code{0.35} or pass full SD vectors in \code{subj_sd} / \code{item_sd}).}
+as \code{0.35} or pass full SD vectors in \code{subj_sd} / \code{item_sd}). The same
+ratio applies to each grouping factor, including testlets. A full SD
+vector overrides the ratio for that group. If slope sets differ,
+use an unnamed scalar ratio or supply full SD vectors.}
 
 \item{corr_structure}{Correlation specification for random effects: a single
 equicorrelation scalar \eqn{\rho} (default \code{0.20}), \code{"zero"} (uncorrelated
 random effects), a correlation matrix, or a named list
-\code{list(subj = ..., item = ...)}.}
+\code{list(subj = ..., item = ...)}. Include \code{testlet} in the list for
+a testlet design. Match each positive-definite matrix to all columns
+of the corresponding random-effects design, including zero-SD terms.
+A zero SD forces the associated covariances to zero.}
 
 \item{control}{Control list created by \code{plan_control(stage = "calibration")} holding optional
 testlet variance arguments (\code{testlet_sd}, \code{testlet_prob_range},
@@ -67,7 +77,8 @@ testlet variance arguments (\code{testlet_sd}, \code{testlet_prob_range},
 
 \item{trial_process}{Optional \code{\link[=trial_process]{trial_process()}} for simulation. With this
 option, inputs and prior checks describe attentive responses at position
-one. Use \code{\link[=predict.glmmplanr_dgp]{predict.glmmplanr_dgp()}} with a schedule for the actual contrast.}
+one. To average over the scheduled trials, supply both a schedule and
+named contrast weights to \code{\link[=predict.glmmplanr_dgp]{predict.glmmplanr_dgp()}}.}
 }
 \value{
 An S3 object of class \code{"glmmplanr_dgp"} containing the calibrated
@@ -79,7 +90,7 @@ predictive check results.
 \description{
 Enter average probabilities such as \code{0.60} and \code{0.70} for 60\% and 70\%.
 Use the names in \code{design$cells$cell_name}. Check the mapping with
-\code{predict(dgp)}, then choose a comparison with \code{\link[=specify_target]{specify_target()}}.
+\code{summary(dgp)$cell_diagnostics}, then choose a comparison with \code{\link[=specify_target]{specify_target()}}.
 
 A three-choice test can use \code{chance = 1/3} if the planned model includes
 that fixed guessing floor. For ordinary logistic regression use \code{chance = 0}.
@@ -93,9 +104,10 @@ Numerically inverts researcher-specified marginal cell response probabilities
 \eqn{P(Y = 1 \mid X)} into data-generating conditional fixed-effect
 coefficients \eqn{\beta} on the guessing-adjusted logit scale using
 one-dimensional Gauss-Hermite quadrature over the combined normal random-effect
-variance per cell and \code{nleqslv}, correcting both non-collapsibility
-(random-effect attenuation toward the midpoint) and lower guessing
-asymptotes (\eqn{g = 1/m} in forced-choice tasks).
+variance per cell and \code{nleqslv}. Averaging over random effects pulls
+each cell probability toward \eqn{(1 + g)/2}, the midpoint between
+the chosen guessing floor and one. Contrasts across cells can change
+in either direction when the random-effect variances differ.
 
 The reduction to a single normal variance per cell is exact. The integral
 is evaluated numerically and checked against adaptive integration.
@@ -114,7 +126,8 @@ varying <- calibrate_dgp(des, c(incidental = .60, instruction = .70),
                          chance = 1/3, subj_sd = .8, item_sd = .6,
                          slope_sd_ratio = .35)
 predict(varying)
-# The same average probabilities can coexist with different slope SDs.
+# The averages stay the same. The slope SDs are .28 and .21 logits.
+c(learner = unname(varying$tau_subj[2]), word = unname(varying$tau_item[2]))
 }
 \seealso{
 \code{dgp_from(from = "parameters")} for conditional logit coefficients.

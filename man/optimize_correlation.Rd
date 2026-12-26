@@ -29,9 +29,10 @@ confidence. Every scenario must pass. Use positive intercept and slope
 SDs, \code{analysis_re = "maximal"}, the generating link, \code{failure_policy = "effective"} and a native Laplace engine without Stan recovery.}
 
 \item{designs}{Data frame with unique integer combinations of \code{n_subj},
-\code{n_item} and \code{repeats}. Each repeat presents every scheduled row once
-with unchanged people, items and conditions. The default Latin square
-has one row per participant and item pair before repetition.}
+\code{n_item} and \code{repeats}. Count cycles including the first. Each cycle
+presents every scheduled row once with unchanged people, items and
+conditions. A Latin square assigns one condition per scheduled pair.
+A fully crossed design can assign several conditions per pair per cycle.}
 
 \item{max_error}{Maximum absolute estimation error on the correlation
 scale. Supply one number or \code{c(subj = ..., item = ...)} in (0, 2].}
@@ -52,8 +53,8 @@ each correlation among their usable intervals under the planned effect.}
 \item{max_type1}{Optional maximum unconditional null detection probability.}
 
 \item{costs}{Nonnegative unit costs named \code{subj}, \code{item}, \code{trial}.
-Defaults to minimizing the number of scheduled responses. Restrict
-\code{designs} to feasible workloads before running the search.}
+At least one cost must be positive. The default minimizes the total
+number of scheduled responses.}
 
 \item{nsim}{Monte Carlo replications per allocation, scenario and condition.
 This is separate from the number of repeated presentations.}
@@ -95,12 +96,15 @@ the design's contrast coding.
 \details{
 The model draws participant and item effects once per study. Without
 history, responses are independent given the random effects. Dropout removes
-all of that person's trials. The history model conditions on past outcomes
-and jointly estimates practice, differential practice, position and memory. A repeated
-cycle cannot resolve exact confounding of the grouping factors.
+all of that person's trials. With history, simulation conditions on previous
+responses. By default the analysis estimates practice, differential practice,
+position and memory when pairs recur. Set \code{adjust = FALSE} in
+\code{\link[=repetition_process]{repetition_process()}} to assess omission of these predictors. Multiple
+cycles cannot resolve exact confounding of the grouping factors.
 
-A design must have full scheduled latent covariance rank. A missing rank
-yields an indeterminate result. A singular final ML fit, removed correlation,
+A design must have full scheduled latent covariance rank. A deficient
+rank fails the check. An unavailable rank leaves it indeterminate.
+A singular final ML fit, removed correlation,
 deficient observed rank or unusable interval cannot count as successful
 recovery. Fixed-effect detection follows the specified singularity policy.
 All attempts count in power, accuracy and joint attainment. Bias, root
@@ -125,9 +129,12 @@ g <- calibrate_dgp(d, c(.60, .70), chance = 1/3, subj_sd = c(.8, .32),
                    item_sd = c(.6, .28), corr_structure = .35)
 sp <- specify_target(g, "method", "logit", analysis_re = "maximal")
 choices <- expand.grid(n_subj = c(24, 48), n_item = 24, repeats = c(1, 2))
-# A smoke test. Use a larger simulation budget for decisions.
-p <- optimize_correlation(sp, choices, max_error = .25, nsim = 3, seed = 84)
-p$designs
+# A cap of 36 answers excludes the 48-answer schedules. Three simulations
+# cannot confirm 80\% accuracy, even if both correlations meet the limit
+# in every study. Use a larger prespecified budget for decisions.
+p <- optimize_correlation(sp, choices, max_error = .25, max_responses = 36,
+                          nsim = 3, seed = 84)
+p$designs[c("n_subj", "n_item", "repeats", "per_participant", "status")]
 }
 \seealso{
 \code{\link[=optimize_sample_size]{optimize_sample_size()}}, \code{\link[=validate_design_point]{validate_design_point()}}, \code{\link[=fit_repeated_responses]{fit_repeated_responses()}}

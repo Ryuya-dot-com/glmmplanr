@@ -2,7 +2,7 @@
 % Please edit documentation in R/optimize.R
 \name{switch_preference}
 \alias{switch_preference}
-\title{Switch the Preferred Trade-Off Rule Without Re-Running Simulations}
+\title{Change the Allocation Preference Without Repeating Simulations}
 \arguments{
 \item{prefer}{Required. Choose one preference rule.}
 
@@ -19,9 +19,11 @@ The saved target must still be valid in every evaluated scenario.
 Revise incompatible targets and rerun \code{\link[=optimize_sample_size]{optimize_sample_size()}} first.
 }
 \details{
-Re-ranks already verified Pareto-optimal \verb{(N_subj, N_item)} candidates under
-a different \code{prefer} rule (\code{"balanced"}, \code{"fewer_subj"}, \code{"fewer_items"}, or
-\code{"fewer_trials"}).
+Use \code{update(object, action = "rerank", prefer = ...)} to rank saved
+candidates by a different rule (\code{"balanced"}, \code{"fewer_subj"}, \code{"fewer_items"},
+or \code{"fewer_trials"}). If no candidate passed, \code{feasible} stays false and
+\code{optimal} remains a diagnostic candidate. Changing the preference cannot
+resolve an indeterminate search or verify a new allocation.
 }
 \section{Select a different candidate}{
 

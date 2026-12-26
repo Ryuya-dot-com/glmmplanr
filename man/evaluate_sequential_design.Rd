@@ -7,10 +7,14 @@
 A plan with \code{boundaries}, maximum \code{schedule} (including the first
 look for each trial), cumulative \code{analyses}, stopping probabilities
 (\code{by_look}) and \code{performance}. Detection counts exclusion of zero at
-stopping, with a Wilson Monte Carlo interval over all attempts. This is
-Type I error under the null and power under the alternative. Success
-follows the specified criterion. Coverage and bias use valid terminal
-fits. \code{true_target_by_look} shows the cumulative and maximum targets
+the terminal look. Its rate estimates Type I error at a zero target
+and power at a nonzero target. When zero is unattainable, the null
+condition is omitted and detection is \code{NA}. Success follows the stopping
+criterion, so a joint design can detect an effect at the final look
+without meeting its width limit. Detection and success use all attempts
+and have Wilson Monte Carlo intervals. \code{coverage} and bias use valid
+terminal fits. \code{usable_coverage} counts covering intervals over all attempts.
+\code{true_target_by_look} shows the cumulative and maximum targets
 and their difference in each condition. \code{can_stop} marks eligible looks.
 \code{spec} retains the input assumptions. \code{analyze_sequential_look()} returns
 the observed decision history. \code{replay_sequential_study()} regenerates
@@ -19,9 +23,9 @@ the simulated responses, analysis seed and history of one saved attempt.
 \description{
 Use \code{\link[=evaluate_design]{evaluate_design()}} with \code{type = "sequential"} to plan interim analyses.
 Each replication generates one maximum study, retaining responses, missing
-trials and both random effects across looks. At each prespecified look the
-original analysis is refitted to the cumulative observations. Both arms of
-a comparison must be represented by the allocation at each look.
+trials and random effects across looks. At each prespecified look the
+original analysis is refitted to the cumulative observations. The schedule
+must include every design cell at the first look.
 }
 \details{
 Two-sided normal intervals use \strong{weighted Bonferroni} bounds. The increments
@@ -32,9 +36,10 @@ In particular, approximate GLMM intervals and regularized estimates need
 null and coverage checks. These are not exact group sequential boundaries.
 The time scale controls spending only. It does not estimate information.
 
-Power stops at exclusion of zero, precision at the specified full width,
-and joint designs require both. A failed interim fit continues. A failed
-final fit counts as no detection and no usable interval. Optional futility
+A power design stops for success when the interval excludes zero. A
+precision design stops when the full width meets its limit. A joint
+design requires both at the same look. The study continues after a failed
+interim fit. A failed final fit provides no usable interval. Optional futility
 applies after the success rule. Probability truth always refers to the
 prespecified maximum schedule. For probability targets the package also
 computes each cumulative contrast using the original full-session positions.
@@ -55,7 +60,9 @@ can bias fitted coefficients even when the generating coefficients are stable.
 \itemize{
 \item \code{spec}  A \code{\link[=specify_target]{specify_target()}} specification with criterion \code{"power"},
 \code{"ci_width"} or \code{"joint"}.
-\item \code{looks}  Nondecreasing cumulative numbers of participants.
+\item \code{looks}  Nondecreasing cumulative numbers of participants. Each look
+must add participants or items. Counts must respect the design's
+allocation multiples.
 \item \code{n_item}  Common item count or a nondecreasing cumulative item count
 per look. Expanding banks require complete presentation without run
 limits or transition balancing. Previous
@@ -65,13 +72,14 @@ effects. Trial positions run across sessions. Use the returned schedule.
 spending shape. \code{"equal"} splits alpha equally across looks.
 \item \code{timing}  Optional increasing spending fractions ending at one.
 The default uses the cumulative fraction of scheduled trials.
-\item \code{futility_z}  Optional nonnegative cutoff. Stop without success when
-the absolute z statistic falls below this value at an interim look.
+\item \code{futility_z}  Optional nonnegative cutoff. If the success rule is unmet,
+stop for futility when the absolute z statistic is below this cutoff at
+an eligible interim look.
 Only available for detection and joint designs.
-\item \code{nsim}  Number of independent maximum studies per condition.
-\item \code{seed}  Simulation seed for planning, or the analysis seed for observed
-data. Keep it fixed before observing outcomes. Simulated studies have a
-separate \code{analysis_seed} and reproducible per-look \code{look_seed} values.
+\item \code{nsim}  Number of independent full studies simulated per condition.
+\item \code{seed}  Simulation seed for planning and default analysis seed for
+observed data. Choose it before observing outcomes. Each simulated study
+has an \code{analysis_seed} and reproducible per-look \code{look_seed} values.
 \item \code{drift_action}  Use \code{"defer"} to withhold stopping at looks with changed
 probability targets. Use \code{"warn"} to evaluate the original stopping rule
 despite drift. Detection in that case has no nominal alpha guarantee.
@@ -79,14 +87,18 @@ despite drift. Detection in that case has no nominal alpha guarantee.
 }
 
 \examples{
-d <- design_crossed(list(condition = c("a","b")))
-g <- calibrate_dgp(d, c(.45,.65), subj_sd = .6, item_sd = .5)
+d <- design_crossed(list(condition = c("a", "b")))
+g <- calibrate_dgp(d, c(.45, .65), subj_sd = .6, item_sd = .5)
 sp <- specify_target(g, "condition")
-plan <- evaluate_design(type = "sequential", sp, c(16,32), 12, nsim = 3)
+# Three studies per condition illustrate the rule. Check Monte Carlo
+# uncertainty with a larger run before choosing a design.
+plan <- evaluate_design(type = "sequential", sp, c(16, 32), 12, nsim = 3)
 plan$boundaries
-summary(plan)
+summary(plan)[c("condition", "nsim", "n_valid", "detection",
+                "detection_lo", "detection_hi")]
 replay_sequential_study(plan, 1)$history
-observed <- simulate(g, schedule = plan$schedule)[[1]]
+# Rehearse the first look with a separate, complete simulated study.
+observed <- simulate(g, schedule = plan$schedule, seed = 92)[[1]]
 analyze_sequential_look(plan, 1, subset(observed, first_look == 1))
 }
 \references{

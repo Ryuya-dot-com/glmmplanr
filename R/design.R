@@ -31,7 +31,7 @@
 #'     condition; use `"latin_square"` instead when each subject sees each item
 #'     only once).
 #'   * `"testlet"`: Same as `"latin_square"` with passages/testlets grouping
-#'     multiple items (requires `testlet_size >= 2`).
+#'     multiple items (default `testlet_size = 4`).
 #' @param between_subj Optional vector of distinct factor names varied between
 #'   participants (e.g., `"group"` for L1 vs L2 learners). Classroom-level
 #'   assignment would require an additional clustering level.
@@ -39,6 +39,7 @@
 #'   items (e.g., `"word_freq"` for low- vs high-frequency target words).
 #' @param testlet_size Optional integer \eqn{\ge 2} specifying the number of
 #'   questions nested within each reading/listening passage (testlet).
+#'   Supplying this value enables nesting with any allocation.
 #' @param contrast Contrast coding scheme automatically attached to all design
 #'   factors: `"sum"` (default, centered indicators with `(-0.5, +0.5)` for two
 #'   levels),
@@ -65,8 +66,9 @@
 #'   (including repetitions) over each four participants per between-subject
 #'   group. Requires two complementary Latin-square lists, complete presentation,
 #'   an order seed and an even number of items (at least four). Implies
-#'   `position_balance`. A run limit of two requires multiples of four items
-#'   and can make orders predictable. A limit of one precludes repetitions.
+#'   `position_balance` and excludes testlets. A run limit of two requires
+#'   multiples of four items and can make orders predictable. A limit of
+#'   one is incompatible with transition balance.
 #'   Counts include block boundaries. Check exposure again if a break resets
 #'   carryover. Balance alone cannot remove a history effect specific to one pair.
 #' @param order_seed Optional seed to randomize presentation independently within
@@ -86,7 +88,7 @@
 #'   [optimize_sample_size()], [evaluate_design_point()], and
 #'   [validate_design_point()] evaluate operating characteristics conditional on
 #'   this fixed item-presentation layout. Vary `item_seed` across `scenarios`
-#'   when item assignment will be re-randomized anew at study execution.
+#'   to assess sensitivity to different draws from the item bank.
 #'
 #' @return An S3 object of class `"glmmplanr_design"` containing cell tables,
 #'   contrast matrices, design matrices (`X_cells`, `Z_subj_cells`,
@@ -99,8 +101,8 @@
 #' allocations <- data.frame(n_subj = c(48, 72), n_item = c(24, 16))
 #' burden <- summary(des, allocations = allocations)
 #' burden[c("n_subj", "n_item", "trials_per_subject", "scheduled")]
-#' # Both plans schedule 1,152 responses. The first needs fewer learners,
-#' # the second requires fewer answers from each learner.
+#' # Both plans schedule 1,152 responses. The first needs fewer learners.
+#' # The second requires fewer answers from each learner.
 #' des$cells$cell_name
 #' # Pass these condition names to calibrate_dgp().
 #' @export
@@ -477,11 +479,14 @@ build_effect_map <- function(fixed_rhs, cells, X_cells) {
 #' For a range of two values, return all positive multiples of `k` inside
 #' the range. For one value or three or more values, round each to the
 #' nearest multiple of `k`, with a minimum of `k`, and remove duplicates.
+#' Ties use R's `round()` on the quotient, so the count can decrease.
+#' Check workload and other design constraints separately.
 #'
 #' @param n_range Integer scalar or length-2 range `c(min, max)` or explicit vector.
 #' @param k Positive integer multiplicity required for exact list balance.
 #' @param arg_name Name for error reporting.
-#' @return Sorted integer vector of valid multiples of `k` (or full min/max grid).
+#' @return Sorted integer vector of multiples of `k`. A range containing
+#'   no positive multiple raises an error.
 #' @examples
 #' # Four lists require groups of four learners.
 #' valid_multiples(c(10, 20), k = 4)  # 12, 16 and 20 are feasible in this range.
@@ -519,31 +524,33 @@ valid_multiples <- function(n_range, k, arg_name = "n_range") {
   vals
 }
 
-#' Generate a Balanced Trial Schedule for Participants and Items
+#' Generate a Trial Schedule for Participants and Items
 #'
 #' Use `summary()` on the design to compare workloads. Once you have
 #' chosen the counts, generate one row for each scheduled response.
 #' Check the order with [check_order()] before exporting the trials.
 #'
 #' @details
-#' Constructs the exact trial-by-trial layout (before optional random trial
-#' attrition) enforcing Latin-square list balance, between-unit partitions, and
-#' passage/testlet nesting.
+#' The schedule precedes participant dropout and trial loss. The counts
+#' respect the design's list multiples. When each participant sees only
+#' part of the bank, random sampling can leave some items unused or
+#' entire cells unrepresented. Check `summary(schedule)` before use.
 #' @param design A `"glmmplanr_design"` object.
-#' @param n_subj Number of subjects (automatically checked/snapped to a multiple
-#'   of `design$k_subj`).
-#' @param n_item Number of items (automatically checked/snapped to a multiple
-#'   of `design$k_item`). Transition balance requires at least four items.
-#' @param strict Logical; if `TRUE` (default), abort if `n_subj` or `n_item` is
-#'   not an exact multiple of `k_subj` / `k_item`.
+#' @param n_subj Recruited participant count, at least `design$k_subj`.
+#' @param n_item Bank size, at least `design$k_item`. Transition balance
+#'   requires at least four items.
+#' @param strict If `TRUE` (default), require exact multiples of `k_subj`
+#'   and `k_item`. If `FALSE`, round each count to the nearest multiple
+#'   after the minimum checks. Check the resulting counts in the schedule.
 #' @param diagnostics If TRUE, include `item_exposure` with one row per planned
 #'   item. `n_scheduled` counts trials before missingness or dropout. Items share
 #'   a `component` if a chain of participants was scheduled to see them in common.
-#'   Unscheduled items each form an isolated component.
+#'   Unscheduled items each form an isolated component. The `cell_exposure`
+#'   table counts scheduled trials in each design cell.
 #' @return A `glmmplanr_schedule` list containing the trial data frame `trials` (with
 #'   `subj_id`, `item_id`, optional `testlet_id`, `list_id`, `cell_id`,
 #'   `trial_id`, within-person `trial_position`, `block_id`, `schedule_id` and factor
-#'   columns) plus row index mappings into `design$X_cells`. Use
+#'   columns). Use `trials$cell_id` to select rows of `design$X_cells`. Use
 #'   [the schedule summary][summary.glmmplanr_schedule] to check the assigned items
 #'   and repetitions.
 #' @examples
@@ -919,11 +926,13 @@ build_cell_lookup <- function(design, bs_grid, bi_grid, ls_grid) {
 #' @name print.glmmplanr_design
 #' @param x,object A design, calibrated generator, generator check, target
 #'   specification, or planning result of the corresponding class.
-#' @param ... Additional arguments passed to the method.
+#' @param ... Reserved for method extensions.
 #' @return The input object with its original class, invisibly.
 #' @examples
 #' des <- design_crossed(list(condition = c("a", "b")))
 #' print(des)
+#' # The two lists require even participant and item counts here.
+#' # The random-effect formulas show possible terms. Calibrate their SDs separately.
 #' @export
 print.glmmplanr_design <- function(x, ...) {
   cli::cli_h2("glmmplanr Experimental Design")

@@ -55,7 +55,7 @@ analyses. See \link[=evaluate_sequential_design]{interim analyses}.
 }\if{html}{\out{</div>}}
 }
 
-\section{Prepost arguments}{
+\section{Pretest and posttest arguments}{
 
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{evaluate_design(type = "prepost", n_per_arm, n_item, pre_prob, post_pre0,
@@ -73,7 +73,7 @@ analyses. See \link[=evaluate_sequential_design]{interim analyses}.
 }\if{html}{\out{</div>}}
 }
 
-\section{Prepost meta arguments}{
+\section{Arguments for pretest and posttest meta-analysis}{
 
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{evaluate_design(type = "prepost_meta", x, studies, pre0_sd_pp = 0,
@@ -82,9 +82,11 @@ analyses. See \link[=evaluate_sequential_design]{interim analyses}.
 }
 
 \examples{
-# Fixed words. Three simulations illustrate the output only.
+# Fixed words. Three simulations per condition illustrate the output only.
 sizes <- data.frame(n_reference = 12, n_comparison = 12, words_a = 4, words_b = 4)
 result <- evaluate_design(type = "fixed_words", designs = sizes, nsim = 3)
-summary(result)
+rates <- summary(result)
+# Compare valid intervals with attempts before interpreting coverage.
+rates[c("condition", "attempted", "valid", "detected", "covered", "coverage")]
 # For staged recruitment, run example("analyze_sequential_look").
 }

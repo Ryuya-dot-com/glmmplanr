@@ -18,22 +18,29 @@ scenario_dgps(
 \item{base_dgp}{A calibrated \code{"glmmplanr_dgp"} object serving as the baseline
 reference template.}
 
-\item{effect}{Target column or term. Defaults to the study's focal effect
-when set, or the only non-intercept coefficient. With more than two
-cells, a marginal change requires the named cell weights for one
-model contrast, including when using \code{effect_diffs_pp}.}
+\item{effect}{Target column or term. Specify it explicitly when \code{cases}
+includes an effect column. With separate vectors it defaults to the
+study's focal effect, if set, or the only non-intercept coefficient.
+With more than two cells, a marginal change requires named cell
+weights for one model contrast, including with \code{effect_diffs_pp}.}
 
 \item{effect_diffs_pp}{Numeric marginal differences in percentage points,
-holding the other probability-scale coefficients fixed.}
+holding the other probability-scale coefficients fixed. For a model
+with \code{\link[=trial_process]{trial_process()}} these differences refer to attentive first
+trials. Check the scheduled contrast separately with \code{predict()}.}
 
 \item{slope_multipliers}{Optional nonnegative multipliers for random-slope
 SDs, of length one or the number of scenarios. Scaling a zero SD leaves zero.}
 
 \item{effect_multiplier}{Alternatively, multiply one conditional logit
 coefficient by each nonnegative value, keeping the other fixed effects
-unchanged. A half effect on this scale takes the square root of an odds
-ratio. A zero interaction on this scale can yield a nonzero probability
-interaction. The multipliers are sensitivity assumptions.}
+unchanged. A multiplier of 0.5 takes the square root of the
+exponentiated coefficient. For a two-level comparison with guessing
+floor \eqn{g}, the odds ratio refers to the adjusted probability
+\eqn{(p - g)/(1 - g)}, where \eqn{p} is the conditional probability
+correct. For an interaction, the exponentiated coefficient can be
+a ratio of odds ratios. A zero logit interaction can yield a nonzero
+probability interaction.}
 
 \item{...}{Unused. Name \code{cases} explicitly.}
 
@@ -54,11 +61,10 @@ Start with a calibrated model. Change one assumption at a time or supply
 named combinations in \code{cases}. Multiplying a zero slope SD leaves it zero.
 }
 \details{
-Creates a named list of calibrated \code{"glmmplanr_dgp"} scenarios (for example,
-conservative 5-point, standard 8-point, and optimistic 10-point improvements)
-that can be passed directly to \code{optimize_sample_size(..., scenarios = ...)}
-to find both the standard-assumption optimum and the worst-case robust
-optimum along with the additional sample size required for robustness.
+Supply two or more models to \code{\link[=optimize_sample_size]{optimize_sample_size()}} as \code{scenarios}.
+Compare the reference scenario with designs that meet the search
+criterion in every supplied scenario. Check feasibility before
+interpreting differences in sample size.
 }
 \examples{
 des <- design_crossed(list(learning = c("incidental", "instruction")),

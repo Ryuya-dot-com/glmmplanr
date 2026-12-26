@@ -259,3 +259,28 @@ test_that("observed design levels and passage assignments are checked before fit
   bad$y[] <- NA_real_
   expect_error(leave_one_out_influence(s, bad), "observed binary response")
 })
+
+test_that("observed diagnostics retain the specified estimator on numerical failure", {
+  d <- design_crossed(list(condition = c("A", "B")))
+  g <- calibrate_dgp(d, c(.5, .65), subj_sd = .4, item_sd = .4)
+  sp <- specify_target(g, "condition", scale = "pp")
+  # Exercise the recovery policy without requiring a local Stan installation.
+  retry <- sp
+  retry$laplace_failure <- "stan_hmc"
+  set.seed(18)
+  trials <- simulate(g, n_subj = 12, n_item = 6)[[1]]
+  calls <- 0L
+  local_mocked_bindings(
+    fit_via_cpp = function(...) make_failed_fit("non_pd_hessian", "numerical failure"),
+    fit_via_stan_hmc = function(...) {
+      calls <<- calls + 1L
+      make_failed_fit("mcmc_not_converged", "unexpected retry")
+    })
+  influence <- check_influence(retry, trials, unit = "item")
+  models <- check_robustness(list(a = sp, b = retry), trials)
+  expect_identical(influence$full$status, "non_pd_hessian")
+  expect_true(all(influence$deletions$status == "non_pd_hessian"))
+  expect_true(all(models$results$status == "non_pd_hessian"))
+  expect_identical(calls, 0L)
+  expect_identical(retry$laplace_failure, "stan_hmc")
+})

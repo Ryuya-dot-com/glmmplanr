@@ -15,7 +15,8 @@ export_schedule(
 )
 }
 \arguments{
-\item{schedule}{Result of \code{\link[=generate_design_schedule]{generate_design_schedule()}}.}
+\item{schedule}{Result of \code{\link[=generate_design_schedule]{generate_design_schedule()}} or the schedule
+stored by \code{evaluate_design(type = "sequential")}.}
 
 \item{stimuli}{Optional data frame keyed uniquely by \code{item_id}, or by
 \code{item_id} and \code{cell_id}. All scheduled keys must match. Other columns
@@ -27,21 +28,25 @@ are carried through (e.g. \code{stimulus}). Omit any private scoring columns.}
 
 \item{unit}{Default \code{"participant"} preserves every assignment. Use
 \code{"list"} only when ordered trials coincide for all members of each list.
-List files omit participant and global trial IDs.}
+List files omit participant and global trial IDs. Record each assigned
+participant slot separately. To recover \code{trial_id} before scoring,
+match the recorded \code{schedule_id}, \code{subj_id} and \code{trial_position} to
+the original schedule. A list ID alone cannot identify a participant.}
 
 \item{look}{Wave to release from a sequential plan. Required for multi-look
 schedules. Only trials with this \code{first_look} are written. Returning
 participants receive just the additions, and new participants receive
-their full current bank. Retain \code{schedule_id} and \code{trial_id} for scoring.}
+all their trials to date. Use a fresh directory for each wave.
+With participant files, retain \code{schedule_id} and \code{trial_id} for scoring.}
 
-\item{response_keys}{Optional vector of single digit keys for a forced-choice
+\item{response_keys}{Optional vector of at least two distinct digits for a forced-choice
 task (e.g. 1:3). Restricts responses in the jsPsych and PCIbex loaders.
 CSV users must configure the keyboard themselves. The manifest records
 these keys. Keep the correct answers in a separate \code{\link[=score_schedule]{score_schedule()}} key.}
 }
 \value{
 Invisibly, the participant manifest, also written as \code{manifest.csv}.
-For PCIbex, pcibex_counter is the zero-based index into the distinct
+For PCIbex, \code{pcibex_counter} is the zero-based index into the distinct
 group labels sorted as strings by PennController 2.0. Set the counter
 from this wave's manifest and verify the logged assignment.
 }

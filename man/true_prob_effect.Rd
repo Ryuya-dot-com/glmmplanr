@@ -10,11 +10,13 @@
 
 \item{estimand}{Either \code{"marginal"} (default; integrates out subject, item,
 and optional testlet random effects via Gauss-Hermite quadrature) or
-\code{"conditional"} (evaluates at average cluster random effects \eqn{u = 0}).}
+\code{"conditional"} (sets all random effects to zero).}
 
-\item{schedule}{Optional output of \code{\link[=generate_design_schedule]{generate_design_schedule()}}. With a trial
-process, supply it to average over each cell's scheduled positions. Without
-a schedule the contrast refers to attentive first-trial probabilities.}
+\item{schedule}{Output of \code{\link[=generate_design_schedule]{generate_design_schedule()}}. For a model with
+\code{\link[=trial_process]{trial_process()}}, \code{predict()} requires both \code{schedule} and named
+\code{weights}. It averages over the scheduled trials within each cell.
+For the attentive first-trial probabilities, inspect
+\code{summary(dgp)$cell_diagnostics}. Otherwise the schedule is optional.}
 }
 \value{
 Numeric scalar giving the weighted sum of cell probabilities

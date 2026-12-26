@@ -2,6 +2,12 @@
 
 ## Accuracy and reproducibility
 
+* Keep the requested estimator in observed influence and robustness checks.
+  A numerical Laplace failure now remains visible even if Stan recovery
+  was requested for simulated studies.
+* Clarify the estimands, denominators and decision rules in the help pages
+  and examples, including the assumptions behind fixed-bank calibration.
+
 * For two fully observed fixed items, detect nested correct responses
   before fitting. Report an unbounded learner variance when the likelihood
   has no finite maximum. Keep incomplete forms on the estimation path.

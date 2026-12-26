@@ -4,8 +4,8 @@
 #' the same populations. Each replication fits the planned primary-study models
 #' and pools their estimates using random-effects REML and a Knapp-Hartung
 #' interval from the suggested package **metafor**. The supported response
-#' model uses an ordinary logistic link (`chance = 0`). Shared item banks
-#' require a different dependence model.
+#' model uses an ordinary logistic link (`chance = 0`) without a trial process.
+#' Shared item banks require a different dependence model.
 #'
 #' @param spec A [specify_target()] specification for the common primary-study
 #'   design, estimand, analysis and decision criterion. The width threshold
@@ -19,7 +19,7 @@
 #' @param tau Between-study SD of the focal **conditional logit coefficient**,
 #'   even when pooling probability differences. All other coefficients and
 #'   random-effect distributions are held fixed. A new coefficient is drawn
-#'   independently in each study and replication.
+#'   from a normal distribution independently in each study and replication.
 #' @param nsim Number of outer replications per condition.
 #' @param seed Integer seed for independent planned and null simulation streams.
 #' @param min_studies Minimum usable studies per synthesis (at least two).
@@ -31,14 +31,17 @@
 #'   studies equally in the generating population. For probability effects we
 #'   integrate over study heterogeneity as well as the specified within-study
 #'   target population. The inverse-variance analysis can deviate from this
-#'   target when a study's precision depends on its effect. Coverage assesses
-#'   this discrepancy. The null retains `tau` and calibrates the population
-#'   mean to zero on the target scale. It is omitted when zero is unattainable.
+#'   target when a study's precision depends on its effect. Coverage records
+#'   how often the pooled interval contains the population mean. The null
+#'   retains `tau` and calibrates this mean to zero on the target scale.
+#'   The null condition is omitted when zero is unattainable.
 #'
 #'   Detection is two-sided zero exclusion, and equals the Type I error rate
 #'   under the null. Widths are full interval widths in the specified units.
 #'   Detection, width, joint and ROPE attainment follow the specification's
-#'   failure policy. Coverage and mean width use successful syntheses.
+#'   failure policy. With `"effective"`, unsuccessful syntheses count as
+#'   misses. With `"conditional"`, only successful syntheses contribute to
+#'   those rates. Coverage and mean width always use successful syntheses.
 #'   Wilson intervals quantify Monte Carlo uncertainty. Decision status
 #'   applies only to the planned condition and is pointwise for this design.
 #'   If the population mean is zero, detection measures Type I error even
@@ -47,6 +50,9 @@
 #' @return A list with the two-stage `summary`, pooled `replications` with usable
 #'   study counts and failure messages, normalized study sizes and scheduled
 #'   trial burdens (`studies`), the primary-study `effect`, and the settings.
+#'   `effect$assumed_value` applies at the central coefficient. On probability
+#'   scales this can differ from `summary$true_mean` when `tau` is positive.
+#'   Pooled `tau2` estimates variance in squared units of the reported effect.
 #'   [report_plan()] describes the protocol, assumptions, study allocations,
 #'   thresholds and results from the saved object.
 #'   Use `plot(x, compare = list(Alternative = y))` to compare saved candidates.
@@ -56,7 +62,11 @@
 #' spec <- specify_target(dgp, "condition", scale = "pp", prob_se_method = "joint_delta")
 #' if (requireNamespace("metafor", quietly = TRUE)) {
 #'   studies <- data.frame(n_subj = c(24, 32, 40), n_item = c(12, 16, 16))
-#'   evaluate_design(type = "meta", spec, studies, tau = .15, nsim = 2)$summary
+#'   # Two draws per condition illustrate the distinction between the central
+#'   # study (10 percentage points) and the mean over heterogeneous studies.
+#'   pool <- evaluate_design(type = "meta", spec, studies, tau = .15, nsim = 2)
+#'   print(pool$effect$assumed_value)
+#'   pool$summary[c("condition", "true_mean", "nsim", "n_valid", "mean_width")]
 #' }
 #' @keywords internal
 #' @usage NULL

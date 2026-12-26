@@ -70,7 +70,7 @@ If you already have data or published estimates, choose the closest starting poi
 - **A paper reports a mixed model.** [Use coefficients or odds ratios](#from-coefficients) and [match the random effects](#random-effects).
 - **You have pilot responses or a fitted model.** [Estimate the inputs from the pilot](#pilot-inputs) and test a smaller effect.
 
-Use `chance = 0` for a standard logistic model and `chance = 1/m` for a fixed guessing floor with `m` choices.
+Use `chance = 0` for a standard logistic model. Use `chance = 1/m` only if a fixed guessing floor of `1/m` is plausible for the task.
 Short simulation runs illustrate the workflow. [Verify your chosen design independently](#confirming-a-candidate-and-analysing-collected-data) before collecting data.
 
 For a comparison at a particular follow-up, see [the difference after one week](#one-week).
@@ -321,15 +321,20 @@ for averaging over the assumed random effects; it generally differs from the
 naive contrast `qlogis(0.50) - qlogis(0.42)`.
 
 Because Huang et al. (2025) used **cued recall**, we set `chance = 0`. Use the
-table below to choose `chance` for your own task -- the key rule is to **match
-the link function you will use in your final analysis**:
+table below when you expect the generating and analysis links to agree.
+To examine a mismatch, keep the plausible generating floor. In
+`specify_target()`, use `scale = "pp"` for the marginal contrast and
+`control = plan_control(stage = "target", analysis_link = "logit")`
+to fit an ordinary logistic model. Its conditional coefficient has a
+different interpretation from the generating coefficient above the floor.
+Recheck coverage and false positives for the accuracy contrast.
 
 | Task and planned analysis | `chance` | Why |
 |---|---|---|
 | Cued recall, production, or dictation (`1 = correct`, `0 = incorrect`) | `0` | No fixed multiple-choice guessing floor. |
-| Yes/No, Old/New recognition, or grammaticality judgment (2 buttons) | `0` (**not** `0.5`) | Response bias can push accuracy or endorsement below `0.5`; a `0.5` lower asymptote is invalid. |
-| 3-choice or 4-choice test analyzed with standard `lme4::glmer(..., family = binomial())` | `0` | Standard logistic regression has no guessing asymptote; keep `chance = 0` so planning matches the analysis. |
-| 3-choice or 4-choice test modeled and analyzed with a guessing lower asymptote (`family(target)`) | `1 / 3` or `0.25` | Models $P = g + (1 - g)\,\mathrm{logit}^{-1}(\eta)$; enter `1/m` (not `m`), and ensure every `cell_probs` and `*_prob_range` value strictly exceeds `chance`. |
+| Yes/No, Old/New recognition, or grammaticality judgment (2 buttons) | `0` unless a fixed floor is justified | Response bias can push accuracy or endorsement below `0.5`. Two buttons alone cannot justify a `0.5` floor. |
+| 3-choice or 4-choice test analyzed with standard `lme4::glmer(..., family = binomial())` | `0` | Use this row when both the generating and analysis models use an ordinary logit. |
+| 3-choice or 4-choice test modeled and analyzed with a guessing lower asymptote (`family(target_3afc)`) | `1 / 3` or `0.25` | Models $P = g + (1 - g)\,\mathrm{logit}^{-1}(\eta)$; enter `1/m` (not `m`), and ensure every `cell_probs` and `*_prob_range` value strictly exceeds `chance`. |
 
 For example, if you adapted this two-condition design to a **three-choice
 vocabulary recognition test** expecting `60%` vs. `70%` correct and planned to
@@ -344,6 +349,8 @@ model_3afc <- calibrate_dgp(
   subj_sd = .8, item_sd = .6, slope_sd_ratio = 0
 )
 check_dgp(model_3afc, plot = FALSE)$cell_diagnostics[c("cell", "target_prob", "quad_prob")]
+target_3afc <- specify_target(model_3afc, "study_method", scale = "pp")
+family(target_3afc)
 ```
 
 ### Specifying the target estimand
@@ -577,8 +584,9 @@ shows why a promising threshold may fail on another scenario.
 Evaluate a `3 x 3` grid of learner counts and word-bank sizes to see the
 two-dimensional trade-off. `n_subj_range` contains **total learners**, not
 learners per list; `n_item_range` contains distinct words in the stimulus bank
-(both must be multiples of 2 for a two-condition Latin square). `nsim_final` is
-the number of simulated studies per candidate.
+(both must be multiples of 2 for a two-condition Latin square). `nsim_final` sets
+the verification budget per candidate and scenario. With early stopping
+or extra simulations, read `nsim` for the actual number attempted.
 
 If 47 learners and 23 words are hard limits, specify ranges such as
 `c(24, 47)` and `c(12, 23)`. With two lists these stop at 46 and 22. Single
@@ -630,13 +638,14 @@ would be questionable if earlier presentations taught the answer.
 
 ```{r correlation-choices, eval=FALSE}
 assignment <- design_crossed(list(method = c("A", "B")))
-target <- function(r) {
+correlation_target <- function(r) {
   g <- calibrate_dgp(assignment, c(.60, .70), chance = 1/3,
                      subj_sd = c(.8, .32), item_sd = c(.6, .28), corr_structure = r)
   specify_target(g, "method", "logit", analysis_re = "maximal")
 }
 choices <- expand.grid(n_subj = c(48, 96), n_item = c(24, 48), repeats = c(1, 4))
-p <- optimize_correlation(list(positive = target(.35), zero = target(0)),
+p <- optimize_correlation(list(positive = correlation_target(.35),
+                               zero = correlation_target(0)),
                           choices, max_error = .25, assurance = .8,
                           joint_min = .75, nsim = 500, seed = 321)
 p$designs
@@ -986,10 +995,11 @@ For the current allocation, use `summary(val)$decision` to report the
 overall decision and `summary(val)$reason` to identify unresolved or
 failed checks. Read them again after changing any inputs or limits.
 
-`validate_design_point()` evaluates `planned` under the exact same failure-policy
-denominator, target criterion, and Wilson Monte Carlo confidence level as
-`optimize_sample_size()`, returning `decision_status` alongside Wilson intervals
-for `detection`, `width_attainment`, `joint_attainment`, and `coverage`:
+For a given specification, `validate_design_point()` retains the planned
+target and failure policy. It uses the specified Monte Carlo confidence
+level for a single allocation. A search can use wider Wilson intervals
+when adjusting for multiple candidates or additional rounds. Check the
+reported level before comparing decisions.
 
 - **Meets the specified limits** when `planned$decision_status == "pass"` (meaning `detection_lo`,
   `width_attainment_lo`, and/or `joint_attainment_lo` clear your pre-specified
@@ -1015,9 +1025,11 @@ interval method used during planning: if `lme4::glmer()` with parametric
 bootstrap (`prob_se_method = "bootstrap"`) is your planned final analysis, set
 `engine = "lme4"` during planning as well. The following analysis uses a
 different estimator from the built-in example above. Repeat the search and
-confirmation with that estimator before relying on the results. These calls show the exact formula,
-family, marginal percentage-point point estimate, and matching `(1 - alpha)`
-parametric-bootstrap Wald interval:
+confirmation with that estimator before relying on the results. The formula
+and family describe the model structure. The code below illustrates how to
+estimate its marginal difference in percentage points and construct a Wald
+interval from a parametric bootstrap. The fitting controls, refits and
+numerical integration can differ from the package implementation.
 
 ```{r analysis-model}
 print(formula(target), showEnv = FALSE)
@@ -1028,7 +1040,7 @@ family(target)
 responses$study_method <- factor(responses$study_method, levels = design$factors$study_method)
 contrasts(responses$study_method) <- design$contrasts$study_method
 
-# Apply the same cell-separation and convergence checks used during planning
+# Check cell separation and convergence in this two-condition example.
 valid_glmer_fit <- function(m) {
   mf <- stats::model.frame(m)
   y_m <- stats::model.response(mf)
@@ -1058,7 +1070,7 @@ fit <- lme4::glmer(formula(target), data = responses, family = family(target))
 stopifnot(valid_glmer_fit(fit))
 
 # Recover the population-averaged percentage-point difference and 95% interval
-g <- 0  # replace with 1 / 3 if using a 3-choice guessing link
+inverse_link <- family(target)$linkinv
 w <- cell_contrast_weights(design, "study_method")
 marginal_diff_pp <- function(m) {
   if (!valid_glmer_fit(m)) return(NA_real_)
@@ -1068,7 +1080,7 @@ marginal_diff_pp <- function(m) {
   eta <- drop(design$X_cells %*% b)
   marg_p <- vapply(eta, function(e) {
     stats::integrate(
-      function(z) (g + (1 - g) * stats::plogis(e + sd_tot * z)) * stats::dnorm(z),
+      function(z) inverse_link(e + sd_tot * z) * stats::dnorm(z),
       -8, 8
     )$value
   }, numeric(1L))
@@ -1086,6 +1098,7 @@ if (sum(ok) < max(2L, ceiling(0.9 * target$prob_boot))) {
                sum(ok), target$prob_boot))
 }
 se_pp <- stats::sd(boot$t[ok, 1L])
+stopifnot(is.finite(se_pp), se_pp > 0)
 z_crit <- stats::qnorm(1 - target$alpha / 2)
 ci_pp <- diff_pp + c(-1, 1) * z_crit * se_pp
 c(estimate_pp = diff_pp, se_pp = se_pp, ci_lo_pp = ci_pp[1], ci_hi_pp = ci_pp[2],
@@ -1888,11 +1901,15 @@ met both. Read the decision from the `joint` row and its Monte Carlo interval.
 Even 16/16 successes have a lower Wilson bound of only about `.806`; a final
 sample-size decision needs a larger, prespecified confirmation run.
 
-An acceptable bank-wide average RMSE can hide poor accuracy at extreme
+An acceptable bank-wide RMSE can hide poor accuracy at extreme
 difficulties (such as the `+2.77`-logit item here, which is less readily endorsed).
 In fixed-item MML, any item with 0% or 100% endorsement has no finite unpenalized difficulty
 estimate and remains in the denominator as a miss for the whole-bank criterion.
-Inspect the item-level diagnostics to see which items drive the error:
+Even when both items vary, a fully observed two-item bank can lack a
+finite variance estimate. If everyone who answers one item correctly
+also answers the other correctly, the built-in marginal maximum likelihood
+solver reports an unbounded learner variance. Inspect the item diagnostics
+and the replication failures separately.
 
 ```{r items}
 subset(calibration$item_summary, n_subj == 40L,
@@ -2078,10 +2095,11 @@ switching from incorrect to correct and two switching from correct to
 incorrect. Absolute gain is 4/20 (20 percentage points), relative gain is
 4/12 (33.3% of the available gain), and accuracy on pre-incorrect items is
 6/12 (50%). Only the last uses the same response definition as the second
-GLMM. For a gain-based protocol, `reporting$gain_numerator` and
-`reporting$gain_denominator` can document the score formula, participant
-weighting, and rule for pretest ceilings. The reporting template records the contrast
-estimated by the GLMM. An individual relative gain requires
+GLMM. The pre/post planner fixes both posttest contrasts and rejects
+gain metadata. For a separate gain-based protocol, `specify_target()`
+accepts `gain_numerator` and `gain_denominator` in `reporting` to document
+the score formula, weighting and rule for pretest ceilings. These fields
+do not change the GLMM estimand. An individual relative gain requires
 an estimate and SE for that ratio-based endpoint. When jointly synthesizing
 the two overlapping GLMM estimates, obtain their sampling covariance from
 the observed study.

@@ -13,8 +13,8 @@ A data frame. \code{observed} is the proportion correct. \code{cell_probs}
 averages fitted probabilities over both random effects. Each row
 describes a task or format. \code{item_sd} measures spread across items.
 Calibrating a fixed bank requires individual item difficulties instead.
-The SDs are
-conditional logits with approximate observed-Hessian SEs. Each
+The SDs are on the conditional logit scale. Their approximate SEs
+come from the observed Hessian. Each
 \verb{*_prob_range} list column gives a central 95\% interval varying only
 that random intercept at the fitted fixed intercept. These intervals
 exclude binomial noise and are not confidence intervals. The floor is

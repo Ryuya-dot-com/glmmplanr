@@ -16,8 +16,8 @@ For pilot trials supply \code{data} and \code{design}. For a fitted model supply
 individual pilot trials or \code{"fit"} for an existing fitted model.}
 }
 \value{
-A calibrated planning model. For marginal probabilities start
-with \code{\link[=calibrate_dgp]{calibrate_dgp()}} instead.
+A planning model. Check its implied probabilities with \code{predict()}
+and inspect its assumptions with \code{\link[=check_dgp]{check_dgp()}}.
 }
 \description{
 For argument completion, use \code{\link[=dgp_from_parameters]{dgp_from_parameters()}} for coefficients,
@@ -27,15 +27,15 @@ Each takes the same inputs as the corresponding mode below.
 \details{
 Choose \code{from = "parameters"} for model coefficients, \code{"pilot"} for a new
 fit to individual responses or \code{"fit"} to use an existing fitted model.
-The pilot route fits random intercepts. If the existing analysis includes
-random slopes, inspect the fitted model route first. For expected average
-accuracy in each condition use \code{\link[=calibrate_dgp]{calibrate_dgp()}}.
+For expected average accuracy in each condition use \code{\link[=calibrate_dgp]{calibrate_dgp()}}.
 
 \code{"pilot"} fits a new model from the design factors and two random
 intercepts. Check its formula before using the predictions. Supply one
 row per binary trial, with participant and item identifiers. Aggregate
 test scores and partial credit cannot recover individual responses.
-For an adjusted model or random slopes, start from \code{"fit"}.
+The fitted-model route supports compatible random slopes. Predictors
+that vary within a design cell cannot be recovered from its cell mean.
+Check the model restrictions in \code{\link[=dgp_from_fit]{dgp_from_fit()}} before using this route.
 }
 \section{Pilot arguments}{
 
@@ -54,7 +54,7 @@ For an adjusted model or random slopes, start from \code{"fit"}.
 }\if{html}{\out{</div>}}
 }
 
-\section{Parameters arguments}{
+\section{Parameter arguments}{
 
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{dgp_from(from = "parameters", design, beta = NULL, subj_sd = NULL,

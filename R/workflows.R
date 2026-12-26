@@ -40,7 +40,7 @@ select_mode <- function(key, choices, fields, skip = 0L) {
 #' settings <- plan_control(stage = "target", prob_boot = 9L)
 #' spec <- specify_target(dgp, "learning", scale = "pp", control = settings)
 #' summary(spec, nsim = 20L)
-#' # Two conditions with 20 studies each allow 360 primary bootstrap refits.
+#' # At most 2 conditions x 20 studies x 9 primary bootstrap refits = 360.
 #' @inheritSection calibrate_control Calibration arguments
 #' @inheritSection calibrate_control Target arguments
 #' @inheritSection calibrate_control Search arguments
@@ -58,9 +58,9 @@ plan_control <- function(..., stage) {
 
 #' Choose a Source of Reference Assumptions
 #'
-#' Use a study reference to reproduce a particular model, or filter task
-#' summaries to find plausible inputs for a sensitivity analysis. Check how
-#' the responses were scored before transferring any values.
+#' Project coefficients from a published study onto a new design, or
+#' filter task summaries for plausible sensitivity analyses. Check the
+#' scoring, allocation and link before transferring any values.
 #'
 #' @param kind Use `"study"` for published coefficients or a matched
 #'   refit, or `"task"` for descriptive model fits for a given task.
@@ -74,9 +74,10 @@ plan_control <- function(..., stage) {
 #'   and `format` (see [task filters][parameter_reference]).
 #' @return A study reference or a data frame of task-specific assumptions.
 #' @examples
-#' # Compare candidate assumptions across three-choice tasks.
-#' head(reference_data(kind = "task", task = "3afc"))
-#' # Inspect the predicted probabilities from a published study.
+#' # Compare the observed fraction correct with the fitted marginal probability.
+#' task <- reference_data(kind = "task", task = "3afc")
+#' task[c("format", "observed", "cell_probs", "chance")]
+#' # Project a different study onto a balanced design with no guessing floor.
 #' ref <- reference_data(kind = "study", id = "monaghan_2026")
 #' predict(dgp_from(from = "parameters", design = ref))
 #' @inheritSection study_reference Study arguments
@@ -96,9 +97,7 @@ reference_data <- function(..., kind) {
 #'
 #' Choose `from = "parameters"` for model coefficients, `"pilot"` for a new
 #' fit to individual responses or `"fit"` to use an existing fitted model.
-#' The pilot route fits random intercepts. If the existing analysis includes
-#' random slopes, inspect the fitted model route first. For expected average
-#' accuracy in each condition use [calibrate_dgp()].
+#' For expected average accuracy in each condition use [calibrate_dgp()].
 #'
 #' @param from Use `"parameters"` for conditional logits, `"pilot"` for
 #'   individual pilot trials or `"fit"` for an existing fitted model.
@@ -106,13 +105,15 @@ reference_data <- function(..., kind) {
 #'   intercepts. Check its formula before using the predictions. Supply one
 #'   row per binary trial, with participant and item identifiers. Aggregate
 #'   test scores and partial credit cannot recover individual responses.
-#'   For an adjusted model or random slopes, start from `"fit"`.
+#'   The fitted-model route supports compatible random slopes. Predictors
+#'   that vary within a design cell cannot be recovered from its cell mean.
+#'   Check the model restrictions in [dgp_from_fit()] before using this route.
 #' @param ... For parameters, pass a study reference as `design`, or a
 #'   design and `beta`, `subj_sd`, `item_sd`. See [coefficient inputs][dgp_from_parameters].
 #'   For pilot trials supply `data` and `design`. For a fitted model supply
 #'   `fit` and `design`. See [pilot and fitted model inputs][dgp_from_fit] for the supported models.
-#' @return A calibrated planning model. For marginal probabilities start
-#'   with [calibrate_dgp()] instead.
+#' @return A planning model. Check its implied probabilities with `predict()`
+#'   and inspect its assumptions with [check_dgp()].
 #' @examples
 #' # Published coefficients. Inspect implied probabilities before planning.
 #' ref <- reference_data(kind = "study", id = "monaghan_2026")
@@ -131,7 +132,7 @@ reference_data <- function(..., kind) {
 #' # Consider a smaller effect too. A single pilot fit can be optimistic.
 #' @inheritSection dgp_from_fit Pilot arguments
 #' @inheritSection dgp_from_fit Fit arguments
-#' @inheritSection dgp_from_parameters Parameters arguments
+#' @inheritSection dgp_from_parameters Parameter arguments
 #' @export
 dgp_from <- function(..., from) {
   if (missing(from)) cli::cli_abort("Set from to parameters, pilot or fit.")
@@ -165,15 +166,17 @@ dgp_from <- function(..., from) {
 #' @return The selected design's result with its own assumptions and
 #'   denominators. Use `summary()` to inspect the results.
 #' @examples
-#' # Fixed words. Three simulations illustrate the output only.
+#' # Fixed words. Three simulations per condition illustrate the output only.
 #' sizes <- data.frame(n_reference = 12, n_comparison = 12, words_a = 4, words_b = 4)
 #' result <- evaluate_design(type = "fixed_words", designs = sizes, nsim = 3)
-#' summary(result)
+#' rates <- summary(result)
+#' # Compare valid intervals with attempts before interpreting coverage.
+#' rates[c("condition", "attempted", "valid", "detected", "covered", "coverage")]
 #' # For staged recruitment, run example("analyze_sequential_look").
 #' @inheritSection evaluate_fixed_word_design Fixed words arguments
-#' @inheritSection evaluate_prepost_design Prepost arguments
+#' @inheritSection evaluate_prepost_design Pretest and posttest arguments
 #' @inheritSection evaluate_meta_design Meta arguments
-#' @inheritSection evaluate_prepost_meta_design Prepost meta arguments
+#' @inheritSection evaluate_prepost_meta_design Arguments for pretest and posttest meta-analysis
 #' @section Sequential arguments:
 #' ```r
 #' evaluate_design(type = "sequential", spec, looks, n_item, nsim = 200L,
@@ -207,7 +210,7 @@ evaluate_design <- function(..., type) {
 #'   every item, use `max_error = c(difficulty_max_abs_error = 0.4)`.
 #'   The `difficulty` target uses root mean square error across items.
 #'   `items_per_subject` sets the number drawn independently for each person.
-#'   This draw can produce different item sets from a study with fixed booklets.
+#'   This sampling scheme does not enforce fixed booklets.
 #'   Check `summary(generate_design_schedule(...))` before running the plan.
 #' @param ... For a fixed bank, supply `item_difficulties`, `n_subj`
 #'   and `max_error`. For sampled items use `dgp`, `designs` and `max_error`.
@@ -225,8 +228,8 @@ evaluate_design <- function(..., type) {
 #' plan <- plan_rasch(bank = "fixed", item_difficulties = difficulties,
 #'                    n_subj = 24, max_error = c(difficulty = .8), nsim = 5)
 #' summary(plan)
-#' # Five replications illustrate the columns. Inspect the interval before
-#' # drawing conclusions about the probability of meeting the error limit.
+#' # Even five successes in five attempts leave a wide Monte Carlo interval.
+#' # Read the joint row before judging whether the design meets the target.
 #' @inheritSection plan_rasch_fixed_bank Fixed arguments
 #' @inheritSection plan_rasch_precision Sampled arguments
 #' @export
@@ -240,8 +243,14 @@ plan_rasch <- function(..., bank) {
 #' Convert Conditional Logits, Probabilities and Random-Effect Ranges
 #'
 #' Convert a probability for a given participant and item to the model's
-#' linear predictor, or reverse that conversion. For averages over learners
-#' and words with random effects, use [calibrate_dgp()].
+#' linear predictor, or reverse that conversion. With a guessing floor
+#' `chance`, the adjusted logit is `log((p - chance) / (1 - p))`.
+#' For averages over learners and words use [calibrate_dgp()].
+#'
+#' A range describes variation in a conditional probability as one normal
+#' random intercept varies. To recover the same range from its SD, use the
+#' same floor and interval mass and supply the midpoint of the two adjusted
+#' logits as `intercept`. See [range to SD][prob_range_to_sd] for an example.
 #'
 #' @param to `"logit"` converts `p` to a conditional linear predictor.
 #'   `"probability"` converts `eta` to response probability. `"sd"` converts
@@ -273,7 +282,8 @@ convert_scale <- function(..., to) {
 #'
 #' @param object A result from [optimize_sample_size()] or [plan_effect_range()].
 #' @param action Required. For a sample size search, `"rerank"` uses the
-#'   existing results and `"topup"` runs additional simulations. For an
+#'   existing results and `"topup"` adds simulations for unresolved search
+#'   decisions. Neither action replaces [validate_design_point()]. For an
 #'   effect range, `"screen"` advances a preview and `"verify"` independently
 #'   checks the screen. Only one action is performed per call.
 #' @param ... Name all arguments. For reranking specify `prefer`.
@@ -283,7 +293,9 @@ convert_scale <- function(..., to) {
 #' @return A new result of the same class. The supplied object is unchanged.
 #' @examples
 #' example("optimize_sample_size", package = "glmmplanr", local = environment(), echo = FALSE)
-#' update(plan, action = "rerank", prefer = "fewer_items", verbose = FALSE)
+#' revised <- update(plan, action = "rerank", prefer = "fewer_items", verbose = FALSE)
+#' # Reranking changes the preference while retaining the simulation results.
+#' revised$optimal[c("n_subj", "n_item", "decision_status")]
 #' @name update_planning
 #' @importFrom stats update
 NULL

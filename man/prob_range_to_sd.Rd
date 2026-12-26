@@ -2,7 +2,7 @@
 % Please edit documentation in R/utils_math.R
 \name{prob_range_to_sd}
 \alias{prob_range_to_sd}
-\title{Convert Intuitive Accuracy Range to Random-Effect Standard Deviation}
+\title{Convert a Central Probability Range to a Random-Intercept SD}
 \arguments{
 \item{prob_range}{Numeric vector \code{c(p_low, p_high)} with \verb{chance < p_low < p_high < 1}.}
 
@@ -14,10 +14,17 @@
 Positive numeric scalar giving the random-effect SD on the conditional logit scale.
 }
 \description{
-Converts a substantive empirical range of subject or item response
-probabilities (e.g., 95\% of subjects fall between 40\% and 85\% accuracy at a
-baseline condition) into the corresponding random-intercept standard
-deviation \eqn{\tau_0} on the conditional (guessing-adjusted) logit scale.
+Vary one normally distributed random intercept while holding other
+predictors and random effects fixed. Supply a central range of the
+resulting response probabilities, such as the 2.5th and 97.5th
+percentiles across participants for one item. Observed score extremes
+include trial noise. A confidence interval for a mean measures a different
+source of uncertainty.
+}
+\details{
+The SD is the distance between the two adjusted logits divided by
+\code{2 * qnorm((1 + ci_level) / 2)}. This conversion uses the width alone.
+To recover the original range, retain the midpoint on the logit scale.
 }
 \section{SD arguments}{
 
@@ -27,6 +34,9 @@ deviation \eqn{\tau_0} on the conditional (guessing-adjusted) logit scale.
 }
 
 \examples{
-convert_scale(to = "sd", c(0.40, 0.85), chance = 1 / 3)
+bounds <- c(.40, .85)
+eta <- convert_scale(to = "logit", p = bounds, chance = 1/3)
+sigma <- convert_scale(to = "sd", prob_range = bounds, chance = 1/3)
+convert_scale(to = "range", sd = sigma, intercept = mean(eta), chance = 1/3)
 }
 \keyword{internal}

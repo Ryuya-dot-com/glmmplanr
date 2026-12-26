@@ -21,8 +21,15 @@ A numeric vector on the requested scale.
 }
 \description{
 Convert a probability for a given participant and item to the model's
-linear predictor, or reverse that conversion. For averages over learners
-and words with random effects, use \code{\link[=calibrate_dgp]{calibrate_dgp()}}.
+linear predictor, or reverse that conversion. With a guessing floor
+\code{chance}, the adjusted logit is \code{log((p - chance) / (1 - p))}.
+For averages over learners and words use \code{\link[=calibrate_dgp]{calibrate_dgp()}}.
+}
+\details{
+A range describes variation in a conditional probability as one normal
+random intercept varies. To recover the same range from its SD, use the
+same floor and interval mass and supply the midpoint of the two adjusted
+logits as \code{intercept}. See \link[=prob_range_to_sd]{range to SD} for an example.
 }
 \section{Logit arguments}{
 

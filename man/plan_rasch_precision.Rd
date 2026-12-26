@@ -5,9 +5,9 @@
 \title{Plan Sample Sizes for Random-Item Rasch Parameter Recovery}
 \arguments{
 \item{dgp}{A \code{\link[=calibrate_dgp]{calibrate_dgp()}} model with \code{chance = 0}, no experimental
-factors, and participant and item intercepts. Each replication draws a
-new sample of both populations. Partial presentation uses the design's
-fixed allocation seed. Missingness is drawn anew.}
+factors, testlets or trial process, and participant and item intercepts.
+Each replication draws new samples from both populations and generates
+missingness anew. Partial presentation uses the design's allocation seed.}
 
 \item{designs}{Data frame with integer \code{n_subj} and \code{n_item} columns, each
 at least two. Use \code{expand.grid()} for a rectangular grid or supply pairs.
@@ -26,7 +26,7 @@ tolerances are in squared logits. The other tolerances are in logits.}
 
 \item{nsim}{Number of independent studies per design.}
 
-\item{seed}{Integer master simulation seed.}
+\item{seed}{Nonnegative integer master simulation seed.}
 
 \item{mc_conf_level}{Pointwise confidence level of Wilson Monte Carlo intervals.}
 
@@ -34,8 +34,8 @@ tolerances are in squared logits. The other tolerances are in logits.}
 Laplace / Empirical Bayes solver) or \code{"lme4"} (\code{lme4::glmer()} with
 \code{"bobyqa"}). Specify \code{"lme4"} to reproduce earlier runs using that engine.}
 
-\item{workers}{Integer number of parallel workers (default \code{1L}). Results are
-strictly worker-invariant via per-replication L'Ecuyer-CMRG substreams.}
+\item{workers}{Number of parallel workers (default \code{1L}). Each replication
+uses its own L'Ecuyer-CMRG substream regardless of the worker count.}
 
 \item{parallel_backend}{Parallel backend (\code{"auto"}, \code{"mirai"}, \code{"multicore"},
 or \code{"sequential"}).}
@@ -60,6 +60,7 @@ unevaluable. Failed fits and unevaluable errors count as misses in the
 assurance denominator. Converged singular fits are included. Joint success
 requires every selected tolerance to be met in the same replication.
 A pass requires the lower Monte Carlo bound to reach \code{assurance}.
+These bounds are pointwise. Confirm a selected design with a fresh seed.
 When \code{ability} is required, all recruits must be scored. If the probability
 of retaining everyone, \code{(1 - participant_dropout)^n_subj}, is below
 \code{assurance}, the ability and joint decisions fail regardless of the
@@ -87,7 +88,9 @@ zero. Item difficulty is the negative sum of the fixed and item intercepts.
 design <- design_crossed(list(), allocation = "crossed")
 dgp <- calibrate_dgp(design, 0.65, subj_sd = 0.8, item_sd = 0.6)
 plan <- plan_rasch(bank = "sampled", dgp, data.frame(n_subj = 48, n_item = 12),
-                             c(difficulty = 0.30), nsim = 4)
-as.data.frame(plan)
+                   c(difficulty = 0.30), nsim = 4)
+# Count studies whose difficulty RMSE is at most 0.30 logits. Even four
+# successes cannot establish 80\% assurance at the default confidence level.
+as.data.frame(plan)[c("target", "n_met", "nsim", "mc_lo", "mc_hi", "decision")]
 }
 \keyword{internal}

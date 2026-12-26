@@ -26,10 +26,11 @@ validate_design_point(
 
 \item{n_item}{Number of items.}
 
-\item{nsim}{Number of Monte Carlo replications.}
+\item{nsim}{Number of simulated studies \strong{per condition}. A design
+with a null and a planned condition uses \code{2 * nsim} studies.}
 
 \item{seed}{Integer seed for fixed-size validation. Use a fresh seed for
-each independent confirmation. Validation now uses alternating null and
+each independent confirmation. Validation uses alternating null and
 planned substreams of the initial stream, separate from search streams.
 Reusing a validation seed repeats the same simulation sequence.}
 
@@ -64,9 +65,10 @@ because the custom generator's true targets are unverified.}
 limits. Supply \code{min_valid_rate} (observed valid fraction in every
 condition), \code{min_coverage} (planned coverage lower bound among valid
 intervals), and, when a null exists, \code{max_null_detection} (upper bound
-on null detection under the specified failure policy). All are
-proportions. Omit the last entry for an absolute probability. These
-additional checks do not change the planned criterion or simulation.}
+on null detection under the specified failure policy). Use positive
+proportions with \code{max_null_detection} strictly below one. Omit that
+entry whenever no usable zero null exists. These checks leave the
+planned criterion and simulation unchanged.}
 
 \item{keep_estimates}{If TRUE, retain each target estimate, standard
 error, validity, initial and final status, singularity, numerical
@@ -91,10 +93,10 @@ of the worker count.}
 }
 \value{
 A data frame of class \code{glmmplanr_validation} with two rows
-(\code{"null"} and \code{"planned"}) for contrasts with an attainable zero null
-or logit targets, or one \code{"planned"} row when no zero null exists on the
-probability scale (e.g., an absolute probability target or asymmetric
-weights under nonzero guessing), including the true target, planned
+(\code{"null"} and \code{"planned"}) for logit targets and probability contrasts
+with a usable zero null. Only the \code{"planned"} row is returned for an
+absolute probability or any other probability target without a usable
+zero null. The columns include the true target, planned
 \code{decision_status} under the same denominator and criterion as
 \code{\link[=optimize_sample_size]{optimize_sample_size()}}, and the valid-fit count (\code{n_valid}).
 Read \code{detection} as the false positive rate under a verified zero
@@ -108,7 +110,9 @@ target without a zero null has no explicit region. A zero planned effect
 has no power-based decision. Read its detection rate as Type I error.
 If the planned truth is unknown, detection is descriptive and power-based
 decisions are missing.
-Each rate has Wilson Monte Carlo bounds ending in \verb{_lo} and \verb{_hi}.
+Detection, coverage and attainment rates have pointwise Wilson Monte
+Carlo bounds ending in \verb{_lo} and \verb{_hi}. The validity check uses the
+observed fraction \code{valid_rate} directly.
 Without a width limit, width and joint attainment are unavailable.
 Coverage can still be evaluated when the true target is known.
 Response-pattern, singularity and refit counts follow \code{\link[=evaluate_design_point]{evaluate_design_point()}}.
@@ -156,13 +160,22 @@ Pass the complete result to \code{\link[=report_plan]{report_plan()}} to report 
 }
 \details{
 Evaluates the complete analysis specified by \code{spec} under the planned
-effect and a null on the same target scale, using disjoint random streams.
-On the probability scale the null shifts cell logits along the supplied
-contrast until its probability difference is zero, holding the covariance
-structure fixed. On the logit scale it sets the focal coefficient to zero.
+effect and, where available, a zero null on the same target scale, using
+disjoint random streams. For a probability target the null shifts the
+latent cell logits along the contrast weights until the weighted sum of
+probabilities is zero, holding the covariance structure fixed. For a logit
+target it sets the focal coefficient to zero. If the analysis fits an
+ordinary logit despite a positive guessing floor, the generating coefficient
+need not equal the fitted model's target. For that logit target, the
+overall decision cannot be \code{meets_limits}.
+
+The default failure policy counts failed fits as non-detections in both
+conditions. This can lower both estimated power and false positives.
+Under the conditional policy, detection uses only valid fits. Coverage
+always uses valid fits. Inspect validity in each condition.
 For partial item presentation (\code{items_per_subject}), validation conditions
 on the fixed schedule determined by \code{design$item_seed} while drawing fresh
-participant/item effects, missingness, and responses; evaluate multiple
+participant and item effects, missingness and responses. Evaluate multiple
 \code{item_seed} values if item assignment will be re-randomized at execution.
 
 Use \code{summary(spec, nsim = 500)} to inspect the amount of work before

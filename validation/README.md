@@ -37,6 +37,12 @@ is byte-identical across this correction; its existing evidence is retained.
 
 ## Building a package and site for review
 
+With the built package installed, run `Rscript --vanilla validation/check_help_examples.R`
+from the repository root. This compares the argument lists and defaults in the
+help sections with the selected implementations and checks statistical claims
+against example results. Use `validation/check_distribution_examples.R` for the
+gallery, single-allocation script and matching short examples.
+
 From the repository root, run `python3 .github/scripts/build-public.py` with
 Python 3.12 or later, R, Pandoc and the vignette dependencies installed.
 The build takes its inputs from the current Git commit. Uncommitted edits

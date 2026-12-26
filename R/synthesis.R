@@ -30,10 +30,10 @@
 #' @return A list with the coefficient, cell weights (in named cell order),
 #'   coding scheme, factor contrast matrices (`level_codes`, with one row per
 #'   level and one column per predictor contrast), unit, analysis link, target
-#'   population, assumed value and reporting
-#'   text. When the analysis forces an ordinary logit on data generated with a
-#'   guessing floor, the corresponding analysis coefficient has no supplied true
-#'   value. The generating value and both guessing floors remain available.
+#'   population, assumed value and reporting text. When the analysis
+#'   forces an ordinary logit on data generated with a guessing floor, the
+#'   corresponding analysis coefficient has no supplied true value. The
+#'   generating value and both guessing floors remain available.
 #'   On the logit scale the cell weights reconstruct the fitted coefficient
 #'   from conditional cell linear predictors. On the response scale they apply
 #'   to probabilities. Custom probability weights affect only response targets.
@@ -48,10 +48,11 @@
 #' d <- design_crossed(list(teaching = c("usual", "new")))
 #' g <- calibrate_dgp(d, c(usual = .50, new = .60), subj_sd = .4, item_sd = .3)
 #' s <- specify_target(g, "teaching", scale = "pp")
-#' synthesis_effect(s)
-#' # Check the direction (new minus usual) and the unit (percentage points).
-#' # For a meta-analysis, use the observed estimate and its sampling error.
-#' # The planned 10-point difference is an assumption.
+#' effect <- synthesis_effect(s)
+#' # The weights give new minus usual. The assumed difference is 10 points.
+#' effect$weights
+#' # After collection, enter the estimate and sampling SE in percentage points.
+#' effect$handoff[c("unit", "assumed_value", "yi", "sei")]
 #' @export
 synthesis_effect <- function(x) {
   if (inherits(x, "glmmplanr_fixed_word")) {

@@ -2,9 +2,9 @@
 #'
 #' Use [evaluate_design()] with `type = "sequential"` to plan interim analyses.
 #' Each replication generates one maximum study, retaining responses, missing
-#' trials and both random effects across looks. At each prespecified look the
-#' original analysis is refitted to the cumulative observations. Both arms of
-#' a comparison must be represented by the allocation at each look.
+#' trials and random effects across looks. At each prespecified look the
+#' original analysis is refitted to the cumulative observations. The schedule
+#' must include every design cell at the first look.
 #'
 #' Two-sided normal intervals use **weighted Bonferroni** bounds. The increments
 #' of a Lan-DeMets spending curve allocate the total alpha budget across looks.
@@ -14,9 +14,10 @@
 #' null and coverage checks. These are not exact group sequential boundaries.
 #' The time scale controls spending only. It does not estimate information.
 #'
-#' Power stops at exclusion of zero, precision at the specified full width,
-#' and joint designs require both. A failed interim fit continues. A failed
-#' final fit counts as no detection and no usable interval. Optional futility
+#' A power design stops for success when the interval excludes zero. A
+#' precision design stops when the full width meets its limit. A joint
+#' design requires both at the same look. The study continues after a failed
+#' interim fit. A failed final fit provides no usable interval. Optional futility
 #' applies after the success rule. Probability truth always refers to the
 #' prespecified maximum schedule. For probability targets the package also
 #' computes each cumulative contrast using the original full-session positions.
@@ -37,7 +38,9 @@
 #'
 #' * `spec`  A [specify_target()] specification with criterion `"power"`,
 #'   `"ci_width"` or `"joint"`.
-#' * `looks`  Nondecreasing cumulative numbers of participants.
+#' * `looks`  Nondecreasing cumulative numbers of participants. Each look
+#'   must add participants or items. Counts must respect the design's
+#'   allocation multiples.
 #' * `n_item`  Common item count or a nondecreasing cumulative item count
 #'   per look. Expanding banks require complete presentation without run
 #'   limits or transition balancing. Previous
@@ -47,13 +50,14 @@
 #'   spending shape. `"equal"` splits alpha equally across looks.
 #' * `timing`  Optional increasing spending fractions ending at one.
 #'   The default uses the cumulative fraction of scheduled trials.
-#' * `futility_z`  Optional nonnegative cutoff. Stop without success when
-#'   the absolute z statistic falls below this value at an interim look.
+#' * `futility_z`  Optional nonnegative cutoff. If the success rule is unmet,
+#'   stop for futility when the absolute z statistic is below this cutoff at
+#'   an eligible interim look.
 #'   Only available for detection and joint designs.
-#' * `nsim`  Number of independent maximum studies per condition.
-#' * `seed`  Simulation seed for planning, or the analysis seed for observed
-#'   data. Keep it fixed before observing outcomes. Simulated studies have a
-#'   separate `analysis_seed` and reproducible per-look `look_seed` values.
+#' * `nsim`  Number of independent full studies simulated per condition.
+#' * `seed`  Simulation seed for planning and default analysis seed for
+#'   observed data. Choose it before observing outcomes. Each simulated study
+#'   has an `analysis_seed` and reproducible per-look `look_seed` values.
 #' * `drift_action`  Use `"defer"` to withhold stopping at looks with changed
 #'   probability targets. Use `"warn"` to evaluate the original stopping rule
 #'   despite drift. Detection in that case has no nominal alpha guarantee.
@@ -61,24 +65,32 @@
 #' @return A plan with `boundaries`, maximum `schedule` (including the first
 #'   look for each trial), cumulative `analyses`, stopping probabilities
 #'   (`by_look`) and `performance`. Detection counts exclusion of zero at
-#'   stopping, with a Wilson Monte Carlo interval over all attempts. This is
-#'   Type I error under the null and power under the alternative. Success
-#'   follows the specified criterion. Coverage and bias use valid terminal
-#'   fits. `true_target_by_look` shows the cumulative and maximum targets
+#'   the terminal look. Its rate estimates Type I error at a zero target
+#'   and power at a nonzero target. When zero is unattainable, the null
+#'   condition is omitted and detection is `NA`. Success follows the stopping
+#'   criterion, so a joint design can detect an effect at the final look
+#'   without meeting its width limit. Detection and success use all attempts
+#'   and have Wilson Monte Carlo intervals. `coverage` and bias use valid
+#'   terminal fits. `usable_coverage` counts covering intervals over all attempts.
+#'   `true_target_by_look` shows the cumulative and maximum targets
 #'   and their difference in each condition. `can_stop` marks eligible looks.
 #'   `spec` retains the input assumptions. `analyze_sequential_look()` returns
 #'   the observed decision history. `replay_sequential_study()` regenerates
 #'   the simulated responses, analysis seed and history of one saved attempt.
 #' @references Lan and DeMets (1983), \doi{10.1093/biomet/70.3.659}.
 #' @examples
-#' d <- design_crossed(list(condition = c("a","b")))
-#' g <- calibrate_dgp(d, c(.45,.65), subj_sd = .6, item_sd = .5)
+#' d <- design_crossed(list(condition = c("a", "b")))
+#' g <- calibrate_dgp(d, c(.45, .65), subj_sd = .6, item_sd = .5)
 #' sp <- specify_target(g, "condition")
-#' plan <- evaluate_design(type = "sequential", sp, c(16,32), 12, nsim = 3)
+#' # Three studies per condition illustrate the rule. Check Monte Carlo
+#' # uncertainty with a larger run before choosing a design.
+#' plan <- evaluate_design(type = "sequential", sp, c(16, 32), 12, nsim = 3)
 #' plan$boundaries
-#' summary(plan)
+#' summary(plan)[c("condition", "nsim", "n_valid", "detection",
+#'                 "detection_lo", "detection_hi")]
 #' replay_sequential_study(plan, 1)$history
-#' observed <- simulate(g, schedule = plan$schedule)[[1]]
+#' # Rehearse the first look with a separate, complete simulated study.
+#' observed <- simulate(g, schedule = plan$schedule, seed = 92)[[1]]
 #' analyze_sequential_look(plan, 1, subset(observed, first_look == 1))
 evaluate_sequential_design <- function(spec, looks, n_item, nsim = 200L, seed = 2026L,
                                        spending = c("obrien_fleming","pocock","equal"),
@@ -287,8 +299,9 @@ sequential_history <- function(plan, trials, look, seed) {
 #'   `trial_position` for additional checks.
 #'   Include one row per scheduled trial through this look, using NA for
 #'   missing outcomes. Use the same seed and unchanged earlier responses at
-#'   later looks. The function replays earlier decisions and stops at the
-#'   first stopping boundary.
+#'   later looks. Each call reconstructs earlier decisions from the supplied
+#'   records and stops at the first terminal decision. Save previous records
+#'   yourself to check for changes between calls.
 #' @param object,x A saved sequential result.
 #' @param ... Reserved for method extensions.
 #' @return The observed decision history for an analysis, or the simulated
@@ -311,10 +324,10 @@ sequential_history <- function(plan, trials, look, seed) {
 #'                 select = c(schedule_id, trial_id, y))
 #' decision <- analyze_sequential_look(plan, look = 1L, responses = first,
 #'                                     seed = trial$analysis_seed)
-#' decision[c("look", "decision")]
-#' # Replaying the same responses and seed should recover the first decision.
-#' trial$history[1L, c("look", "decision")]
-#' # For a later look, include earlier rows unchanged and obey the stopping rule.
+#' decision[c("look", "n_used", "estimate", "lower", "upper", "decision")]
+#' # The same responses and seed should recover the first decision.
+#' stopifnot(identical(decision$decision, trial$history$decision[1L]))
+#' # Collect another wave only after "continue". Keep all earlier rows unchanged.
 #' @export
 analyze_sequential_look <- function(plan, look, responses, seed = plan$seed) {
   if (!inherits(plan,"glmmplanr_sequential")) cli::cli_abort("Supply a sequential plan.")

@@ -26,7 +26,7 @@
 \item{x, object}{A design, calibrated generator, generator check, target
 specification, or planning result of the corresponding class.}
 
-\item{...}{Additional arguments passed to the method.}
+\item{...}{Reserved for method extensions.}
 }
 \value{
 The input object with its original class, invisibly.
@@ -42,4 +42,6 @@ limiting scenario in a search with multiple scenarios.
 \examples{
 des <- design_crossed(list(condition = c("a", "b")))
 print(des)
+# The two lists require even participant and item counts here.
+# The random-effect formulas show possible terms. Calibrate their SDs separately.
 }

@@ -48,7 +48,7 @@ overridden by \code{between_subj}) while subjects see all items.
 condition; use \code{"latin_square"} instead when each subject sees each item
 only once).
 \item \code{"testlet"}: Same as \code{"latin_square"} with passages/testlets grouping
-multiple items (requires \code{testlet_size >= 2}).
+multiple items (default \code{testlet_size = 4}).
 }}
 
 \item{between_subj}{Optional vector of distinct factor names varied between
@@ -59,7 +59,8 @@ assignment would require an additional clustering level.}
 items (e.g., \code{"word_freq"} for low- vs high-frequency target words).}
 
 \item{testlet_size}{Optional integer \eqn{\ge 2} specifying the number of
-questions nested within each reading/listening passage (testlet).}
+questions nested within each reading/listening passage (testlet).
+Supplying this value enables nesting with any allocation.}
 
 \item{contrast}{Contrast coding scheme automatically attached to all design
 factors: \code{"sum"} (default, centered indicators with \verb{(-0.5, +0.5)} for two
@@ -83,7 +84,7 @@ point uses the same schedule across response replications and engines, so
 \code{\link[=optimize_sample_size]{optimize_sample_size()}}, \code{\link[=evaluate_design_point]{evaluate_design_point()}}, and
 \code{\link[=validate_design_point]{validate_design_point()}} evaluate operating characteristics conditional on
 this fixed item-presentation layout. Vary \code{item_seed} across \code{scenarios}
-when item assignment will be re-randomized anew at study execution.}
+to assess sensitivity to different draws from the item bank.}
 
 \item{order_seed}{Optional seed to randomize presentation independently within
 each participant by default. Items in a passage stay together in their original
@@ -113,8 +114,9 @@ transitions separately with \code{\link[=check_order]{check_order()}}.}
 (including repetitions) over each four participants per between-subject
 group. Requires two complementary Latin-square lists, complete presentation,
 an order seed and an even number of items (at least four). Implies
-\code{position_balance}. A run limit of two requires multiples of four items
-and can make orders predictable. A limit of one precludes repetitions.
+\code{position_balance} and excludes testlets. A run limit of two requires
+multiples of four items and can make orders predictable. A limit of
+one is incompatible with transition balance.
 Counts include block boundaries. Check exposure again if a break resets
 carryover. Balance alone cannot remove a history effect specific to one pair.}
 }
@@ -138,8 +140,8 @@ des <- design_crossed(list(learning = c("incidental", "instruction")),
 allocations <- data.frame(n_subj = c(48, 72), n_item = c(24, 16))
 burden <- summary(des, allocations = allocations)
 burden[c("n_subj", "n_item", "trials_per_subject", "scheduled")]
-# Both plans schedule 1,152 responses. The first needs fewer learners,
-# the second requires fewer answers from each learner.
+# Both plans schedule 1,152 responses. The first needs fewer learners.
+# The second requires fewer answers from each learner.
 des$cells$cell_name
 # Pass these condition names to calibrate_dgp().
 }

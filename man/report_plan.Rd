@@ -25,24 +25,20 @@ After changing the plan, rerun the check and regenerate the text.
 A report from \code{\link[=optimize_sample_size]{optimize_sample_size()}} describes the search.
 }
 \details{
-Writes an English sample size justification describing the experimental design,
-scheduled and expected post-attrition trials, the Pareto trade-off frontier,
-percentage-point and conditional logit effects, and estimation failure accounting.
-It reports Monte Carlo intervals (Morris et al., 2019) and available sensitivity
-results for alternative scenarios and random-slope assumptions. GLMM reports show
-event counts alongside their denominators. Fixed and sequential GLMM
-reports retain parameter sources and scenario adjustments when supplied.
-Coverage uses valid intervals. Detection
-and width attainment follow the plan's failure policy. When fits fail, the report
-also counts attempts that produced an interval covering the true effect.
-For a future meta-analysis it gives the model's level codes, the planned
-cell contrast and the scale for its estimate and sampling SE (see \code{\link[=synthesis_effect]{synthesis_effect()}}).
+A GLMM search report describes the allocation, the expected workload
+after attrition and the target on the chosen scale. It summarizes the
+available trade-offs and sensitivity analyses. Monte Carlo intervals
+describe uncertainty in simulation rates (Morris et al., 2019).
+
+For a fixed allocation, coverage uses valid intervals. Detection and
+width attainment follow the plan's failure policy. Check the counts and
+denominators before interpreting high rates. For a future meta-analysis,
+see \code{\link[=synthesis_effect]{synthesis_effect()}} for the contrast, units and sampling SE.
 
 For Rasch planning, the report gives the error limits, joint attainment,
 number of evaluable studies, and confirmed designs.
-For independent-study meta-analysis plans it reports study sizes, assumed
-cell probabilities and heterogeneity, pooled decision rules, simulation
-denominators and Monte Carlo intervals.
+For independent studies, the synthesis report describes study sizes,
+planning assumptions, pooled decision rules and simulation uncertainty.
 A complete \code{\link[=validate_design_point]{validate_design_point()}} result gives a fixed-design report.
 It includes the parameter source, planned and null results, denominators,
 and any prespecified limits. For an unconfirmed GLMM search, verified
@@ -59,5 +55,5 @@ after simulation to inspect each allocation's limiting counts and bounds.
 example("optimize_sample_size", package = "glmmplanr", local = environment(), echo = FALSE)
 # Check the assumed gain, simulation counts and uncertainty before quoting.
 report_plan(plan)
-# Report the separate validation decision for the chosen allocation too.
+# For an independent check and its report, see example("validate_design_point").
 }

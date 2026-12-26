@@ -9,6 +9,8 @@
 #'   target with `limits` and `keep_estimates = TRUE`. Use a verified zero
 #'   null and a nonzero planned effect. Specify the original alpha for the
 #'   estimation interval, independently of the candidate test levels.
+#'   A conditional coefficient from an ordinary logit fit to data with
+#'   a positive guessing floor has no verified target here.
 #' @param alpha Distinct nominal test levels between 0 and 0.5.
 #' @param beta_ratio Positive target for beta divided by the false-positive
 #'   rate. Minimize the absolute gap between beta and this multiple of the
@@ -29,8 +31,10 @@
 #'   planned intervals corresponding to each test. `coverage` uses the
 #'   unchanged estimation level. Both use valid planned fits.
 #' @details The original failure policy applies. Under effective detection,
-#'   failed planned fits count as misses. Under conditional detection, both
-#'   rates use valid fits. For either policy check validity in both arms.
+#'   failed fits count as non-detections under both the null and the planned
+#'   effect. A high failure rate can therefore depress the estimated rate of
+#'   false positives. Under conditional detection, both rates use valid fits.
+#'   For either policy check validity in both conditions.
 #'   A grid optimum need not reach the requested ratio. Results are
 #'   exploratory. Choose a level before collecting data and check it
 #'   with independent simulation. Do not reuse the search as confirmation.
@@ -42,8 +46,10 @@
 #' v <- validate_design_point(sp, 24, 16, nsim = 6, keep_estimates = TRUE,
 #'   limits = c(min_valid_rate = .9, min_coverage = .925, max_null_detection = .075))
 #' # Aim for a miss rate four times the simulated false-positive rate.
-#' compare_alpha(v, c(.025, .05, .10), beta_ratio = 4)
-#' # Recheck the chosen threshold with independent simulations.
+#' levels_checked <- compare_alpha(v, c(.025, .05, .10), beta_ratio = 4)
+#' levels_checked[c("alpha", "false_positive", "power", "ratio", "best_on_grid", "candidate")]
+#' # Six attempts cannot certify a false-positive rate at or below .075,
+#' # even if none is observed. A grid minimum alone cannot justify a choice.
 #' @export
 compare_alpha <- function(object, alpha, beta_ratio = NULL, cost_ratio = NULL, prior_null = NULL) {
   if (!inherits(object, "glmmplanr_validation")) cli::cli_abort("Supply a fixed-design validation.")

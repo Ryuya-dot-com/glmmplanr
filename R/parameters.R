@@ -9,9 +9,14 @@
 #' @param design A [design_crossed()] design. Alternatively,
 #'   pass one `reference_data(kind = "study")` object as the sole source of coefficients,
 #'   SDs, link and citation.
-#' @param beta Named finite conditional logits, one per column of
+#' @param beta Named finite conditional logit coefficients, one per column of
 #'   `design$X_cells`. Include explicit zeros for absent terms. Name order
 #'   is immaterial. Names alone cannot establish matching contrast coding.
+#' @param subj_sd,item_sd Participant and item SDs on the conditional logit
+#'   scale. With a design, supply both. For each group, give its intercept SD
+#'   or all SDs in the order of the columns of `design$Z_subj_cells` or
+#'   `design$Z_item_cells`, respectively, or by name. With a study reference,
+#'   omit these arguments and `beta`.
 #' @param source Optional named list of non-empty strings, for example
 #'   `list(doi = "10.1017/S136672892510059X", table = "Table 5")`.
 #'   Include assumptions for any quantities absent from the report.
@@ -27,6 +32,8 @@
 #' @examples
 #' des <- design_crossed(list(mapping = c("one", "two")),
 #'   between_item = "mapping", contrast = "treatment")
+#' # Table 5 uses earlier global training as the reference. Bilingual code = 1.
+#' # Multiply the baseline odds by 1.21, then by .57 for the second mapping.
 #' g <- dgp_from_parameters(des,
 #'   beta = c("(Intercept)" = log(8.50) + log(1.21), mapping2 = log(.57)),
 #'   subj_sd = sqrt(1), item_sd = sqrt(.27),
@@ -34,7 +41,7 @@
 #'                 profile = "Global training, bilingual participants"))
 #' g$target_cell_probs
 #' @export
-#' @section Parameters arguments:
+#' @section Parameter arguments:
 #' ```r
 #' dgp_from(from = "parameters", design, beta = NULL, subj_sd = NULL,
 #'   item_sd = NULL, source = NULL, chance = 0, corr_structure = 0,

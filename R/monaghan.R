@@ -26,10 +26,12 @@
 #' @references \doi{10.1017/S136672892510059X},
 #'   [study data](https://osf.io/mdth6/) and [analysis](https://osf.io/t7z2j/).
 #' @examples
-#' study <- reference_data(kind = "study", "monaghan_2026")
-#' g <- dgp_from(from = "parameters", study)
+#' study <- reference_data(kind = "study", id = "monaghan_2026")
+#' g <- dgp_from(from = "parameters", design = study)
 #' g$target_cell_probs
+#' # Halve the conditional interaction. The marginal contrast need not halve.
 #' scenarios <- scenario_dgps(g, effect_multiplier = c(half = .5, reported = 1))
+#' vapply(scenarios, function(x) coef(x)[["mapping2:training2"]], numeric(1))
 #' specify_target(g, effect = study$effect, scale = "logit")
 #' @keywords internal
 #' @usage NULL

@@ -19,8 +19,8 @@ style_plot_annotations <- function(p, show_annotations) {
 #'     For `"joint"`, the two events must occur in the same study.
 #'     ROPE exclusion counts intervals entirely outside the region.
 #'     Dashed lines indicate targets where they cross the surface.
-#'   * `"pareto"` shows trade-offs among confirmed candidates.
-#'     Unevaluated pairs may also be feasible.
+#'   * `"pareto"` compares non-dominated pairs that passed the search target.
+#'     Other pairs may be feasible. Validate a chosen pair independently.
 #'   * `"surface3d"` shows an interactive `plotly` surface for a range search.
 #'     Height and colour show predictions. Grid lines follow evenly spaced
 #'     sample sizes and are thinned on dense grids. A black line marks the
@@ -60,6 +60,8 @@ style_plot_annotations <- function(p, show_annotations) {
 #' @examples
 #' # Reuse the two allocations from the vocabulary study.
 #' example("optimize_sample_size", package = "glmmplanr", local = environment(), echo = FALSE)
+#' # Inspect uncertainty for all pairs before comparing those that passed.
+#' plot(plan)
 #' plot(plan, type = "pareto")
 #' @export
 plot.glmmplanr_result <- function(
@@ -218,7 +220,8 @@ plot_scenario_comparison <- function(x, candidates, verified = FALSE) {
 #'
 #' @param x A result from [validate_design_point()].
 #' @param type `"rates"` (default) shows planned power, null Type I error, and
-#'   interval coverage with Wilson Monte Carlo intervals. For absolute
+#'   interval coverage with Wilson Monte Carlo intervals. Coverage uses
+#'   valid intervals. Detection uses the planned failure policy. For absolute
 #'   probability targets it displays coverage and any planned width attainment.
 #'   `"patterns"` shows the share of diagnosed studies with at least one
 #'   all-correct, all-incorrect, or unobserved participant or item. For the
@@ -240,6 +243,7 @@ plot_scenario_comparison <- function(x, candidates, verified = FALSE) {
 #' des <- design_crossed(list(condition = c("a", "b")))
 #' dgp <- calibrate_dgp(des, c(a = 0.4, b = 0.6), subj_sd = 0.3, item_sd = 0.4)
 #' spec <- specify_target(dgp, "condition", criterion = "power", engine = "bayes_laplace")
+#' # Five simulations per condition illustrate the plots only.
 #' val <- validate_design_point(spec, 16, 8, nsim = 5L)
 #' plot(val)
 #' plot(val, metric = "power")

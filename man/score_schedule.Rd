@@ -15,19 +15,22 @@ score_schedule(
 \arguments{
 \item{schedule}{Fixed schedule or the saved sequential plan's schedule.}
 
-\item{responses}{Data frame with schedule_id, trial_id and response.
-Represent nonresponse explicitly by NA. Codes are compared as strings,
+\item{responses}{Data frame with \code{schedule_id}, \code{trial_id} and \code{response}.
+Represent nonresponse explicitly by \code{NA}. Codes are compared as strings,
 case sensitively, without trimming. Blank codes are rejected.}
 
-\item{answer_key}{Data frame with item_id and correct_response, optionally
-also cell_id when the answer depends on condition. Each key must be unique.}
+\item{answer_key}{Data frame with \code{item_id} and \code{correct_response}, optionally
+also \code{cell_id} when the answer depends on condition. Each scheduled
+item or item-cell pair must match exactly one answer.}
 
-\item{look}{Cumulative look number for a sequential schedule.}
+\item{look}{Required for a sequential schedule. Unlike \code{\link[=export_schedule]{export_schedule()}},
+scoring uses all waves up to and including this look.}
 
-\item{response_keys}{Optional set of permitted digit keys, e.g. 1:3.}
+\item{response_keys}{Optional vector of at least two distinct digits, e.g.
+\code{1:3}. These must cover both observed responses and correct answers.}
 }
 \value{
-Scheduled trials with response and a binary y (NA if missing),
+Trials in schedule order with \code{response} and binary \code{y} (\code{NA} if missing),
 suitable for \code{\link[=analyze_sequential_look]{analyze_sequential_look()}}.
 }
 \description{

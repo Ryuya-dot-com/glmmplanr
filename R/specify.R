@@ -45,19 +45,21 @@
 #'   For a design with no experimental factors, use `"(Intercept)"`.
 #'   On the logit scale its null is a zero conditional intercept (probability
 #'   0.5 for an ordinary logit at zero random effects). On the probability
-#'   scale the one cell gives an absolute probability: use `criterion = "ci_width"`
+#'   scale the one cell gives an absolute probability. Use `criterion = "ci_width"`
 #'   for its precision, and confirm planned-condition coverage and width
 #'   attainment via [validate_design_point()] or [evaluate_design_point()]
 #'   (no zero-difference null applies). Variance components and individual
 #'   scores require a separate analysis.
-#' @param scale Scale on which detection, precision (`ci_width`) and ROPE exclusion (`rope`)
-#'   targets are expressed and evaluated:
-#'   * `"logit"` (default): Conditional log-odds scale.
-#'   * `"pp"` (or `"percentage_point"`): Response accuracy difference in
-#'     **percentage points** (e.g., `ci_width = 10` means a full 95% CI width of
-#'     at most 10 percentage points, such as `+5.0 pp [0.0, 10.0]`).
-#'   * `"prob"`: Response accuracy difference on `[0, 1]` probability scale
-#'     (e.g., `ci_width = 0.10` for 10 percentage points).
+#' @param scale Scale of the target, its interval and any region of
+#'   practical equivalence (ROPE). Probability targets use the weighted
+#'   sum of the cell probabilities, marginal over random effects by default.
+#'   A contrast can be negative even though each probability lies between zero and one.
+#'   * `"logit"` (default) selects a conditional coefficient. With a fitted
+#'     guessing floor, this coefficient refers to the latent logit above
+#'     chance. It does not describe the log odds of an observed correct answer.
+#'   * `"prob"` uses probability units. A gain from 0.60 to 0.70 is 0.10.
+#'   * `"pp"` (or `"percentage_point"`) multiplies the probability target by
+#'     100. The same gain is 10 percentage points.
 #' @param ... Unused. Supply `minimum` by its full name.
 #' @param minimum Optional named rates strictly between 0 and 1. Use
 #'   `c(detection = .80)` for detection, `c(precision = .95)` for width,
@@ -82,15 +84,19 @@
 #'   targets. The region must overlap the attainable range of the target.
 #'   Lapses restrict this range. Position-dependent rates are checked
 #'   again on the actual schedule.
-#'   Excluding a region does not establish equivalence. `"power"`, `"both"` and `"joint"` require both signs.
+#'   Excluding a region does not establish equivalence. On either probability
+#'   scale, `"power"`, `"both"` and `"joint"` require an attainable zero contrast.
+#'   Weights of both signs are necessary but may be insufficient under guessing.
 #' @param power_min Minimum target power (or ROPE exclusion probability),
 #'   omitted for `criterion = "ci_width"`. For detection the
 #'   default is `0.80`.
-#' @param ci_width Maximum target `(1 - alpha)` confidence/credible interval
-#'   width \eqn{w_{\max}}. Supply one finite positive number in units matching `scale` (`logit` when
-#'   `scale = "logit"`, percentage points `0..100` when `scale = "pp"`, or
-#'   probability `0..1` when `scale = "prob"`).
-#' @param alpha Two-sided significance level / `1 - conf_level` (default `0.05`).
+#' @param ci_width Maximum full width of the `(1 - alpha)` interval.
+#'   Supply a finite positive number in the target units. For a desired
+#'   half-width of 5 percentage points, use 10 on the `"pp"` scale or
+#'   0.10 on the `"prob"` scale.
+#' @param alpha Nominal two-sided test level, strictly between 0 and 0.5.
+#'   The default of 0.05 gives a 95% interval. Detection means the interval
+#'   excludes zero in either direction.
 #' @param engine Primary estimation backend: `"bayes_laplace"` (default,
 #'   a regularized Laplace approximation for planning, without posterior
 #'   sampling). The built-in C++ engine supports both ordinary binary
@@ -108,8 +114,8 @@
 #'   defined on log SDs and, by default, Fisher-transformed partial
 #'   correlations. A matrix-density mode is optional. Both use
 #'   half-t and LKJ priors with the corresponding Jacobians. The mode
-#'   depends on the
-#'   coordinates and differs in general from the posterior mean. Unpenalized
+#'   depends on the coordinates and generally differs from the posterior
+#'   mean. Unpenalized
 #'   fits use a free lower factor with a numerical variance floor of 1e-8
 #'   and check positive variance directions. Local curvature can be unreliable
 #'   near a boundary or with few errors. Check operating characteristics for
@@ -122,8 +128,9 @@
 #'   correlations, or `"maximal"` otherwise), `"maximal"`, `"uncorrelated"`, or
 #'   `"intercept_only"`. Automatic selection applies one structure across groups.
 #'   Check `formula(spec)` when only some eligible slopes have positive SDs.
-#' @param prob_se_method Standard-error method for marginal probability-scale
-#'   contrasts during verification.
+#' @param prob_se_method Standard-error method for marginal probability
+#'   targets during verification. Stan HMC uses the posterior mean and SD
+#'   with a normal approximation for either setting.
 #'   * `"bootstrap"` (default): Parametric bootstrap refits (`prob_boot` draws
 #'     in `plan_control(stage = "target")`) for each simulated study.
 #'   * `"joint_delta"`: Analytical Gauss-Hermite delta method propagating joint
@@ -133,7 +140,6 @@
 #'     For `lme4`, `lme4_fast` and `glmmTMB`, missing log-SD variances are
 #'     approximated by `1 / max(1, 0.8 * G)` for G observed groups, without
 #'     fixed-effect/log-SD cross terms. Check coverage at the intended design.
-#'     Stan intervals use a normal approximation from posterior means and SDs.
 #' @param control Control list created by `plan_control(stage = "target")` holding advanced
 #'   settings (`prob_estimand`, `contrast_weights`, `ci_assurance`, `rope`,
 #'   `failure_policy`, `min_valid_rate`, `mc_conf_level`, `stage1_engine`,
@@ -162,7 +168,7 @@
 #' summary(spec, nsim = 500L)
 #' # Next, compare allocations with optimize_sample_size().
 #'
-#' # A separate study. Each word is tested either now or after one week.
+#' # In a separate study, each learner answers each word once, now or in a week.
 #' timing <- design_crossed(list(method = c("A", "B"), time = c("now", "week")))
 #' timed <- calibrate_dgp(timing, c(A_now = .45, A_week = .52,
 #'                                  B_now = .71, B_week = .60),
@@ -175,6 +181,7 @@
 #' weekly <- specify_target(
 #'   timed, "method", scale = "pp", alpha = .05,
 #'   minimum = c(precision = .90), ci_width = 2 * 6,
+#'   prob_se_method = "joint_delta",
 #'   control = plan_control(stage = "target", contrast_weights = week)
 #' )
 #' print(weekly)

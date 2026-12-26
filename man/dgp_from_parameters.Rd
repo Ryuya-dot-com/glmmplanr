@@ -21,15 +21,15 @@ dgp_from_parameters(
 pass one \code{reference_data(kind = "study")} object as the sole source of coefficients,
 SDs, link and citation.}
 
-\item{beta}{Named finite conditional logits, one per column of
+\item{beta}{Named finite conditional logit coefficients, one per column of
 \code{design$X_cells}. Include explicit zeros for absent terms. Name order
 is immaterial. Names alone cannot establish matching contrast coding.}
 
-\item{subj_sd}{Optional numeric scalar (intercept SD) or vector (intercept +
-slope SDs) on the conditional logit scale for subjects.}
-
-\item{item_sd}{Optional numeric scalar (intercept SD) or vector (intercept +
-slope SDs) on the conditional logit scale for items.}
+\item{subj_sd, item_sd}{Participant and item SDs on the conditional logit
+scale. With a design, supply both. For each group, give its intercept SD
+or all SDs in the order of the columns of \code{design$Z_subj_cells} or
+\code{design$Z_item_cells}, respectively, or by name. With a study reference,
+omit these arguments and \code{beta}.}
 
 \item{source}{Optional named list of non-empty strings, for example
 \code{list(doi = "10.1017/S136672892510059X", table = "Table 5")}.
@@ -54,7 +54,8 @@ testlet variance arguments (\code{testlet_sd}, \code{testlet_prob_range},
 
 \item{trial_process}{Optional \code{\link[=trial_process]{trial_process()}} for simulation. With this
 option, inputs and prior checks describe attentive responses at position
-one. Use \code{\link[=predict.glmmplanr_dgp]{predict.glmmplanr_dgp()}} with a schedule for the actual contrast.}
+one. To average over the scheduled trials, supply both a schedule and
+named contrast weights to \code{\link[=predict.glmmplanr_dgp]{predict.glmmplanr_dgp()}}.}
 }
 \value{
 A \code{glmmplanr_dgp} with the supplied coefficients, integrated
@@ -70,7 +71,7 @@ the intercept. A fixed-effect SE is not a random-effect SD. The ordinary
 binomial logit already specifies the response variation. Do not add the
 latent logistic variance as another random effect.
 }
-\section{Parameters arguments}{
+\section{Parameter arguments}{
 
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{dgp_from(from = "parameters", design, beta = NULL, subj_sd = NULL,
@@ -82,6 +83,8 @@ latent logistic variance as another random effect.
 \examples{
 des <- design_crossed(list(mapping = c("one", "two")),
   between_item = "mapping", contrast = "treatment")
+# Table 5 uses earlier global training as the reference. Bilingual code = 1.
+# Multiply the baseline odds by 1.21, then by .57 for the second mapping.
 g <- dgp_from_parameters(des,
   beta = c("(Intercept)" = log(8.50) + log(1.21), mapping2 = log(.57)),
   subj_sd = sqrt(1), item_sd = sqrt(.27),

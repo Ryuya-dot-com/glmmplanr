@@ -22,12 +22,14 @@
 #' @details
 #' The sequential likelihood includes each first response and conditions
 #' each later response on observed history inside the random-effect integral.
-#' Coefficients are shared across participants and items. With no repeated
-#' pairs only fatigue is fitted. Entire participant dropout is supported.
+#' History coefficients are shared across participants and items. With
+#' `adjust = TRUE` and no repeated pairs, only the position effect is fitted.
+#' Participants may drop out before answering any items.
 #' Missing individual responses would require integrating unobserved history
 #' and are rejected. This model assumes a single session without resets.
-#' The previous answer is an association conditional on latent effects.
-#' A correct guess can also be followed by a correct response.
+#' The memory coefficient measures an association conditional on the random
+#' effects and other predictors. An earlier correct answer could be a guess.
+#' Neither this association nor a position effect establishes a causal mechanism.
 #' If a joint score stalls, the native fit restarts once from the final
 #' estimates using the same model and convergence criteria. The restarted
 #' indicator records this for the final model.
@@ -35,7 +37,11 @@
 #' mechanisms.
 #' @return A set of generation and analysis assumptions for the optimizer.
 #' @examples
-#' repetition_process(.3, .1, -.15, .8, half_life = 60)
+#' h <- repetition_process(learning = .3, differential = .1, fatigue = -.15,
+#'                         memory = .8, half_life = 60)
+#' # At a gap of 60 positions, the prior correct versus incorrect contrast
+#' # on the logit scale above the guessing floor is 0.4.
+#' h$memory * 2^(-60 / h$half_life)
 #' @export
 repetition_process <- function(learning, differential, fatigue, memory, half_life,
                                fit_half_life = half_life, adjust = TRUE) {
@@ -64,13 +70,20 @@ repetition_scenarios <- function(history, specs, design) {
 #'
 #' @param design A [design_crossed()] object. Supply order_seed for a new
 #'   within-person permutation on each cycle. Otherwise the order repeats.
+#'   For multiple cycles, leave `position_balance` and `transition_balance`
+#'   at `FALSE` and `max_run` at `NULL`.
 #' @param n_subj,n_item Participant and item counts.
-#' @param repeats Number of cycles, including the first.
+#' @param repeats Number of cycles, including the first. Each cycle repeats the
+#'   same assignments. With `allocation = "crossed"`, a participant can see
+#'   the same item in several conditions within a single cycle.
 #' @return A [generate_design_schedule()] result with scheduled positions
 #'   through all cycles. Use trial_position within participant to present it.
 #' @examples
 #' d <- design_crossed(list(method = c("A", "B")), order_seed = 45)
-#' head(repeated_schedule(d, 12, 8, 3)$trials)
+#' sc <- repeated_schedule(d, 12, 8, 3)
+#' # One learner, eight items, three cycles. Each item keeps its condition.
+#' one <- subset(sc$trials, subj_id == 1, select = c(trial_position, item_id, method))
+#' one[order(one$trial_position), ]
 #' @export
 repeated_schedule <- function(design, n_subj, n_item, repeats) {
   if (uses_box_muller())
@@ -143,14 +156,16 @@ repetition_data <- function(cache, y, keep) {
 #' @param schedule The [repeated_schedule()] used for presentation.
 #' @param responses One row per scheduled trial with schedule_id, trial_id
 #'   and binary y, for example from [score_schedule()]. Rows may be reordered.
-#'   Use NA for all responses of a participant who dropped out.
+#'   Use `NA` for all responses of a participant who dropped out. All retained
+#'   participants must have complete histories.
 #' @param history A [repetition_process()]. Only adjust and fit_half_life
 #'   govern analysis. The generating coefficients are never used as fitted
 #'   coefficients, starting values or offsets.
 #' @return One row with status, validity, initial target coefficient beta and
 #'   standard error se, participant and item correlations with approximate
-#'   interval endpoints, and fitted history coefficients. Use estimates
-#'   only when valid. Unavailable correlations or coefficients are NA.
+#'   interval endpoints, and fitted history coefficients. `valid` refers to
+#'   the fixed effect. Check each correlation and its endpoints separately.
+#'   Unavailable correlations or history coefficients are `NA`.
 #' @examples
 #' d <- design_crossed(list(method = c("A", "B")), order_seed = 45)
 #' g <- calibrate_dgp(d, c(.60,.70), chance = 1/3, subj_sd = c(.8,.32),
@@ -158,9 +173,14 @@ repetition_data <- function(cache, y, keep) {
 #' sp <- specify_target(g, "method", "logit", analysis_re = "maximal")
 #' sc <- repeated_schedule(d, 24, 12, 2)
 #' recorded <- sc$trials[c("trial_id", "schedule_id")]
+#' # Independent mock answers illustrate the data format only. In a study,
+#' # use scored answers collected in the scheduled order.
 #' set.seed(123)
 #' recorded$y <- rbinom(nrow(recorded), 1, .65)
-#' fit_repeated_responses(sp, sc, recorded, repetition_process(.3,.1,-.15,1,24))
+#' h <- repetition_process(learning = .3, differential = .1, fatigue = -.15,
+#'                         memory = 1, half_life = 24)
+#' fit <- fit_repeated_responses(sp, sc, recorded, h)
+#' fit[c("status", "valid", "nobs", "subj_lo", "subj_hi", "item_lo", "item_hi")]
 #' @export
 fit_repeated_responses <- function(spec, schedule, responses, history) {
   correlation_truth(spec)

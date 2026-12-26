@@ -15,8 +15,8 @@
 #'   averages fitted probabilities over both random effects. Each row
 #'   describes a task or format. `item_sd` measures spread across items.
 #'   Calibrating a fixed bank requires individual item difficulties instead.
-#'   The SDs are
-#'   conditional logits with approximate observed-Hessian SEs. Each
+#'   The SDs are on the conditional logit scale. Their approximate SEs
+#'   come from the observed Hessian. Each
 #'   `*_prob_range` list column gives a central 95% interval varying only
 #'   that random intercept at the fitted fixed intercept. These intervals
 #'   exclude binomial noise and are not confidence intervals. The floor is
@@ -105,7 +105,8 @@ check_pilot_cells <- function(ids, design) {
 #'   give unstable estimates. No estimation uncertainty is propagated.
 #' @param trial_process Optional planning assumptions from [trial_process()].
 #' @param data Pilot trial data with binary scores and design factors or cell IDs.
-#' @param response Binary response column name.
+#' @param response Name of a numeric 0/1 or logical response column.
+#'   Rows with missing responses are excluded from the pilot fit.
 #' @param chance Guessing floor for the pilot model.
 #' @inheritParams dgp_from_parameters
 #' @return A calibrated DGP. `dgp_from(from = "pilot")` fits crossed random intercepts.
@@ -122,7 +123,8 @@ check_pilot_cells <- function(ids, design) {
 #' g <- dgp_from_pilot(pilot, d, participant = "id", item = "item",
 #'                     source = list(data = "VerbAgg, first 48 IDs", score = "r2 == Y"))
 #' g$target_cell_probs
-#' # For an existing model, retain the original grouping and coding.
+#' # Fit the same model directly. The two routes should give similar marginal
+#' # probabilities, even if the factor coding differs.
 #' fitted <- lme4::glmer(y ~ situ + (1 | id) + (1 | item),
 #'                       data = pilot, family = stats::binomial())
 #' predict(dgp_from_fit(fitted, d, participant = "id", item = "item"))

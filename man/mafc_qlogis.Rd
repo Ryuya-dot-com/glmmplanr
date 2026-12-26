@@ -3,7 +3,7 @@
 \name{mafc_qlogis}
 \alias{mafc_qlogis}
 \alias{mafc_plogis}
-\title{Modified Logit Link and Inverse Link for m-AFC Tasks}
+\title{Convert Between Guessing-Adjusted Logits and Conditional Probabilities}
 \arguments{
 \item{p}{Numeric vector of probabilities strictly in \verb{(chance, 1)}.}
 
@@ -34,7 +34,7 @@ probability \eqn{P \in (g, 1)} with lower guessing asymptote \eqn{g \in [0, 1)}:
 }
 
 \examples{
-eta <- convert_scale(to = "logit", 0.7, chance = 1/3)
-convert_scale(to = "probability", eta, chance = 1/3)
+eta <- convert_scale(to = "logit", p = 0.7, chance = 1/3)
+convert_scale(to = "probability", eta = eta, chance = 1/3)
 }
 \keyword{internal}

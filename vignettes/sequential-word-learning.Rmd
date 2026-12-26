@@ -50,7 +50,7 @@ The [reference dataset](https://doi.org/10.1017/S1366728926101059) provides rand
 ```{r design}
 library(glmmplanr)
 
-ref <- reference_data(kind = "task", "3afc")
+ref <- reference_data(kind = "task", task = "3afc")
 ref[c("participants", "items", "chance", "subj_sd", "subj_sd_se", "item_sd", "item_sd_se")]
 d <- design_crossed(
   list(method = c("restudy", "retrieval")),
@@ -67,7 +67,7 @@ sp <- specify_target(
 )
 ```
 
-With `position_balance = TRUE`, each complementary pair of learners shares a random item sequence so that both training methods appear equally often at every trial position before any missingness. The data-generating model includes a linear session decline of 0.4 logits and lapse-driven random guessing, while the planned analysis model omits both; the +10 percentage-point input describes attentive accuracy on the first trial.
+With `position_balance = TRUE`, each complementary pair of learners shares a random item sequence so that both training methods appear equally often at every trial position before any missingness. The data-generating model includes a linear session decline of 0.4 logits and lapse-driven random guessing, while the planned analysis model omits both; the 10-point input difference describes attentive accuracy on the first trial. To predict the difference over the sequence, supply both the schedule and named contrast weights to `predict()` as shown below.
 
 ### Checking first-order transitions {#order-checks}
 
@@ -145,7 +145,9 @@ plan$true_target_by_look
 stopifnot(all(plan$boundaries$can_stop))
 ```
 
-In the full 2,048-study validation reported in the validation guide, a fixed 48-learner analysis detected the difference in 94.82% of planned studies, whereas the three-look sequential rule requiring both detection and an adjusted interval width $\le 16$ points at the same look achieved 92.87% joint success (95% Monte Carlo interval 91.67%–93.95%) with a mean sample size of 42.35 learners and a 3.27% null false-positive rate (mean stopping bias +0.43 points relative to the 9.43-point sequence-averaged target). Adding 10% participant dropout and 10% random trial loss reduced joint success to 85.45% and raised mean enrollment to 47.98 learners.
+The validation guide reports 2,048 studies per condition. At a fixed sample of 48 learners, 94.82% of planned studies detected the difference. The sequential rule imposed an additional precision requirement. In 1,902 planned studies, the interval excluded zero and met the width limit at the same look (92.87%, exact 95% Monte Carlo interval 91.67%–93.95%). Mean enrollment was 42.35, and mean bias at stopping was +0.43 points relative to the 9.43-point sequence average.
+
+Under the null, the adjusted interval at stopping excluded zero in 3.27% of studies. This rate measures exclusion alone. A successful stop also requires the width limit. Adding 10% participant dropout and 10% random trial loss reduced joint success to 85.45% and raised mean enrollment to 47.98 learners.
 
 Before collecting data, save the sequential plan object alongside the stimulus list, scoring rules, and prespecified analysis seed, keeping the answer key separate from participant-facing files:
 

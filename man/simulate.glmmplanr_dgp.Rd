@@ -15,7 +15,7 @@
 )
 }
 \arguments{
-\item{object}{A model from \code{\link[=calibrate_dgp]{calibrate_dgp()}}.}
+\item{object}{A model from \code{\link[=calibrate_dgp]{calibrate_dgp()}} or \code{\link[=dgp_from]{dgp_from()}}.}
 
 \item{nsim}{Positive integer number of studies.}
 
@@ -24,7 +24,9 @@ With \code{NULL} the simulation advances the current stream.}
 
 \item{...}{Unused. Name all schedule arguments.}
 
-\item{schedule}{An unchanged schedule from \code{\link[=generate_design_schedule]{generate_design_schedule()}}.}
+\item{schedule}{An unchanged schedule from \code{\link[=generate_design_schedule]{generate_design_schedule()}}.
+Supply either a schedule or both sample counts. The simulations
+share one assignment and draw fresh random effects and responses.}
 
 \item{n_subj, n_item}{Participant and bank counts if no schedule is supplied.}
 }

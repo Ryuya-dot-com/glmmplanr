@@ -249,8 +249,11 @@ check_compatible_saved_plan <- function(result, rerank = FALSE) {
 #' Run Additional Independent Top-Up Replications on Borderline Candidates
 #'
 #' All evaluated scenarios are checked for valid targets before any simulation.
-#' Runs `nsim_extra` new simulations for each `"indeterminate"` design in a
-#' previous search. Each round uses an independent random number stream.
+#' Use `update(object, action = "topup", nsim_extra = ...)` to run new
+#' simulations for each `"indeterminate"` candidate in a saved search.
+#' In a multi-scenario search, only indeterminate candidate-by-scenario
+#' rows receive new simulations. With no such rows, the result is unchanged.
+#' Each round uses a fresh random number stream.
 #'
 #' Repeatedly checking candidates until one passes can increase the chance
 #' of accepting a design that falls short of the target.
@@ -265,7 +268,7 @@ check_compatible_saved_plan <- function(result, rerank = FALSE) {
 #'
 #' @param object The saved result from [optimize_sample_size()].
 #' @param nsim_extra Required. Supply a positive integer number of additional
-#'   replications per borderline candidate.
+#'   replications per indeterminate row.
 #' @param topup_policy How top-up replications are used to update borderline
 #'   candidates:
 #'   * `"independent"` (default): Evaluates each `"indeterminate"` candidate
@@ -277,9 +280,9 @@ check_compatible_saved_plan <- function(result, rerank = FALSE) {
 #'   independent top-up rounds on `"indeterminate"` candidates:
 #'   * `"geometric"` (default): Applies geometric alpha-spending
 #'     (\eqn{\alpha_r = \alpha / 2^{r+1}}) to round \eqn{r} Wilson intervals.
-#'   * `"none"`: Uses unadjusted round-wise Wilson intervals (emits a warning
-#'     because repeated independent testing of `"indeterminate"` candidates
-#'     inflates the overall false-pass rate).
+#'   * `"none"` omits the adjustment across rounds but retains any
+#'     Bonferroni adjustment across decisions. A warning reminds you that
+#'     repeated checks can increase the overall false-pass rate.
 #' @param workers Positive integer. If omitted, the search's worker count
 #'   is reused. Set `workers = 1L` to run sequentially.
 #' @param parallel_backend Parallel backend (`"auto"`, `"mirai"`, `"multicore"`,
@@ -298,7 +301,8 @@ check_compatible_saved_plan <- function(result, rerank = FALSE) {
 #' as.data.frame(initial)[c("n_subj", "n_item", "nsim", "decision_status")]
 #' more <- update(initial, action = "topup", nsim_extra = 40L, workers = 1L,
 #'                verbose = FALSE)
-#' more$verified[c("n_subj", "n_item", "nsim", "decision_status")]
+#' # Each updated row uses the 40 new attempts alone. Check its Wilson level too.
+#' more$verified[c("n_subj", "n_item", "nsim", "mc_conf_level_used", "decision_status")]
 #' @keywords internal
 #' @usage NULL
 #' @section Add simulations to a saved plan:

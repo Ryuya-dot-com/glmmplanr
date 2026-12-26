@@ -27,17 +27,20 @@ factors the levels and contrast matrices from the design. For independent
 slopes, the formula uses \code{cell_id} (the row index in \code{design$cells}) to
 look up each numeric random-slope column separately. \code{family()} supplies
 the planned analysis link and guessing floor. These describe the model
-structure; the planning engine, priors and interval method also affect
-inference. \code{coef()} gives the named conditional DGP coefficients in logits.
+structure. To reproduce the analysis, also match the estimator, priors
+and interval method. \code{coef()} gives the named conditional DGP coefficients in logits.
 }
 \description{
 Use the planned model structure in an analysis of observed responses
 }
 \examples{
 d <- design_crossed(list(learning = c("incidental", "instruction")))
-g <- calibrate_dgp(d, c(.60, .70), chance = 1/3, subj_sd = .8, item_sd = .6)
+g <- calibrate_dgp(d, c(incidental = .60, instruction = .70),
+                   chance = 1/3, subj_sd = .8, item_sd = .6)
 s <- specify_target(g, "learning", analysis_re = "intercept_only")
 print(formula(s), showEnv = FALSE)
 family(s)
+# Compare the conditional logit coefficient with the 10-point marginal gain.
 coef(g)
+predict(g)
 }

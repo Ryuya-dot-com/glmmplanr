@@ -66,24 +66,20 @@ unconfirmed_designs <- function(x) {
 #' After changing the plan, rerun the check and regenerate the text.
 #' A report from [optimize_sample_size()] describes the search.
 #'
-#' Writes an English sample size justification describing the experimental design,
-#' scheduled and expected post-attrition trials, the Pareto trade-off frontier,
-#' percentage-point and conditional logit effects, and estimation failure accounting.
-#' It reports Monte Carlo intervals (Morris et al., 2019) and available sensitivity
-#' results for alternative scenarios and random-slope assumptions. GLMM reports show
-#' event counts alongside their denominators. Fixed and sequential GLMM
-#' reports retain parameter sources and scenario adjustments when supplied.
-#' Coverage uses valid intervals. Detection
-#' and width attainment follow the plan's failure policy. When fits fail, the report
-#' also counts attempts that produced an interval covering the true effect.
-#' For a future meta-analysis it gives the model's level codes, the planned
-#' cell contrast and the scale for its estimate and sampling SE (see [synthesis_effect()]).
+#' A GLMM search report describes the allocation, the expected workload
+#' after attrition and the target on the chosen scale. It summarizes the
+#' available trade-offs and sensitivity analyses. Monte Carlo intervals
+#' describe uncertainty in simulation rates (Morris et al., 2019).
+#'
+#' For a fixed allocation, coverage uses valid intervals. Detection and
+#' width attainment follow the plan's failure policy. Check the counts and
+#' denominators before interpreting high rates. For a future meta-analysis,
+#' see [synthesis_effect()] for the contrast, units and sampling SE.
 #'
 #' For Rasch planning, the report gives the error limits, joint attainment,
 #' number of evaluable studies, and confirmed designs.
-#'   For independent-study meta-analysis plans it reports study sizes, assumed
-#'   cell probabilities and heterogeneity, pooled decision rules, simulation
-#'   denominators and Monte Carlo intervals.
+#' For independent studies, the synthesis report describes study sizes,
+#' planning assumptions, pooled decision rules and simulation uncertainty.
 #' A complete [validate_design_point()] result gives a fixed-design report.
 #' It includes the parameter source, planned and null results, denominators,
 #' and any prespecified limits. For an unconfirmed GLMM search, verified
@@ -105,7 +101,7 @@ unconfirmed_designs <- function(x) {
 #' example("optimize_sample_size", package = "glmmplanr", local = environment(), echo = FALSE)
 #' # Check the assumed gain, simulation counts and uncertainty before quoting.
 #' report_plan(plan)
-#' # Report the separate validation decision for the chosen allocation too.
+#' # For an independent check and its report, see example("validate_design_point").
 #' @export
 report_plan <- function(x, print_output = TRUE) {
   if (!rlang::is_bool(print_output)) {
@@ -241,7 +237,7 @@ report_plan <- function(x, print_output = TRUE) {
   if (!is.null(x$pareto_frontier) && nrow(x$pareto_frontier) > 1L && isTRUE(x$feasible)) {
     pf <- x$pareto_frontier
     pf_pairs <- paste(sprintf("%d participants x %d items", pf$n_subj, pf$n_item), collapse = "; ")
-    pareto_txt <- sprintf(" Non-dominated Pareto-efficient alternatives along the target contour included: %s.", pf_pairs)
+    pareto_txt <- sprintf(" The non-dominated pairs that met the search target were %s.", pf_pairs)
   }
 
   sens_txt <- ""
@@ -351,7 +347,7 @@ report_plan <- function(x, print_output = TRUE) {
     sprintf(" Conditional power among valid fits was %s.", fmt_pct_or_na(opt$conditional_power))
   } else ""
   mc_clause <- sprintf(
-    "Monte Carlo decision status (Morris et al., 2019, %s Wilson CI) was `%s`. %s. Valid fits accounted for %.1f%% of simulations (%s).%s",
+    "Monte Carlo decision status (Morris et al., 2019, %s Wilson CI) was `%s`. For this pair, %s. Valid fits accounted for %.1f%% of simulations (%s).%s",
     opt_mc_str, toupper(opt$decision_status), crit_att, opt$valid_rate * 100, sing_clause, conditional)
 
   sched_clause <- if (!is.null(x$robust) && isTRUE(x$robust$schedules_differ)) {
@@ -381,7 +377,7 @@ report_plan <- function(x, print_output = TRUE) {
       fmt_re_sds(dgp$tau_item)
     ),
     sprintf(
-      "Targeting %s under `%s` failure accounting (`%s` engine, `%s` search, `prefer = \"%s\"`, %d verification simulations), the selected design meeting the target was N_subj = %d participants and N_item = %d items (%s; %s). %s Mean interval width for the %s %s was %.2f percentage points. Mean interval width for the conditional coefficient was %.3f logit. %s = %s.%s%s%s\n",
+      "Targeting %s under `%s` failure accounting (`%s` engine, `%s` search, `prefer = \"%s\"`, %d verification simulations), the selected design meeting the target was N_subj = %d participants and N_item = %d items (%s; %s). %s Mean interval width for the %s %s was %.2f percentage points. Mean interval width for the conditional coefficient was %.3f logit. Estimated %s was %s.%s%s%s\n",
       crit, sp$failure_policy, sp$engine, x$search_meta$method, x$prefer, opt$nsim,
       opt$n_subj, opt$n_item,
       sched_clause,

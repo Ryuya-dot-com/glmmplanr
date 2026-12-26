@@ -33,11 +33,12 @@ multiples and can exceed your budget. For example, 47 can become 48.}
 rules apply. With two lists, \code{c(12, 23)} allows at most 22 items.
 Check the actual pairs in \code{verified} before choosing a design.}
 
-\item{prefer}{Selection rule for choosing the primary recommended design from
-among non-dominated Pareto-optimal \verb{(N_subj, N_item)} pairs:
+\item{prefer}{Rule for ranking allocations that pass the search criteria.
 \itemize{
-\item \code{"balanced"} (default): Knee/elbow of the feasible contour minimizing
-normalized distance from \verb{(min_subj, min_item)}.
+\item \code{"balanced"} (default) minimizes the root mean square of the normalized
+participant and item counts plus 0.01 times the normalized number of
+scheduled trials. Counts are scaled from zero to one over the search
+grid. The trial count uses the maximum across scenarios.
 \item \code{"fewer_subj"}: Minimizes participant count \code{N_subj} first, then \code{N_item}.
 \item \code{"fewer_items"}: Minimizes stimulus/item count \code{N_item} first, then \code{N_subj}.
 \item \code{"fewer_trials"}: Minimizes scheduled total trials (\code{N_trials_scheduled}).
@@ -47,9 +48,12 @@ comparing maximum and mean trial counts across scenarios.
 
 \item{scenarios}{Optional named list of \code{"glmmplanr_dgp"} objects (e.g., from
 \code{\link[=scenario_dgps]{scenario_dgps()}}) for \strong{robust multi-scenario
-planning}. When supplied, identifies both the standard-scenario design and
-the all-scenario robust design along with the sample-size increments
-(\code{+delta_subj}, \code{+delta_item}, \code{+delta_trials}).
+planning}. The \code{robust} component compares the design selected across
+all scenarios with the one selected for the reference scenario alone.
+The differences (\code{delta_subj}, \code{delta_item}, \code{delta_trials}) subtract the
+reference design's counts and can be negative. They are missing if
+either search has no passing design. If schedules differ by scenario,
+\code{delta_trials} is missing even when both designs pass.
 Only the supplied scenarios constrain list balance and bank size. The
 search uses their common multiples and the largest required bank minimum.
 On \code{surface}, scheduled and expected trial counts are the respective maxima
@@ -60,14 +64,18 @@ For nonzero effects, the comparison reports the lowest power. For all-zero
 effects it reports the highest Type I error rate. With both kinds of effect,
 use \code{as_gt(plan, "robust")} to inspect rates separately.}
 
-\item{standard_scenario}{Optional character name selecting the reference
-\code{"standard"} scenario inside \code{scenarios}.}
+\item{standard_scenario}{Optional name of the reference scenario.
+By default the search uses \code{"standard"} if present. Otherwise it orders
+scenarios by absolute probability contrast and takes the middle one
+(the lower middle one for an even number of scenarios).}
 
 \item{method}{Use \code{"grid"} or \code{"surrogate_gp"}. The default is grid search
 for exact pairs and surrogate search for ranges.}
 
-\item{nsim_final}{Number of Monte Carlo simulations per candidate Pareto
-design during verification (default \code{1000L}).}
+\item{nsim_final}{Planned verification simulations per candidate and
+scenario (default \code{1000L}), before any top-up. With early stopping,
+some candidates may use fewer attempts. Check \code{nsim} in \code{verified}
+or in \code{robust$scenario_evaluations} for a multi-scenario search.}
 
 \item{workers}{Integer number of parallel workers (default \code{1L}).}
 
@@ -87,8 +95,9 @@ backend settings (\code{n_eval_init}, \code{n_eval_adapt}, \code{nsim_init}, \co
 
 \item{allocations}{Optional two-column data frame with one exact
 \code{n_subj} and \code{n_item} pair per row. Omit both ranges for this mode.
-All pairs are checked and evaluated by grid search, without rounding
-or adding combinations. Inspect counts with \code{summary(design, allocations = pairs)}.}
+Grid search checks each pair and evaluates those that meet the
+schedule and target requirements. It neither rounds counts nor adds
+combinations. Inspect counts with \code{summary(design, allocations = pairs)}.}
 }
 \value{
 An S3 object of class \code{"glmmplanr_result"}. A search candidate must
@@ -96,7 +105,8 @@ reach \code{decision_status == "pass"} in every requested scenario. This checks
 the search criterion only. Use \code{\link[=validate_design_point]{validate_design_point()}} with a fresh seed
 and prespecified limits before choosing a design.
 If \code{feasible} is false, \code{optimal} identifies a diagnostic candidate and
-\code{optimal_high_confidence} is null. \code{verified_pareto} contains confirmed designs.
+\code{optimal_high_confidence} is \code{NULL}. The \code{verified_pareto} table contains
+non-dominated pairs that passed the search.
 \code{verified} includes the response-pattern diagnostics of \code{\link[=evaluate_design_point]{evaluate_design_point()}}.
 When pooling with a saved plan that omits response-pattern counts,
 \code{pattern_nsim} counts only diagnosed replications.

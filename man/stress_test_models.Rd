@@ -2,7 +2,7 @@
 % Please edit documentation in R/engines.R
 \name{stress_test_models}
 \alias{stress_test_models}
-\title{Compare Analysis Models for Data with Correlated Random Effects}
+\title{Compare Four Analyses of the Same Simulated Binary Responses}
 \usage{
 stress_test_models(
   dgp,
@@ -26,24 +26,33 @@ stress_test_models(
 
 \item{nsim}{Number of Monte Carlo replications.}
 
-\item{include_null}{Logical; if \code{TRUE} (default), also evaluates empirical
-Type I error when the focal conditional effect is zeroed out while keeping
-all maximal random slopes active.}
+\item{include_null}{If \code{TRUE} (default), estimate Type I error in a
+separate set of simulations with the focal coefficient set to zero
+and the random-effect distribution unchanged.}
 
 \item{alpha}{Significance level (default \code{0.05}).}
 
 \item{seed}{Integer RNG seed (default \code{2026L}).}
 }
 \value{
-A \code{data.frame} of class \code{"glmmplanr_stress_test"}. At a zero
-planned effect, \code{power} and \code{conditional_power} describe false positives
-under the planned input. \code{type1_error} uses a separate null simulation.
+A \code{data.frame} of class \code{"glmmplanr_stress_test"}, one row per
+analysis. Under the planned effect, \code{power} counts detections among all
+attempts, \code{valid_rate} is the fraction with valid fits, and
+\code{conditional_power} and \code{coverage} use valid fits. At a zero planned
+effect both detection rates describe false positives. Singular fits
+are flagged without switching models. The \code{type1_error} column uses
+all attempts in the separate null simulation and is missing when
+\code{include_null = FALSE}. Failed fits count as non-detections in both
+all-attempt rates. Check null fit validity separately with
+\code{\link[=validate_design_point]{validate_design_point()}} before interpreting a low false-positive rate.
 }
 \description{
-Generates paired datasets from the maximal correlated data-generating process
-(optionally under a null focal effect to inspect Type I error inflation) and
-compares competing analysis strategies side by side on the logit scale.
-Use \code{\link[=validate_design_point]{validate_design_point()}} to validate the actual target and analysis.
+Simulate from the supplied model, retaining its random slopes and
+correlations. Each analysis uses the same simulated responses within a
+replication. Compare three maximum likelihood fits (maximal, uncorrelated
+slopes and intercepts only) with a regularized maximal Laplace fit.
+The target is a conditional logit coefficient. Use \code{\link[=validate_design_point]{validate_design_point()}}
+to check a probability contrast or a different analysis policy.
 }
 \examples{
 des <- design_crossed(list(learning = c("incidental", "instruction")),

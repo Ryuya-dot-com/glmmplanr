@@ -29,8 +29,9 @@ replay_sequential_study(
 \code{trial_position} for additional checks.
 Include one row per scheduled trial through this look, using NA for
 missing outcomes. Use the same seed and unchanged earlier responses at
-later looks. The function replays earlier decisions and stops at the
-first stopping boundary.}
+later looks. Each call reconstructs earlier decisions from the supplied
+records and stops at the first terminal decision. Save previous records
+yourself to check for changes between calls.}
 
 \item{seed}{Prespecified analysis seed. Keep the same seed at every look.}
 
@@ -77,8 +78,8 @@ first <- subset(trial$responses, first_look == 1L,
                 select = c(schedule_id, trial_id, y))
 decision <- analyze_sequential_look(plan, look = 1L, responses = first,
                                     seed = trial$analysis_seed)
-decision[c("look", "decision")]
-# Replaying the same responses and seed should recover the first decision.
-trial$history[1L, c("look", "decision")]
-# For a later look, include earlier rows unchanged and obey the stopping rule.
+decision[c("look", "n_used", "estimate", "lower", "upper", "decision")]
+# The same responses and seed should recover the first decision.
+stopifnot(identical(decision$decision, trial$history$decision[1L]))
+# Collect another wave only after "continue". Keep all earlier rows unchanged.
 }

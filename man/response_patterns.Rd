@@ -32,10 +32,12 @@ estimation. See \code{\link[=specify_target]{specify_target()}} for that case an
 }
 \examples{
 counts <- response_patterns(
-  y = c(1, 1, 0, NA), participant = factor(c("A", "A", "B", "C")),
+  y = c(1, 1, 0, NA),
+  participant = factor(c("A", "A", "B", "C"), levels = c("A", "B", "C", "D")),
   item = c("easy", "other", "hard", "hard")
 )
 counts
-# B answered incorrectly. C gave no observed answer.
+# B answered incorrectly. C has a missing response and D has no rows.
+# Supplying all planned levels retains both C and D as unobserved.
 # For "hard", only one answer contributes to n_observed.
 }

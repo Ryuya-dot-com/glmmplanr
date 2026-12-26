@@ -7,9 +7,9 @@
 #' zero. Item difficulty is the negative sum of the fixed and item intercepts.
 #'
 #' @param dgp A [calibrate_dgp()] model with `chance = 0`, no experimental
-#'   factors, and participant and item intercepts. Each replication draws a
-#'   new sample of both populations. Partial presentation uses the design's
-#'   fixed allocation seed. Missingness is drawn anew.
+#'   factors, testlets or trial process, and participant and item intercepts.
+#'   Each replication draws new samples from both populations and generates
+#'   missingness anew. Partial presentation uses the design's allocation seed.
 #' @param designs Data frame with integer `n_subj` and `n_item` columns, each
 #'   at least two. Use `expand.grid()` for a rectangular grid or supply pairs.
 #'   Distinct pairs are evaluated in ascending participant and item order.
@@ -23,13 +23,13 @@
 #'   tolerances are in squared logits. The other tolerances are in logits.
 #' @param assurance Required probability that a study meets its tolerance(s).
 #' @param nsim Number of independent studies per design.
-#' @param seed Integer master simulation seed.
+#' @param seed Nonnegative integer master simulation seed.
 #' @param mc_conf_level Pointwise confidence level of Wilson Monte Carlo intervals.
 #' @param engine Estimation backend: `"cpp_laplace"` (default; native C++
 #'   Laplace / Empirical Bayes solver) or `"lme4"` (`lme4::glmer()` with
 #'   `"bobyqa"`). Specify `"lme4"` to reproduce earlier runs using that engine.
-#' @param workers Integer number of parallel workers (default `1L`). Results are
-#'   strictly worker-invariant via per-replication L'Ecuyer-CMRG substreams.
+#' @param workers Number of parallel workers (default `1L`). Each replication
+#'   uses its own L'Ecuyer-CMRG substream regardless of the worker count.
 #' @param parallel_backend Parallel backend (`"auto"`, `"mirai"`, `"multicore"`,
 #'   or `"sequential"`).
 #' @param verbose Logical; display live progress bar with ETA (default `FALSE`).
@@ -49,6 +49,7 @@
 #'   assurance denominator. Converged singular fits are included. Joint success
 #'   requires every selected tolerance to be met in the same replication.
 #'   A pass requires the lower Monte Carlo bound to reach `assurance`.
+#'   These bounds are pointwise. Confirm a selected design with a fresh seed.
 #'   When `ability` is required, all recruits must be scored. If the probability
 #'   of retaining everyone, `(1 - participant_dropout)^n_subj`, is below
 #'   `assurance`, the ability and joint decisions fail regardless of the
@@ -57,8 +58,10 @@
 #' design <- design_crossed(list(), allocation = "crossed")
 #' dgp <- calibrate_dgp(design, 0.65, subj_sd = 0.8, item_sd = 0.6)
 #' plan <- plan_rasch(bank = "sampled", dgp, data.frame(n_subj = 48, n_item = 12),
-#'                              c(difficulty = 0.30), nsim = 4)
-#' as.data.frame(plan)
+#'                    c(difficulty = 0.30), nsim = 4)
+#' # Count studies whose difficulty RMSE is at most 0.30 logits. Even four
+#' # successes cannot establish 80% assurance at the default confidence level.
+#' as.data.frame(plan)[c("target", "n_met", "nsim", "mc_lo", "mc_hi", "decision")]
 #' @keywords internal
 #' @usage NULL
 #' @section Sampled arguments:
@@ -521,34 +524,34 @@ rasch_recovery_errors <- function(draw, dgp, control = NULL, engine = "cpp_lapla
 #'   `ability` is the within-study RMSE across all recruited examinees.
 #'   `person_sd` and `person_variance` are absolute errors on their respective scales.
 #'   `difficulty` is the bank-wide RMSE across all `length(item_difficulties)`
-#'   items; `difficulty_max_abs_error` is the worst-item absolute error across
+#'   items. `difficulty_max_abs_error` is the worst-item absolute error across
 #'   the bank.
 #' @param person_sd Nonnegative numeric population SD of examinee ability
 #'   \eqn{\theta_i \sim N(0, \sigma_p^2)} (default `0.8`).
 #' @param items_per_subject Optional integer number of distinct items assigned
 #'   per examinee for incomplete-block / matrix-sampling designs (`NULL` = full
 #'   crossing).
-#' @param item_seed Positive integer seed governing deterministic incomplete
-#'   item-block assignment (default `1L`).
+#' @param item_seed Integer seed for partial presentation (default `1L`). The
+#'   assignment stays fixed across replications at a given sample size.
 #' @param attrition Trial-level random missingness rate in `[0, 0.9)` (default `0`).
 #' @param participant_dropout Participant-level dropout rate in `[0, 1)` (default `0`).
-#' @param method Calibration model:
-#'   * `"fixed_item"` (default): Marginal Maximum Likelihood with fixed item
-#'     parameters identified by centering person abilities at mean zero
-#'     (`constraint = "cases"`). Requires at least one participant with two or
-#'     more observed responses on estimable (non-constant) items so the free
-#'     person ability variance is identifiable from the data. Items with 0% or
-#'     100% observed correct responses have no finite fixed-item MLE
-#'     (`NA_real_`), rendering bank-wide difficulty targets unevaluable (counted
-#'     as misses in the `nsim` assurance denominator).
-#'   * `"random_item"`: Crossed random-intercept GLMM (`y ~ 1 + (1 | subj) + (1 | item)`),
-#'     estimating person and item effects by empirical Bayes conditional modes.
-#'     Requires at least two observed participants, two observed items, at least
-#'     one participant with two or more observed responses, and at least one
-#'     item with two or more observed responses so person and item variances are
-#'     identifiable. When the fit succeeds, an administered item with zero
-#'     correct or zero incorrect responses receives a finite difficulty.
-#'     Shrinkage toward the bank mean can be substantial for extreme items.
+#' @param method Calibration model. The following checks are necessary for the
+#'   respective fits. Passing them does not guarantee finite variance estimates.
+#'   * `"fixed_item"` (default) estimates fixed difficulties by marginal maximum
+#'     likelihood with mean ability set to zero. At least two examinees must
+#'     answer items with both response categories, and at least one examinee
+#'     must answer two such items. A constant item has no finite fixed-item
+#'     estimate. Its missing difficulty makes bank-wide targets unevaluable.
+#'     Even when both items vary, a complete two-item bank can have no finite
+#'     variance estimate. If everyone who answers one item correctly also
+#'     answers the other correctly, the built-in MML fit reports
+#'     `unbounded learner variance`.
+#'   * `"random_item"` fits a crossed random-intercept GLMM
+#'     (`y ~ 1 + (1 | subj) + (1 | item)`) and uses empirical Bayes conditional
+#'     modes. At least two examinees and two items must be observed. At least
+#'     one examinee must answer two items and at least one item must have two
+#'     respondents. A successful fit gives a finite difficulty for a constant
+#'     observed item. Shrinkage can be substantial for extreme items.
 #' @param engine Estimation engine: `"auto"` (default; selects `"mml"` for
 #'   `method = "fixed_item"` and `"cpp_laplace"` for `method = "random_item"`),
 #'   `"mml"` (built-in MML-EM with quadrature refinement, safeguarded
@@ -558,9 +561,9 @@ rasch_recovery_errors <- function(draw, dgp, control = NULL, engine = "cpp_lapla
 #'   tolerance(s) (default `0.80`).
 #' @param nsim Number of independent calibration studies per candidate `n_subj`
 #'   (default `200L`).
-#' @param seed Integer master simulation seed (default `2026L`).
-#' @param mc_conf_level Confidence level for Wilson Monte Carlo intervals
-#'   (default `0.95`).
+#' @param seed Nonnegative integer master simulation seed (default `2026L`).
+#' @param mc_conf_level Confidence level for pointwise Wilson Monte Carlo
+#'   intervals (default `0.95`). Confirm a selected design with a fresh seed.
 #' @param workers Integer number of parallel workers (default `1L`).
 #' @param parallel_backend Parallel backend (`"auto"`, `"mirai"`, `"multicore"`,
 #'   or `"sequential"`).
@@ -575,12 +578,15 @@ rasch_recovery_errors <- function(draw, dgp, control = NULL, engine = "cpp_lapla
 #'     A fit without an error (`n_valid_fit`) can lack some item estimates.
 #'     The joint row counts studies meeting all limits (`n_met`) out of
 #'     all simulated studies (`nsim`), including unevaluable studies as misses.
-#'   * `recommended_n_subj`: Smallest candidate `n_subj` achieving `PASS` on
-#'     `target == "joint"` (`NA_integer_` if none pass).
+#'     A pass requires the lower bound to reach `assurance`. The `rmse` column
+#'     summarizes evaluable studies by the root mean square of their errors.
+#'   * `recommended_n_subj` gives the smallest tested `n_subj` with decision
+#'     `"pass"` for `target == "joint"` (`NA_integer_` if none pass).
 #'   * `item_summary`: Per-item `item_id`, `item_name` (preserving names from
 #'     `item_difficulties` when supplied, otherwise character item indices),
-#'     bias, RMSE, MAE, finite-estimate count, and all-zero / all-one counts
-#'     across replications at each `n_subj`. `n_scheduled` and `component`
+#'     bias, RMSE, MAE, finite-estimate count, and all-zero and all-one counts
+#'     at each `n_subj`. Item errors use only finite estimates for that item.
+#'     `n_scheduled` and `component`
 #'     describe the pre-missingness schedule (see [generate_design_schedule()]).
 #'   * `replications`: Replication-level error and diagnostic table.
 #'   * `item_difficulties`: True item difficulties (retaining input names when supplied).
@@ -595,7 +601,10 @@ rasch_recovery_errors <- function(draw, dgp, control = NULL, engine = "cpp_lapla
 #'   method = "fixed_item",
 #'   nsim = 10L
 #' )
-#' summary(fb)
+#' # Read the joint row for both limits together. Even 10 successes in 10
+#' # studies give a lower 95% Wilson bound of about 0.72, below 0.80.
+#' subset(summary(fb), target == "joint",
+#'        select = c(n_subj, n_met, nsim, mc_lo, mc_hi, decision))
 #' @keywords internal
 #' @usage NULL
 #' @section Fixed arguments:

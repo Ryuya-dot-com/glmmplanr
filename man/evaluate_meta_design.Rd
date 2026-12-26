@@ -18,7 +18,7 @@ the output. Partial layouts condition on the design's item seed.}
 \item{tau}{Between-study SD of the focal \strong{conditional logit coefficient},
 even when pooling probability differences. All other coefficients and
 random-effect distributions are held fixed. A new coefficient is drawn
-independently in each study and replication.}
+from a normal distribution independently in each study and replication.}
 
 \item{nsim}{Number of outer replications per condition.}
 
@@ -36,6 +36,9 @@ will pool available valid studies.}
 A list with the two-stage \code{summary}, pooled \code{replications} with usable
 study counts and failure messages, normalized study sizes and scheduled
 trial burdens (\code{studies}), the primary-study \code{effect}, and the settings.
+\code{effect$assumed_value} applies at the central coefficient. On probability
+scales this can differ from \code{summary$true_mean} when \code{tau} is positive.
+Pooled \code{tau2} estimates variance in squared units of the reported effect.
 \code{\link[=report_plan]{report_plan()}} describes the protocol, assumptions, study allocations,
 thresholds and results from the saved object.
 Use \code{plot(x, compare = list(Alternative = y))} to compare saved candidates.
@@ -45,22 +48,25 @@ Each row represents a new study drawing its own participants and items from
 the same populations. Each replication fits the planned primary-study models
 and pools their estimates using random-effects REML and a Knapp-Hartung
 interval from the suggested package \strong{metafor}. The supported response
-model uses an ordinary logistic link (\code{chance = 0}). Shared item banks
-require a different dependence model.
+model uses an ordinary logistic link (\code{chance = 0}) without a trial process.
+Shared item banks require a different dependence model.
 }
 \details{
 The superpopulation target is the mean true study effect, weighting
 studies equally in the generating population. For probability effects we
 integrate over study heterogeneity as well as the specified within-study
 target population. The inverse-variance analysis can deviate from this
-target when a study's precision depends on its effect. Coverage assesses
-this discrepancy. The null retains \code{tau} and calibrates the population
-mean to zero on the target scale. It is omitted when zero is unattainable.
+target when a study's precision depends on its effect. Coverage records
+how often the pooled interval contains the population mean. The null
+retains \code{tau} and calibrates this mean to zero on the target scale.
+The null condition is omitted when zero is unattainable.
 
 Detection is two-sided zero exclusion, and equals the Type I error rate
 under the null. Widths are full interval widths in the specified units.
 Detection, width, joint and ROPE attainment follow the specification's
-failure policy. Coverage and mean width use successful syntheses.
+failure policy. With \code{"effective"}, unsuccessful syntheses count as
+misses. With \code{"conditional"}, only successful syntheses contribute to
+those rates. Coverage and mean width always use successful syntheses.
 Wilson intervals quantify Monte Carlo uncertainty. Decision status
 applies only to the planned condition and is pointwise for this design.
 If the population mean is zero, detection measures Type I error even
@@ -82,7 +88,11 @@ dgp <- calibrate_dgp(des, c(.45, .55), subj_sd = .4, item_sd = .3)
 spec <- specify_target(dgp, "condition", scale = "pp", prob_se_method = "joint_delta")
 if (requireNamespace("metafor", quietly = TRUE)) {
   studies <- data.frame(n_subj = c(24, 32, 40), n_item = c(12, 16, 16))
-  evaluate_design(type = "meta", spec, studies, tau = .15, nsim = 2)$summary
+  # Two draws per condition illustrate the distinction between the central
+  # study (10 percentage points) and the mean over heterogeneous studies.
+  pool <- evaluate_design(type = "meta", spec, studies, tau = .15, nsim = 2)
+  print(pool$effect$assumed_value)
+  pool$summary[c("condition", "true_mean", "nsim", "n_valid", "mean_width")]
 }
 }
 \keyword{internal}

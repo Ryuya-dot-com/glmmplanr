@@ -217,13 +217,22 @@ null_target_spec <- function(spec) {
 #'
 #' @details
 #' Evaluates the complete analysis specified by `spec` under the planned
-#' effect and a null on the same target scale, using disjoint random streams.
-#' On the probability scale the null shifts cell logits along the supplied
-#' contrast until its probability difference is zero, holding the covariance
-#' structure fixed. On the logit scale it sets the focal coefficient to zero.
+#' effect and, where available, a zero null on the same target scale, using
+#' disjoint random streams. For a probability target the null shifts the
+#' latent cell logits along the contrast weights until the weighted sum of
+#' probabilities is zero, holding the covariance structure fixed. For a logit
+#' target it sets the focal coefficient to zero. If the analysis fits an
+#' ordinary logit despite a positive guessing floor, the generating coefficient
+#' need not equal the fitted model's target. For that logit target, the
+#' overall decision cannot be `meets_limits`.
+#'
+#' The default failure policy counts failed fits as non-detections in both
+#' conditions. This can lower both estimated power and false positives.
+#' Under the conditional policy, detection uses only valid fits. Coverage
+#' always uses valid fits. Inspect validity in each condition.
 #' For partial item presentation (`items_per_subject`), validation conditions
 #' on the fixed schedule determined by `design$item_seed` while drawing fresh
-#' participant/item effects, missingness, and responses; evaluate multiple
+#' participant and item effects, missingness and responses. Evaluate multiple
 #' `item_seed` values if item assignment will be re-randomized at execution.
 #'
 #' Use `summary(spec, nsim = 500)` to inspect the amount of work before
@@ -231,8 +240,10 @@ null_target_spec <- function(spec) {
 #' A checkpoint resumes the prespecified check with the original seed and
 #' limits. It cannot increase the budget or provide independent confirmation.
 #' @inheritParams evaluate_design_point
+#' @param nsim Number of simulated studies **per condition**. A design
+#'   with a null and a planned condition uses `2 * nsim` studies.
 #' @param seed Integer seed for fixed-size validation. Use a fresh seed for
-#'   each independent confirmation. Validation now uses alternating null and
+#'   each independent confirmation. Validation uses alternating null and
 #'   planned substreams of the initial stream, separate from search streams.
 #'   Reusing a validation seed repeats the same simulation sequence.
 #' @param true_target Optional numeric vector on `spec$scale` giving known true
@@ -245,14 +256,15 @@ null_target_spec <- function(spec) {
 #'   limits. Supply `min_valid_rate` (observed valid fraction in every
 #'   condition), `min_coverage` (planned coverage lower bound among valid
 #'   intervals), and, when a null exists, `max_null_detection` (upper bound
-#'   on null detection under the specified failure policy). All are
-#'   proportions. Omit the last entry for an absolute probability. These
-#'   additional checks do not change the planned criterion or simulation.
+#'   on null detection under the specified failure policy). Use positive
+#'   proportions with `max_null_detection` strictly below one. Omit that
+#'   entry whenever no usable zero null exists. These checks leave the
+#'   planned criterion and simulation unchanged.
 #' @return A data frame of class `glmmplanr_validation` with two rows
-#'   (`"null"` and `"planned"`) for contrasts with an attainable zero null
-#'   or logit targets, or one `"planned"` row when no zero null exists on the
-#'   probability scale (e.g., an absolute probability target or asymmetric
-#'   weights under nonzero guessing), including the true target, planned
+#'   (`"null"` and `"planned"`) for logit targets and probability contrasts
+#'   with a usable zero null. Only the `"planned"` row is returned for an
+#'   absolute probability or any other probability target without a usable
+#'   zero null. The columns include the true target, planned
 #'   `decision_status` under the same denominator and criterion as
 #'   [optimize_sample_size()], and the valid-fit count (`n_valid`).
 #'   Read `detection` as the false positive rate under a verified zero
@@ -266,7 +278,9 @@ null_target_spec <- function(spec) {
 #'   has no power-based decision. Read its detection rate as Type I error.
 #'   If the planned truth is unknown, detection is descriptive and power-based
 #'   decisions are missing.
-#'   Each rate has Wilson Monte Carlo bounds ending in `_lo` and `_hi`.
+#'   Detection, coverage and attainment rates have pointwise Wilson Monte
+#'   Carlo bounds ending in `_lo` and `_hi`. The validity check uses the
+#'   observed fraction `valid_rate` directly.
 #'   Without a width limit, width and joint attainment are unavailable.
 #'   Coverage can still be evaluated when the true target is known.
 #'   Response-pattern, singularity and refit counts follow [evaluate_design_point()].

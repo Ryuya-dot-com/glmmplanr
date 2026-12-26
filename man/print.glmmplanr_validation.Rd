@@ -9,7 +9,8 @@
 \arguments{
 \item{x}{A complete result of \code{\link[=validate_design_point]{validate_design_point()}}.}
 
-\item{...}{Extra arguments for the detailed data frame.}
+\item{...}{Extra arguments to print the data frame. These require
+\code{details = TRUE}.}
 
 \item{details}{Print the original rows after the decision.}
 }
@@ -18,7 +19,8 @@ The original result invisibly. A subset or changed result
 is displayed as a table without a decision.
 }
 \description{
-Print the Overall Decision for an Independent Check
+Display the study target, overall decision and reasons for unresolved or
+failed checks. Use \code{print(x, details = TRUE)} to inspect each condition.
 }
 \details{
 Read \code{summary(x)$decision} on the original object. For a smaller

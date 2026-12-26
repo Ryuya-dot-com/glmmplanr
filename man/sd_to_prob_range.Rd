@@ -2,11 +2,13 @@
 % Please edit documentation in R/utils_math.R
 \name{sd_to_prob_range}
 \alias{sd_to_prob_range}
-\title{Convert Random-Effect SD Back to Conditional Probability Interval}
+\title{Convert a Random-Intercept SD to a Central Probability Range}
 \arguments{
-\item{sd}{Positive numeric standard deviation on the conditional logit scale.}
+\item{sd}{Nonnegative standard deviation on the conditional logit scale.}
 
-\item{intercept}{Conditional logit mean at reference condition (default \code{0}).}
+\item{intercept}{Linear predictor when this random effect is zero.
+With a guessing floor of one third, the default \code{0} gives a median
+response probability of two thirds.}
 
 \item{chance}{Guessing probability \eqn{g \in [0, 1)} (default \code{0}).}
 
@@ -16,7 +18,9 @@
 Numeric vector \code{c(low, high)} of response probabilities.
 }
 \description{
-Convert Random-Effect SD Back to Conditional Probability Interval
+Hold the other model terms fixed. Transform the central interval of
+one normal random intercept into response probabilities. With zero SD
+both endpoints equal the probability at \code{intercept}.
 }
 \section{Range arguments}{
 

@@ -55,8 +55,8 @@ Its print method displays the tables and, interactively, the plot.
 In \code{cell_diagnostics}, \code{quad_prob} averages over the random effects and
 \code{conditional_prob} gives the response probability with all random effects
 set to zero. Both include the specified guessing floor.
-The plot uses \code{\link[ggplot2:theme_bw]{ggplot2::theme_bw()}}. Add \code{\link[ggplot2:labs]{ggplot2::labs()}} to supply
-your own title or caption.
+The plot uses \code{\link[ggplot2:theme_bw]{ggplot2::theme_bw()}}. The dashed line marks the target
+marginal probability. A dotted line marks a positive guessing floor.
 \code{summary(dgp)} returns the diagnostic tables without drawing new values.
 \code{plot(dgp)} returns the prior-predictive plot. \code{plot(check)} retrieves
 the figure already stored in a diagnostic created with \code{plot = TRUE}.
@@ -66,6 +66,11 @@ Compare the intended and implied average probabilities in each condition.
 Inspect the corresponding conditional coefficients and how much they
 differ from converting the probabilities directly to logits. Use the
 plot to see how response probabilities vary across participants and items.
+The draws vary the random effects at fixed model parameters. Their
+quantiles describe heterogeneity, not uncertainty about the mean.
+For a model calibrated with \code{\link[=trial_process]{trial_process()}}, these checks describe
+attentive responses on the first trial. See \code{\link[=trial_process]{trial_process()}} for a
+contrast averaged over the schedule.
 }
 \examples{
 des <- design_crossed(list(learning = c("incidental", "instruction")),

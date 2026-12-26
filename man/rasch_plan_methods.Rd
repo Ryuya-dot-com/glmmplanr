@@ -37,7 +37,8 @@ item-level errors and finite-estimate counts in a fixed bank.}
 \item{target}{Name of a recovery target, or \code{"joint"} for all tolerances in
 the same replication. Applies to the default plot.}
 
-\item{metric}{Error measure for the item plot, in logits.}
+\item{metric}{Error measure for the item plot, in logits. A positive bias
+means that the estimated difficulty is too high on average.}
 
 \item{show_annotations}{Logical; show automatic titles, subtitles and
 captions (default \code{FALSE}). Axis labels, legends, facets, and data labels
@@ -48,14 +49,18 @@ remain visible.}
 one row per candidate and target. \code{print()} returns the plan invisibly.
 \code{plot()} returns an editable ggplot. Item errors use finite estimates
 only. The count panel retains every item, including those with no estimate.
-Figures use \code{\link[ggplot2:theme_bw]{ggplot2::theme_bw()}}. Add \code{\link[ggplot2:labs]{ggplot2::labs()}} to supply your
-own title or caption.
+Figures use \code{\link[ggplot2:theme_bw]{ggplot2::theme_bw()}}. The default fixed-bank plot shows
+pointwise Wilson intervals for attainment across all attempted studies.
 }
 \description{
 Inspect and plot Rasch planning results
 }
 \examples{
-bank <- plan_rasch(bank = "fixed", c(-1, 0, 1), 20L, c(difficulty = .5), nsim = 4L)
+bank <- plan_rasch(bank = "fixed", item_difficulties = c(-4, -1, 0, 1, 4),
+                   n_subj = 20L, max_error = c(difficulty = .5), nsim = 8L)
+# Compare whole-bank attainment with the data available for each item.
 subset(as.data.frame(bank), target == "joint")
+bank$item_summary[c("true_difficulty", "n_finite", "bias")]
+# A small bias at an extreme difficulty may reflect very few finite estimates.
 plot(bank, type = "items", metric = "bias")
 }

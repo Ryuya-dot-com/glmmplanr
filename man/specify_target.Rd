@@ -32,21 +32,23 @@ accepted. If a name refers to different effects, specify the term
 For a design with no experimental factors, use \code{"(Intercept)"}.
 On the logit scale its null is a zero conditional intercept (probability
 0.5 for an ordinary logit at zero random effects). On the probability
-scale the one cell gives an absolute probability: use \code{criterion = "ci_width"}
+scale the one cell gives an absolute probability. Use \code{criterion = "ci_width"}
 for its precision, and confirm planned-condition coverage and width
 attainment via \code{\link[=validate_design_point]{validate_design_point()}} or \code{\link[=evaluate_design_point]{evaluate_design_point()}}
 (no zero-difference null applies). Variance components and individual
 scores require a separate analysis.}
 
-\item{scale}{Scale on which detection, precision (\code{ci_width}) and ROPE exclusion (\code{rope})
-targets are expressed and evaluated:
+\item{scale}{Scale of the target, its interval and any region of
+practical equivalence (ROPE). Probability targets use the weighted
+sum of the cell probabilities, marginal over random effects by default.
+A contrast can be negative even though each probability lies between zero and one.
 \itemize{
-\item \code{"logit"} (default): Conditional log-odds scale.
-\item \code{"pp"} (or \code{"percentage_point"}): Response accuracy difference in
-\strong{percentage points} (e.g., \code{ci_width = 10} means a full 95\% CI width of
-at most 10 percentage points, such as \verb{+5.0 pp [0.0, 10.0]}).
-\item \code{"prob"}: Response accuracy difference on \verb{[0, 1]} probability scale
-(e.g., \code{ci_width = 0.10} for 10 percentage points).
+\item \code{"logit"} (default) selects a conditional coefficient. With a fitted
+guessing floor, this coefficient refers to the latent logit above
+chance. It does not describe the log odds of an observed correct answer.
+\item \code{"prob"} uses probability units. A gain from 0.60 to 0.70 is 0.10.
+\item \code{"pp"} (or \code{"percentage_point"}) multiplies the probability target by
+100. The same gain is 10 percentage points.
 }}
 
 \item{criterion}{Evaluation objective:
@@ -66,19 +68,23 @@ zero-difference null; use \code{"ci_width"} or an explicit \code{"rope"} for the
 targets. The region must overlap the attainable range of the target.
 Lapses restrict this range. Position-dependent rates are checked
 again on the actual schedule.
-Excluding a region does not establish equivalence. \code{"power"}, \code{"both"} and \code{"joint"} require both signs.
+Excluding a region does not establish equivalence. On either probability
+scale, \code{"power"}, \code{"both"} and \code{"joint"} require an attainable zero contrast.
+Weights of both signs are necessary but may be insufficient under guessing.
 }}
 
 \item{power_min}{Minimum target power (or ROPE exclusion probability),
 omitted for \code{criterion = "ci_width"}. For detection the
 default is \code{0.80}.}
 
-\item{ci_width}{Maximum target \code{(1 - alpha)} confidence/credible interval
-width \eqn{w_{\max}}. Supply one finite positive number in units matching \code{scale} (\code{logit} when
-\code{scale = "logit"}, percentage points \verb{0..100} when \code{scale = "pp"}, or
-probability \verb{0..1} when \code{scale = "prob"}).}
+\item{ci_width}{Maximum full width of the \code{(1 - alpha)} interval.
+Supply a finite positive number in the target units. For a desired
+half-width of 5 percentage points, use 10 on the \code{"pp"} scale or
+0.10 on the \code{"prob"} scale.}
 
-\item{alpha}{Two-sided significance level / \code{1 - conf_level} (default \code{0.05}).}
+\item{alpha}{Nominal two-sided test level, strictly between 0 and 0.5.
+The default of 0.05 gives a 95\% interval. Detection means the interval
+excludes zero in either direction.}
 
 \item{engine}{Primary estimation backend: \code{"bayes_laplace"} (default,
 a regularized Laplace approximation for planning, without posterior
@@ -97,8 +103,8 @@ use its full observed information. In regularized fits the mode is
 defined on log SDs and, by default, Fisher-transformed partial
 correlations. A matrix-density mode is optional. Both use
 half-t and LKJ priors with the corresponding Jacobians. The mode
-depends on the
-coordinates and differs in general from the posterior mean. Unpenalized
+depends on the coordinates and generally differs from the posterior
+mean. Unpenalized
 fits use a free lower factor with a numerical variance floor of 1e-8
 and check positive variance directions. Local curvature can be unreliable
 near a boundary or with few errors. Check operating characteristics for
@@ -113,8 +119,9 @@ correlations, or \code{"maximal"} otherwise), \code{"maximal"}, \code{"uncorrela
 \code{"intercept_only"}. Automatic selection applies one structure across groups.
 Check \code{formula(spec)} when only some eligible slopes have positive SDs.}
 
-\item{prob_se_method}{Standard-error method for marginal probability-scale
-contrasts during verification.
+\item{prob_se_method}{Standard-error method for marginal probability
+targets during verification. Stan HMC uses the posterior mean and SD
+with a normal approximation for either setting.
 \itemize{
 \item \code{"bootstrap"} (default): Parametric bootstrap refits (\code{prob_boot} draws
 in \code{plan_control(stage = "target")}) for each simulated study.
@@ -125,7 +132,6 @@ estimated covariances and their cross terms with the fixed effects.
 For \code{lme4}, \code{lme4_fast} and \code{glmmTMB}, missing log-SD variances are
 approximated by \code{1 / max(1, 0.8 * G)} for G observed groups, without
 fixed-effect/log-SD cross terms. Check coverage at the intended design.
-Stan intervals use a normal approximation from posterior means and SDs.
 }}
 
 \item{control}{Control list created by \code{plan_control(stage = "target")} holding advanced
@@ -207,7 +213,7 @@ print(spec)
 summary(spec, nsim = 500L)
 # Next, compare allocations with optimize_sample_size().
 
-# A separate study. Each word is tested either now or after one week.
+# In a separate study, each learner answers each word once, now or in a week.
 timing <- design_crossed(list(method = c("A", "B"), time = c("now", "week")))
 timed <- calibrate_dgp(timing, c(A_now = .45, A_week = .52,
                                  B_now = .71, B_week = .60),
@@ -220,6 +226,7 @@ week <- c(A_now = 0, A_week = -1, B_now = 0, B_week = 1)
 weekly <- specify_target(
   timed, "method", scale = "pp", alpha = .05,
   minimum = c(precision = .90), ci_width = 2 * 6,
+  prob_se_method = "joint_delta",
   control = plan_control(stage = "target", contrast_weights = week)
 )
 print(weekly)

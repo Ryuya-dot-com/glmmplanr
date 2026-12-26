@@ -2,7 +2,7 @@
 % Please edit documentation in R/design.R
 \name{generate_design_schedule}
 \alias{generate_design_schedule}
-\title{Generate a Balanced Trial Schedule for Participants and Items}
+\title{Generate a Trial Schedule for Participants and Items}
 \usage{
 generate_design_schedule(
   design,
@@ -15,25 +15,26 @@ generate_design_schedule(
 \arguments{
 \item{design}{A \code{"glmmplanr_design"} object.}
 
-\item{n_subj}{Number of subjects (automatically checked/snapped to a multiple
-of \code{design$k_subj}).}
+\item{n_subj}{Recruited participant count, at least \code{design$k_subj}.}
 
-\item{n_item}{Number of items (automatically checked/snapped to a multiple
-of \code{design$k_item}). Transition balance requires at least four items.}
+\item{n_item}{Bank size, at least \code{design$k_item}. Transition balance
+requires at least four items.}
 
-\item{strict}{Logical; if \code{TRUE} (default), abort if \code{n_subj} or \code{n_item} is
-not an exact multiple of \code{k_subj} / \code{k_item}.}
+\item{strict}{If \code{TRUE} (default), require exact multiples of \code{k_subj}
+and \code{k_item}. If \code{FALSE}, round each count to the nearest multiple
+after the minimum checks. Check the resulting counts in the schedule.}
 
 \item{diagnostics}{If TRUE, include \code{item_exposure} with one row per planned
 item. \code{n_scheduled} counts trials before missingness or dropout. Items share
 a \code{component} if a chain of participants was scheduled to see them in common.
-Unscheduled items each form an isolated component.}
+Unscheduled items each form an isolated component. The \code{cell_exposure}
+table counts scheduled trials in each design cell.}
 }
 \value{
 A \code{glmmplanr_schedule} list containing the trial data frame \code{trials} (with
 \code{subj_id}, \code{item_id}, optional \code{testlet_id}, \code{list_id}, \code{cell_id},
 \code{trial_id}, within-person \code{trial_position}, \code{block_id}, \code{schedule_id} and factor
-columns) plus row index mappings into \code{design$X_cells}. Use
+columns). Use \code{trials$cell_id} to select rows of \code{design$X_cells}. Use
 \link[=summary.glmmplanr_schedule]{the schedule summary} to check the assigned items
 and repetitions.
 }
@@ -43,9 +44,10 @@ chosen the counts, generate one row for each scheduled response.
 Check the order with \code{\link[=check_order]{check_order()}} before exporting the trials.
 }
 \details{
-Constructs the exact trial-by-trial layout (before optional random trial
-attrition) enforcing Latin-square list balance, between-unit partitions, and
-passage/testlet nesting.
+The schedule precedes participant dropout and trial loss. The counts
+respect the design's list multiples. When each participant sees only
+part of the bank, random sampling can leave some items unused or
+entire cells unrepresented. Check \code{summary(schedule)} before use.
 }
 \examples{
 des <- design_crossed(list(learning = c("incidental", "instruction")),

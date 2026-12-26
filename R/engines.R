@@ -806,24 +806,33 @@ apply_fit_policy <- function(run, engine, re, policy, compare) {
          engine_supports_singularity(engine) && action != "switch_bayes") primary$singular else NA)
 }
 
-#' Compare Analysis Models for Data with Correlated Random Effects
+#' Compare Four Analyses of the Same Simulated Binary Responses
 #'
-#' Generates paired datasets from the maximal correlated data-generating process
-#' (optionally under a null focal effect to inspect Type I error inflation) and
-#' compares competing analysis strategies side by side on the logit scale.
-#' Use [validate_design_point()] to validate the actual target and analysis.
+#' Simulate from the supplied model, retaining its random slopes and
+#' correlations. Each analysis uses the same simulated responses within a
+#' replication. Compare three maximum likelihood fits (maximal, uncorrelated
+#' slopes and intercepts only) with a regularized maximal Laplace fit.
+#' The target is a conditional logit coefficient. Use [validate_design_point()]
+#' to check a probability contrast or a different analysis policy.
 #'
 #' @inheritParams evaluate_design_point
 #' @param dgp A `"glmmplanr_dgp"` object.
 #' @param effect Focal fixed effect name (e.g., `"exposure:spacing"`).
-#' @param include_null Logical; if `TRUE` (default), also evaluates empirical
-#'   Type I error when the focal conditional effect is zeroed out while keeping
-#'   all maximal random slopes active.
+#' @param include_null If `TRUE` (default), estimate Type I error in a
+#'   separate set of simulations with the focal coefficient set to zero
+#'   and the random-effect distribution unchanged.
 #' @param alpha Significance level (default `0.05`).
 #' @param seed Integer RNG seed (default `2026L`).
-#' @return A `data.frame` of class `"glmmplanr_stress_test"`. At a zero
-#'   planned effect, `power` and `conditional_power` describe false positives
-#'   under the planned input. `type1_error` uses a separate null simulation.
+#' @return A `data.frame` of class `"glmmplanr_stress_test"`, one row per
+#'   analysis. Under the planned effect, `power` counts detections among all
+#'   attempts, `valid_rate` is the fraction with valid fits, and
+#'   `conditional_power` and `coverage` use valid fits. At a zero planned
+#'   effect both detection rates describe false positives. Singular fits
+#'   are flagged without switching models. The `type1_error` column uses
+#'   all attempts in the separate null simulation and is missing when
+#'   `include_null = FALSE`. Failed fits count as non-detections in both
+#'   all-attempt rates. Check null fit validity separately with
+#'   [validate_design_point()] before interpreting a low false-positive rate.
 #' @examples
 #' des <- design_crossed(list(learning = c("incidental", "instruction")),
 #'                       allocation = "latin_square")

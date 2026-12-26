@@ -9,17 +9,21 @@
 #' @param weights Optional named contrast vector. With weights, return
 #'   the weighted sum in probability units. Multiply by 100 for percentage
 #'   points. Do not combine with newdata or the link scale.
-#' @param schedule Supply an unchanged schedule and weights to average over scheduled
-#'   positions for a trial process.
+#' @param schedule For a model with [trial_process()], supply both an
+#'   unchanged schedule and named `weights`. The contrast averages over
+#'   scheduled trials within each cell, including any carryover and lapses.
+#'   For attentive first-trial probabilities use `summary(object)$cell_diagnostics`.
+#'   The link scale and `newdata` are unavailable with a trial process.
 #' @param ... Unused.
 #' @return Named cell values or one numeric contrast implied by the planning assumptions.
-#'   These values describe reference cells. They do not estimate power,
+#'   These values do not estimate power,
 #'   performance for a specific learner, or a sampling interval.
 #' @examples
 #' d <- design_crossed(list(method = c("restudy", "retrieval")))
 #' g <- calibrate_dgp(d, c(restudy = .6, retrieval = .7), subj_sd = .8, item_sd = .6)
 #' predict(g)
 #' predict(g, type = "conditional")
+#' # The marginal gain is .10, or 10 percentage points.
 #' predict(g, weights = cell_contrast_weights(d, "method"))
 #' @importFrom stats predict
 #' @export
@@ -48,12 +52,14 @@ predict.glmmplanr_dgp <- function(object, newdata = NULL,
 
 #' Simulate Trial Data for One or More Studies
 #'
-#' @param object A model from [calibrate_dgp()].
+#' @param object A model from [calibrate_dgp()] or [dgp_from()].
 #' @param nsim Positive integer number of studies.
 #' @param seed Optional integer seed for a reproducible local stream.
 #'   With `NULL` the simulation advances the current stream.
 #' @param ... Unused. Name all schedule arguments.
 #' @param schedule An unchanged schedule from [generate_design_schedule()].
+#'   Supply either a schedule or both sample counts. The simulations
+#'   share one assignment and draw fresh random effects and responses.
 #' @param n_subj,n_item Participant and bank counts if no schedule is supplied.
 #' @return A list of `nsim` data frames. Use `[[1]]` for one study.
 #'   Each frame contains observed trials, a binary response `y`, subject,

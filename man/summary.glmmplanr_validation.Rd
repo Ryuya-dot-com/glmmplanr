@@ -2,7 +2,7 @@
 % Please edit documentation in R/validation.R
 \name{summary.glmmplanr_validation}
 \alias{summary.glmmplanr_validation}
-\title{Review the evidence for a participant and item allocation}
+\title{Review the Evidence for a Participant and Item Allocation}
 \usage{
 \method{summary}{glmmplanr_validation}(object, ...)
 }
@@ -29,20 +29,20 @@ valid fits, so more attempts may be needed. Fix the new budget in advance.
 No simulations are run.
 }
 \description{
-Review the evidence for a participant and item allocation
+Read the overall \code{decision} alongside \code{target_status}. A design can pass
+the planned target while its coverage or false-positive rate remains
+uncertain. The summary uses the stored validation results.
 }
 \details{
 For \code{both}, detection and width have separate minimum rates.
 For \code{joint}, both events must occur in the same replication. At a zero
 planned effect, detection estimates Type I error. A power-dependent
 target has no decision at zero or when the true effect is unknown.
-The displayed
-comparisons use unrounded bounds. Conditional rates use valid fits and
+Comparisons use unrounded bounds. Conditional rates use valid fits and
 require the stricter of the target and validation minima in every
-condition. The original object retains
-all full-precision estimates, including \code{joint_attainment} and its bounds.
-The decision does not check
-recruitment constraints, justify the assumed effect, establish independence
+condition. The original object retains the unrounded rates, including
+\code{joint_attainment} and its bounds. The decision does not check recruitment
+constraints, justify the assumed effect, establish independence
 from a search, or adjust for selecting among candidates. Keep the full
 saved object for \code{\link[=report_plan]{report_plan()}}. To compare designs, combine their
 summaries with \code{rbind(summary(first), summary(second))} so that each
@@ -53,7 +53,8 @@ g <- dgp_from(from = "parameters", reference_data(kind = "study", "monaghan_2026
 sp <- specify_target(g, "mapping:training", scale = "logit")
 v <- validate_design_point(sp, 24, 12, nsim = 5L, seed = 914L,
   limits = c(min_valid_rate = .9, min_coverage = .925, max_null_detection = .075))
-# Use these fields in your report so that it reflects the current check.
+# Five simulations per condition illustrate how to read the decision.
+# Report the fields from the full, prespecified validation of your design.
 review <- summary(v)
 review[c("target_status", "decision", "reason")]
 writeLines(strwrap(review$next_step, width = 72))

@@ -12,8 +12,10 @@ cell_contrast_weights(design, effect_col, custom_weights = NULL)
 \item{effect_col}{Name of a model-matrix column or a term that
 identifies one column. Use \code{colnames(design$X_cells)} to see the choices.}
 
-\item{custom_weights}{Optional numeric vector of length \code{design$n_cells} (named
-or unnamed) overriding automatic contrast extraction.}
+\item{custom_weights}{Optional finite numeric vector with one weight per
+cell and at least one nonzero entry. Name every weight or use
+\code{design$cells$cell_name} order. When supplied, \code{effect_col} is ignored.
+For a difference between two averages, the weights should sum to zero.}
 }
 \value{
 Named numeric vector of cell contrast weights of length \code{design$n_cells}.
@@ -32,7 +34,8 @@ experimental condition cells via the Moore-Penrose / least-squares inverse of
 \code{design$X_cells}. If a term and a different column share a name,
 use \code{"term=task1"} or \code{"column=task1"} as in \code{\link[=specify_target]{specify_target()}}.
 
-For example, in a \eqn{2 \times 2} centered sum-coded design:
+With two factors A and B, each with two levels and default sum coding,
+the cells are ordered \code{A1_B1}, \code{A1_B2}, \code{A2_B1}, \code{A2_B2}.
 \itemize{
 \item Main effect of factor A: \eqn{w = (-0.5, -0.5, +0.5, +0.5)} (marginal mean
 difference \eqn{\bar{P}_{A2} - \bar{P}_{A1}}),
