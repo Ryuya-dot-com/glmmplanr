@@ -64,9 +64,13 @@ if (identical(args, "--baseline")) {
               isTRUE(all.equal(rows$chance, reference$chance)))
     message("All 30 streams and response vectors match the reference.")
   }
+  # The ARM workflow runs from the parent of two separate checkouts.
+  script <- sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE))
+  stopifnot(length(script) == 1L)
+  root <- dirname(dirname(normalizePath(gsub("~+~", " ", script, fixed = TRUE), mustWork = TRUE)))
   # A positive conditional Hessian alone cannot certify joint convergence.
   # Match the same frozen responses as the package regression, not just counts.
-  cases <- read.csv("tests/testthat/fixtures/guessing-floor-rejections.csv")
+  cases <- read.csv(file.path(root, "tests", "testthat", "fixtures", "guessing-floor-rejections.csv"))
   key <- function(x) paste(x$chance, x$draw)
   index <- match(key(cases), key(rows))
   stopifnot(length(index) == 5L, !anyNA(index), !anyDuplicated(index),
