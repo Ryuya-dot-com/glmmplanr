@@ -53,6 +53,9 @@ if (knitr::is_html_output()) {
 `example("validate_design_point")` to check the number of responses,
 state the assumed variation across learners and words, preview the
 number of model fits and read the overall decision.
+The short run illustrates the output. For 500 simulations per condition,
+open the installed script with
+`file.show(system.file("examples", "one-allocation.R", package = "glmmplanr"))`.
 You can skip the allocation search.
 
 **Planning one analysis at the end of recruitment?** For an introductory

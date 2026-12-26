@@ -3616,6 +3616,12 @@ Rcpp::List cpp_fit_rasch_fixed_mml(
   if (all_obs) {
     std::vector<int> cnt(J + 1, 0);
     for (int s : obs_s) cnt[subj_raw_score[s]]++;
+    // With two complete items, nested successes leave 10 or 01 empty.
+    // Finite variance gives both cells positive mass. Scaling the two
+    // thresholds with the SD matches the nested table only as SD -> infinity.
+    if (J == 2 && cnt[2] == std::min(s_sub[0], s_sub[1])) {
+      return Rcpp::List::create(Rcpp::Named("error") = "unbounded learner variance");
+    }
     for (int sc = 0; sc <= J; ++sc) {
       if (cnt[sc] > 0) {
         active_scores.push_back(sc);

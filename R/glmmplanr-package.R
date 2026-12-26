@@ -108,10 +108,12 @@
 #' # Set the limits and simulation count before checking. Use a fresh seed.
 #' if (nrow(eligible) == 0L) stop("Neither option fits the recruitment limit.")
 #' if (nrow(eligible) > 1L) stop("Choose one feasible pair to check first.")
-#' summary(spec, nsim = 500L)  # Planned studies and extra refits
+#' # Preview a larger check. The short run below only illustrates the output.
+#' summary(spec, nsim = 500L)
+#' # Choose the count for a real study from the required Monte Carlo precision.
 #' check <- validate_design_point(
 #'   spec, n_subj = eligible$n_subj, n_item = eligible$n_item,
-#'   nsim = 500L, seed = 1301L,
+#'   nsim = 16L, seed = 1302L,
 #'   limits = c(min_valid_rate = .90, min_coverage = .925,
 #'              max_null_detection = .075)
 #' )

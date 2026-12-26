@@ -120,7 +120,9 @@ reference_data <- function(..., kind) {
 #' predict(published)
 #'
 #' # Pilot data. Each row records one participant's binary answer to an item.
-#' pilot <- transform(lme4::VerbAgg, y = r2 == "Y")
+#' # Use all responses from the first 48 participants for this illustration.
+#' pilot <- subset(lme4::VerbAgg, id %in% levels(id)[1:48])
+#' pilot <- transform(pilot, y = r2 == "Y")
 #' head(pilot[c("id", "item", "situ", "y")])
 #' des <- design_crossed(list(situ = c("other", "self")), "between_item")
 #' fitted_pilot <- dgp_from(from = "pilot", data = pilot, design = des,

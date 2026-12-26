@@ -27,7 +27,10 @@
 #'   The Wald interval uses the joint observed information for word
 #'   difficulties and log learner SD. An arm with a constant item, a variance
 #'   boundary, or an unavailable SE cannot supply the planned interval. With
-#'   just one B word, the learner variance is unidentifiable.
+#'   just one B word, the learner variance is unidentifiable. With two B
+#'   words that both vary, if every learner answering one correctly also
+#'   answers the other correctly, the variance has no finite maximum
+#'   likelihood estimate. The arm reports `unbounded learner variance`.
 #'
 #'   Reference responses are shared across null and planned conditions. The
 #'   two comparison conditions use the same learner effects and uniforms.

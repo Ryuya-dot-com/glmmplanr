@@ -45,10 +45,12 @@ is available with `file.show(system.file("migration.md", package = "glmmplanr"))
 ## Getting started with one final analysis
 
 **Already know your sample size?** After `library(glmmplanr)`, run
-`example("validate_design_point")` or open the
-[one-allocation script](inst/examples/one-allocation.R). It checks 48
-learners and 24 words without a search. Look at the number of presentations
-per word first. In this two-condition study, `"latin_square"` gives each
+`example("validate_design_point")` for a 16-replication demonstration.
+The [one-allocation script](inst/examples/one-allocation.R) checks the same
+48 learners and 24 words with 500 simulations per condition and a fresh seed.
+Choose the simulation count for the precision your study needs.
+Look at the number of presentations per word first. In this two-condition
+study, `"latin_square"` gives each
 learner 24 trials and `"crossed"` gives 48.
 
 The script assumes ranges of accuracy across learners and words. Their

@@ -104,9 +104,11 @@ Compare several plausible scenarios before choosing an allocation.
 
 \examples{
 d <- design_crossed(list(situ = c("other", "self")), "between_item")
-pilot <- transform(lme4::VerbAgg, y = r2 == "Y")
+# Use all responses from the first 48 participants for this illustration.
+pilot <- subset(lme4::VerbAgg, id \%in\% levels(id)[1:48])
+pilot <- transform(pilot, y = r2 == "Y")
 g <- dgp_from_pilot(pilot, d, participant = "id", item = "item",
-                    source = list(data = "lme4 Verbal Aggression", score = "r2 == Y"))
+                    source = list(data = "VerbAgg, first 48 IDs", score = "r2 == Y"))
 g$target_cell_probs
 # For an existing model, retain the original grouping and coding.
 fitted <- lme4::glmer(y ~ situ + (1 | id) + (1 | item),

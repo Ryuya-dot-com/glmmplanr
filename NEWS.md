@@ -2,6 +2,12 @@
 
 ## Accuracy and reproducibility
 
+* For two fully observed fixed items, detect nested correct responses
+  before fitting. Report an unbounded learner variance when the likelihood
+  has no finite maximum. Keep incomplete forms on the estimation path.
+* Use short runs to illustrate the validation output in the help pages.
+  The editable one-allocation script retains 500 simulations per condition.
+
 * Reject colliding coefficient names, repeated between-unit factors and
   schedules whose assignments or presentation order have changed.
 * Check fixed-word interval precision separately from convergence of the

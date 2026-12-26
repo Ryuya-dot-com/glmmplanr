@@ -10,13 +10,28 @@ test_that("the arm estimator reproduces the exact two-word boundary and interior
       fixed_word_arm(y)
     })
     expect_equal(sum(interior), if (n == 4L) 0L else 2L)
-    expect_equal(unname(vapply(fits, "[[", "", "status") == "ok"), unname(interior))
+    status <- vapply(fits, "[[", "", "status")
+    expect_equal(unname(status == "ok"), unname(interior))
+    # Both concordant cells must occur. This excludes constant items.
+    nested <- counts[, 1] > 0 & counts[, 4] > 0 & (counts[, 2] == 0 | counts[, 3] == 0)
+    expect_equal(unname(status == "unbounded learner variance"), unname(nested))
+    expect_true(all(vapply(fits[nested], function(f) is.na(f$mean) && is.na(f$variance), TRUE)))
     for (i in which(interior)) {
       scores <- rep(rowMeans(patterns), counts[i, ])
       expect_lt(abs(fits[[i]]$mean - mean(scores)), 1e-5)
       expect_lt(abs(fits[[i]]$variance - mean((scores - mean(scores))^2)/n), 1e-5)
     }
   }
+})
+
+test_that("unpaired observations can support a finite SD despite nested paired responses", {
+  # Among the five complete pairs, only 01 is absent. The six single
+  # responses favor the opposite difficulty order.
+  tr <- data.frame(subj_id = c(1:5, 1:5, 6:11), item_id = c(rep(1:2, each = 5), rep(1:2, each = 3)),
+                   y = c(0, 0, 1, 1, 1, 0, 0, 0, 1, 1, rep(0:1, each = 3)))
+  fit <- fit_rasch_fixed_mml(tr, 11L, 2L, c(TRUE, TRUE))
+  expect_true(is.na(fit$error))
+  expect_true(is.finite(fit$person_var) && fit$person_var > 0)
 })
 
 test_that("the public direct plan preserves the bank, random stream, and handoff", {

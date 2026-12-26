@@ -210,7 +210,8 @@ null_target_spec <- function(spec) {
 #' searching. The example uses the widths of two assumed 95% probability
 #' ranges to set the participant and item intercept SDs. Their endpoints
 #' can shift during calibration. Use [calibrate_dgp()] for details.
-#' To edit the example, open
+#' The short example illustrates the output. For an editable script
+#' with 500 simulations per condition and a different seed, open
 #' `system.file("examples", "one-allocation.R", package = "glmmplanr")`.
 #' Pass the complete result to [report_plan()] to report the current limits.
 #'
@@ -279,7 +280,28 @@ null_target_spec <- function(spec) {
 #'   and limits. Save the complete result with [saveRDS()] for
 #'   [summary.glmmplanr_validation()] and [report_plan()]. Save any custom
 #'   generator separately. Use a fresh seed after selecting a candidate.
-#' @example inst/examples/one-allocation.R
+#' @examples
+#' # Each of 48 learners answers each of 24 words once in a three-choice test.
+#' accuracy <- c(incidental = .60, instruction = .70)
+#' des <- design_crossed(list(learning = names(accuracy)), allocation = "latin_square")
+#' schedule <- generate_design_schedule(des, n_subj = 48L, n_item = 24L)
+#' print(schedule)
+#' dgp <- calibrate_dgp(des, cell_probs = accuracy, chance = 1/3,
+#'                      subj_prob_range = c(.40, .80), item_prob_range = c(.45, .75),
+#'                      slope_sd_ratio = 0)
+#' spec <- specify_target(dgp, "learning", scale = "pp",
+#'                        minimum = c(detection = .80), prob_se_method = "joint_delta")
+#' limits <- c(min_valid_rate = .90, min_coverage = .925, max_null_detection = .075)
+#' # This small run illustrates the decision fields. Choose a larger, prespecified
+#' # budget and a fresh seed before using simulation results for recruitment.
+#' per_condition <- 16L
+#' print(summary(spec, nsim = per_condition))
+#' check <- validate_design_point(spec, n_subj = 48L, n_item = 24L,
+#'                                nsim = per_condition, seed = 31072L, limits = limits)
+#' print(check)
+#' review <- summary(check)
+#' review[c("target_status", "decision", "reason")]
+#' study_report <- report_plan(check, print_output = FALSE)
 #' @export
 validate_design_point <- function(
   spec,

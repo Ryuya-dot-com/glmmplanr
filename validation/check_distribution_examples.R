@@ -34,3 +34,34 @@ check_examples <- function() {
             length(list.files("inst/gallery/figures", pattern = "[.]png$")) == 4L)
 }
 check_examples()
+
+# Run the installed examples without the gallery's reduced simulation counts.
+check_allocation <- function(topic, count, seed) {
+  env <- new.env(parent = globalenv())
+  if (is.null(topic)) {
+    source(system.file("examples", "one-allocation.R", package = "glmmplanr",
+                       mustWork = TRUE), local = env)
+  } else {
+    example(topic, character.only = TRUE, local = env, echo = FALSE, ask = FALSE)
+  }
+  x <- env$check
+  settings <- attr(x, "validation_settings")
+  stopifnot(identical(sort(x$condition), c("null", "planned")),
+            all(x$nsim == count), settings$seed == seed,
+            settings$n_subj == 48L, settings$n_item == 24L,
+            identical(env$review, summary(x)),
+            identical(env$study_report, report_plan(x, print_output = FALSE)))
+  if (!is.null(topic)) stopifnot(env$review$decision == "hold")
+  if (!is.null(env$schedule)) {
+    stopifnot(env$schedule$trials_per_pair == 1L, env$schedule$n_trials_scheduled == 1152L)
+  }
+  message("Checked ", count, " simulations per condition at seed ", seed,
+          " with decision ", env$review$decision)
+  g <- settings$spec$dgp
+  stopifnot(isTRUE(all.equal(unname(g$target_cell_probs), c(.60, .70))), g$chance == 1/3)
+  list(g$target_cell_probs, g$Sigma_subj, g$Sigma_item, settings$limits)
+}
+invisible(check_allocation("glmmplanr", 16L, 1302L))
+preview <- check_allocation("validate_design_point", 16L, 31072L)
+full <- check_allocation(NULL, 500L, 31071L)
+stopifnot(identical(preview, full))
