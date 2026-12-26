@@ -15,7 +15,7 @@ test_that("validation reports and counts stay with their own design after saving
     ev <- summarize_mc_metrics(est, ifelse(seq_len(nsim) <= k, .01, 2),
       singular = rep(FALSE, nsim), converged = rep(TRUE, nsim), spec = spec,
       n_subj = n_subj, n_item = n_item, nsim = nsim, engine_use = spec$engine)
-    ev[pattern_columns] <- 0L
+    ev[c(pattern_columns, fit_count_columns)] <- 0L
     ev
   }
   local_mocked_bindings(evaluate_design_point = evaluate, .package="glmmplanr")
@@ -136,7 +136,7 @@ test_that("separate and same-study targets retain the right counts and Wilson bo
     length(est) <- length(se) <- nsim
     ev <- summarize_mc_metrics(est, se, singular = rep(FALSE, nsim), converged = is.finite(est),
       spec = spec, n_subj = n_subj, n_item = n_item, nsim = nsim, engine_use = spec$engine)
-    ev[pattern_columns] <- 0L
+    ev[c(pattern_columns, fit_count_columns)] <- 0L
     ev
   }
   local_mocked_bindings(evaluate_design_point = evaluate, .package = "glmmplanr")
