@@ -1,9 +1,10 @@
 #' Build a Response Model from Expected Accuracy
 #'
 #' @description
-#' Enter average probabilities such as `0.60` and `0.70` for 60% and 70%.
-#' Use the names in `design$cells$cell_name`. Check the mapping with
-#' `summary(dgp)$cell_diagnostics`, then choose a comparison with [specify_target()].
+#' Use `design$cells$cell_name` to name the average probabilities.
+#' Enter `0.60` for 60% correct. Review the mapping in
+#' `summary(dgp)$cell_diagnostics`. Use [specify_target()] to choose
+#' a comparison.
 #'
 #' A three-choice test can use `chance = 1/3` if the planned model includes
 #' that fixed guessing floor. For ordinary logistic regression use `chance = 0`.
@@ -28,7 +29,7 @@
 #' @param trial_process Optional [trial_process()] for simulation. With this
 #'   option, inputs and prior checks describe attentive responses at position
 #'   one. To average over the scheduled trials, supply both a schedule and
-#'   named contrast weights to [predict.glmmplanr_dgp()].
+#'   named contrast weights to [predict()][predict.glmmplanr_dgp].
 #' @param cell_probs Numeric vector of target marginal accuracy probabilities
 #'   (one per design cell), strictly inside `(chance, 1)`. Use the names in
 #'   `design$cells$cell_name` (e.g., `c(incidental_massed = 0.50, ...)`).
@@ -44,9 +45,10 @@
 #' @param subj_sd Participant SDs on the conditional logit scale. Supply
 #'   an intercept SD or all SDs in `colnames(design$Z_subj_cells)` order
 #'   or by name. Required unless you supply `subj_prob_range`.
-#' @param item_sd Item SDs on the same scale. Supply an intercept SD or all
-#'   SDs in `colnames(design$Z_item_cells)` order or by name. Required
-#'   unless you supply `item_prob_range`.
+#' @param item_sd Item SDs on the same scale. For a single SD supply the
+#'   intercept SD. For a vector, use the names or order given by
+#'   `colnames(design$Z_item_cells)`. Required unless you supply
+#'   `item_prob_range`.
 #' @param subj_prob_range Optional numeric vector `c(low, high)` giving the 95%
 #'   subject accuracy range used to specify the intercept SD via its width on
 #'   the adjusted logit scale. Both endpoints must lie in `(chance, 1)`.
@@ -70,10 +72,10 @@
 #'   a testlet design. Match each positive-definite matrix to all columns
 #'   of the corresponding random-effects design, including zero-SD terms.
 #'   A zero SD forces the associated covariances to zero.
-#' @param control Control list created by `plan_control(stage = "calibration")` holding optional
-#'   testlet variance arguments (`testlet_sd`, `testlet_prob_range`,
-#'   `participant_testlet_sd`) and numerical settings (`n_quad`, `check_nsim`,
-#'   `seed`).
+#' @param control Use `plan_control(stage = "calibration")` for numerical settings
+#'   (`n_quad`, `check_nsim`, `seed`). For testlets, set `testlet_sd`
+#'   or `testlet_prob_range`. Use `participant_testlet_sd` for variation
+#'   specific to a participant and passage.
 #'
 #' @seealso `dgp_from(from = "parameters")` for conditional logit coefficients.
 #' @return An S3 object of class `"glmmplanr_dgp"` containing the calibrated

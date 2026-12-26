@@ -42,6 +42,10 @@ from the repository root. This compares the argument lists and defaults in the
 help sections with the selected implementations and checks statistical claims
 against example results. Use `validation/check_distribution_examples.R` for the
 gallery, single-allocation script and matching short examples.
+After a check that builds the full manual, run
+`python3 validation/check_manual.py glmmplanr.Rcheck/glmmplanr-manual.pdf`
+with Poppler's `pdftotext` available. This checks for text crossing the page
+edge, including long inline examples in inherited argument descriptions.
 
 From the repository root, run `python3 .github/scripts/build-public.py` with
 Python 3.12 or later, R, Pandoc and the vignette dependencies installed.

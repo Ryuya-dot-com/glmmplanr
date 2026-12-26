@@ -95,8 +95,9 @@ check_pilot_cells <- function(ids, design) {
 #' independent evidence for the cell probabilities and ranges of variation.
 #' Compare several plausible scenarios before choosing an allocation.
 #'
-#' @param fit A converged binomial logit `lme4::glmer()` or `glmmTMB` fit.
-#'   Models using [mafc_binomial()] in lme4 retain their guessing floor.
+#' @param fit A converged binomial model from `lme4::glmer()` or `glmmTMB`.
+#'   Use a logit link. In lme4, a fit with [mafc_binomial()] retains
+#'   its guessing floor.
 #' @param design A design from [design_crossed()].
 #' @param participant,item Grouping column names in the model or data.
 #' @param cell_probs Optional replacement marginal cell probabilities for a

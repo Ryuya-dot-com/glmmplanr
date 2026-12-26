@@ -12,8 +12,9 @@ examinee sample sizes (\eqn{\ge 2}).}
 
 \item{max_error}{Named vector of nonnegative tolerances from
 \code{c("ability", "difficulty", "difficulty_max_abs_error", "person_sd", "person_variance")}.
-\code{ability} is the within-study RMSE across all recruited examinees.
-\code{person_sd} and \code{person_variance} are absolute errors on their respective scales.
+\code{ability} is the RMSE across all recruits in a study.
+Use \code{person_sd} or \code{person_variance} to bound the absolute error
+on the corresponding scale.
 \code{difficulty} is the bank-wide RMSE across all \code{length(item_difficulties)}
 items. \code{difficulty_max_abs_error} is the worst-item absolute error across
 the bank.}
@@ -98,7 +99,7 @@ summarizes evaluable studies by the root mean square of their errors.
 bias, RMSE, MAE, finite-estimate count, and all-zero and all-one counts
 at each \code{n_subj}. Item errors use only finite estimates for that item.
 \code{n_scheduled} and \code{component}
-describe the pre-missingness schedule (see \code{\link[=generate_design_schedule]{generate_design_schedule()}}).
+describe the schedule before losses. See \link[=generate_design_schedule]{the schedule generator}.
 \item \code{replications}: Replication-level error and diagnostic table.
 \item \code{item_difficulties}: True item difficulties (retaining input names when supplied).
 \item \code{items_per_subject}, \code{item_seed}, \code{attrition}, \code{participant_dropout}, \code{design}:

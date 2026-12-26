@@ -30,8 +30,8 @@ scoring uses all waves up to and including this look.}
 \code{1:3}. These must cover both observed responses and correct answers.}
 }
 \value{
-Trials in schedule order with \code{response} and binary \code{y} (\code{NA} if missing),
-suitable for \code{\link[=analyze_sequential_look]{analyze_sequential_look()}}.
+Trials in schedule order with \code{response} and binary \code{y} (\code{NA} if missing).
+See \link[=analyze_sequential_look]{interim analysis} for their use.
 }
 \description{
 Use one row per planned trial, including missing responses. Only supply

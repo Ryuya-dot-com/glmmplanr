@@ -17,9 +17,9 @@
 #'   or all SDs in the order of the columns of `design$Z_subj_cells` or
 #'   `design$Z_item_cells`, respectively, or by name. With a study reference,
 #'   omit these arguments and `beta`.
-#' @param source Optional named list of non-empty strings, for example
-#'   `list(doi = "10.1017/S136672892510059X", table = "Table 5")`.
-#'   Include assumptions for any quantities absent from the report.
+#' @param source Optional named list of non-empty strings. Record the
+#'   source and any assumptions used to fill gaps in the report.
+#'   For example, use `list(table = "Table 5")` to identify the table.
 #' @param corr_structure Random-effect correlation or list as in [calibrate_dgp()].
 #'   Defaults to zero. Use the same coding for slopes and intercepts as in
 #'   the source model, including any centering.

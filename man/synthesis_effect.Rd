@@ -47,8 +47,9 @@ Use \code{study_id}, \code{cohort_id}, \code{effect_id}, \code{role} (primary or
 \code{scale_link} (scale identification, anchors, linking and DIF),
 \code{standardization} (denominator, population and its uncertainty),
 \code{meaningful_difference} (include units) and \code{assumption_source} as needed.
-For baseline-dependent effects record \code{baseline_unit}, \code{baseline_use},
-\code{baseline_stratum}, and \code{reference_weights}. For a gain specify
+For effects that depend on baseline, state the unit (\code{baseline_unit})
+and role (\code{baseline_use}). Include \code{baseline_stratum} and
+\code{reference_weights}. For a gain specify
 \code{gain_numerator} and \code{gain_denominator}, including the aggregation order
 and handling of zero denominators. These are reporting fields.
 For between-study sampling use \code{item_sampling} ("independent",

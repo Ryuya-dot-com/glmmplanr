@@ -18,8 +18,9 @@
 #'   `scale_link` (scale identification, anchors, linking and DIF),
 #'   `standardization` (denominator, population and its uncertainty),
 #'   `meaningful_difference` (include units) and `assumption_source` as needed.
-#'   For baseline-dependent effects record `baseline_unit`, `baseline_use`,
-#'   `baseline_stratum`, and `reference_weights`. For a gain specify
+#'   For effects that depend on baseline, state the unit (`baseline_unit`)
+#'   and role (`baseline_use`). Include `baseline_stratum` and
+#'   `reference_weights`. For a gain specify
 #'   `gain_numerator` and `gain_denominator`, including the aggregation order
 #'   and handling of zero denominators. These are reporting fields.
 #'   For between-study sampling use `item_sampling` ("independent",

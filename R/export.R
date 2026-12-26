@@ -9,8 +9,8 @@
 #' The examples display `stimulus` (or the item ID) and wait for a key.
 #' Adapt the examples for task-specific displays, scoring and breaks.
 #'
-#' @param schedule Result of [generate_design_schedule()] or the schedule
-#'   stored by `evaluate_design(type = "sequential")`.
+#' @param schedule A schedule from [generate_design_schedule()] or a saved
+#'   sequential plan's schedule.
 #' @param stimuli Optional data frame keyed uniquely by `item_id`, or by
 #'   `item_id` and `cell_id`. All scheduled keys must match. Other columns
 #'   are carried through (e.g. `stimulus`). Omit any private scoring columns.
@@ -223,8 +223,8 @@ response_digits <- function(x) {
 #'   scoring uses all waves up to and including this look.
 #' @param response_keys Optional vector of at least two distinct digits, e.g.
 #'   `1:3`. These must cover both observed responses and correct answers.
-#' @return Trials in schedule order with `response` and binary `y` (`NA` if missing),
-#'   suitable for [analyze_sequential_look()].
+#' @return Trials in schedule order with `response` and binary `y` (`NA` if missing).
+#'   See [interim analysis][analyze_sequential_look] for their use.
 #' @examples
 #' schedule <- generate_design_schedule(design_crossed(list()), 2, 2)
 #' responses <- schedule$trials[c("schedule_id", "trial_id")]

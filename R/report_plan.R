@@ -60,9 +60,9 @@ unconfirmed_designs <- function(x) {
 
 #' Write a Sample Size Justification
 #'
-#' For a recruitment decision, pass the complete result from
-#' [validate_design_point()]. Use `report_plan(check, print_output = FALSE)`
-#' to obtain text for a report and `summary(check)$decision` for a table.
+#' Use the complete result from [validate_design_point()] for recruitment
+#' decisions. To save the text, call `report_plan(check, print_output = FALSE)`.
+#' For a table, use `summary(check)$decision`.
 #' After changing the plan, rerun the check and regenerate the text.
 #' A report from [optimize_sample_size()] describes the search.
 #'
@@ -90,8 +90,9 @@ unconfirmed_designs <- function(x) {
 #' failed verification and unresolved checks. It lists confirmed alternatives
 #' tied for the fewest scheduled trials. Use `summary(x, details = TRUE)`
 #' after simulation to inspect each allocation's limiting counts and bounds.
-#' @param x A result from [optimize_sample_size()], [plan_effect_range()], [validate_design_point()], `evaluate_design(type = "sequential")`, `evaluate_design(type = "meta")`, `evaluate_design(type = "prepost_meta")`, `evaluate_design(type = "prepost")`,
-#'   `evaluate_design(type = "fixed_words")`, `plan_rasch(bank = "fixed")`, or `plan_rasch(bank = "sampled")`.
+#' @param x A result from a [sample size search][optimize_sample_size],
+#'   [effect range][plan_effect_range] or [independent check][validate_design_point].
+#'   All modes of [evaluate_design()] and [plan_rasch()] are also supported.
 #' @param print_output Logical; if `TRUE` (default), prints the formatted text
 #'   to the console and returns it invisibly.
 #' @return Character string containing the methods report (invisibly when

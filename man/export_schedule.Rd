@@ -15,8 +15,8 @@ export_schedule(
 )
 }
 \arguments{
-\item{schedule}{Result of \code{\link[=generate_design_schedule]{generate_design_schedule()}} or the schedule
-stored by \code{evaluate_design(type = "sequential")}.}
+\item{schedule}{A schedule from \code{\link[=generate_design_schedule]{generate_design_schedule()}} or a saved
+sequential plan's schedule.}
 
 \item{stimuli}{Optional data frame keyed uniquely by \code{item_id}, or by
 \code{item_id} and \code{cell_id}. All scheduled keys must match. Other columns

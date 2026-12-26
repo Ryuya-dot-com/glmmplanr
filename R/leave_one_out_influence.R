@@ -46,9 +46,9 @@
 #'   does not establish a recording error or justify exclusion. Keep the
 #'   full-data result alongside any sensitivity analysis.
 #'
-#'   For a saved plain list returned by `leave_one_out_influence()`, use
-#'   `summary(check_influence(saved_result))`. This uses the stored
-#'   estimates without refitting. Use `summary()` for new results.
+#'   For an older list from `leave_one_out_influence()`, first call
+#'   `check_influence(saved_result)`. Apply `summary()` to the result.
+#'   This uses the stored estimates without refitting.
 #' @return A list with `full` (the full-data fit) and `deletions` (one row
 #'   per unit with its original ID, observed and correct counts, response
 #'   pattern, and `change = estimate after omission - full estimate`).

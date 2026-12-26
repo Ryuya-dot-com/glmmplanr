@@ -39,9 +39,10 @@ fixed lower guessing asymptote \eqn{g + (1 - g)\,\mathrm{logit}^{-1}(\eta)}.}
 an intercept SD or all SDs in \code{colnames(design$Z_subj_cells)} order
 or by name. Required unless you supply \code{subj_prob_range}.}
 
-\item{item_sd}{Item SDs on the same scale. Supply an intercept SD or all
-SDs in \code{colnames(design$Z_item_cells)} order or by name. Required
-unless you supply \code{item_prob_range}.}
+\item{item_sd}{Item SDs on the same scale. For a single SD supply the
+intercept SD. For a vector, use the names or order given by
+\code{colnames(design$Z_item_cells)}. Required unless you supply
+\code{item_prob_range}.}
 
 \item{subj_prob_range}{Optional numeric vector \code{c(low, high)} giving the 95\%
 subject accuracy range used to specify the intercept SD via its width on
@@ -70,15 +71,15 @@ a testlet design. Match each positive-definite matrix to all columns
 of the corresponding random-effects design, including zero-SD terms.
 A zero SD forces the associated covariances to zero.}
 
-\item{control}{Control list created by \code{plan_control(stage = "calibration")} holding optional
-testlet variance arguments (\code{testlet_sd}, \code{testlet_prob_range},
-\code{participant_testlet_sd}) and numerical settings (\code{n_quad}, \code{check_nsim},
-\code{seed}).}
+\item{control}{Use \code{plan_control(stage = "calibration")} for numerical settings
+(\code{n_quad}, \code{check_nsim}, \code{seed}). For testlets, set \code{testlet_sd}
+or \code{testlet_prob_range}. Use \code{participant_testlet_sd} for variation
+specific to a participant and passage.}
 
 \item{trial_process}{Optional \code{\link[=trial_process]{trial_process()}} for simulation. With this
 option, inputs and prior checks describe attentive responses at position
 one. To average over the scheduled trials, supply both a schedule and
-named contrast weights to \code{\link[=predict.glmmplanr_dgp]{predict.glmmplanr_dgp()}}.}
+named contrast weights to \link[=predict.glmmplanr_dgp]{predict()}.}
 }
 \value{
 An S3 object of class \code{"glmmplanr_dgp"} containing the calibrated
@@ -88,9 +89,10 @@ random-effect covariance matrices (\code{Sigma_subj}, \code{Sigma_item},
 predictive check results.
 }
 \description{
-Enter average probabilities such as \code{0.60} and \code{0.70} for 60\% and 70\%.
-Use the names in \code{design$cells$cell_name}. Check the mapping with
-\code{summary(dgp)$cell_diagnostics}, then choose a comparison with \code{\link[=specify_target]{specify_target()}}.
+Use \code{design$cells$cell_name} to name the average probabilities.
+Enter \code{0.60} for 60\% correct. Review the mapping in
+\code{summary(dgp)$cell_diagnostics}. Use \code{\link[=specify_target]{specify_target()}} to choose
+a comparison.
 
 A three-choice test can use \code{chance = 1/3} if the planned model includes
 that fixed guessing floor. For ordinary logistic regression use \code{chance = 0}.

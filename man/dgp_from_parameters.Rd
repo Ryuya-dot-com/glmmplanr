@@ -31,9 +31,9 @@ or all SDs in the order of the columns of \code{design$Z_subj_cells} or
 \code{design$Z_item_cells}, respectively, or by name. With a study reference,
 omit these arguments and \code{beta}.}
 
-\item{source}{Optional named list of non-empty strings, for example
-\code{list(doi = "10.1017/S136672892510059X", table = "Table 5")}.
-Include assumptions for any quantities absent from the report.}
+\item{source}{Optional named list of non-empty strings. Record the
+source and any assumptions used to fill gaps in the report.
+For example, use \code{list(table = "Table 5")} to identify the table.}
 
 \item{chance}{Guessing probability (lower asymptote \eqn{g \in [0, 1)},
 default \code{0}). Use \code{0} for an ordinary binary logit model -- including
@@ -47,15 +47,15 @@ fixed lower guessing asymptote \eqn{g + (1 - g)\,\mathrm{logit}^{-1}(\eta)}.}
 Defaults to zero. Use the same coding for slopes and intercepts as in
 the source model, including any centering.}
 
-\item{control}{Control list created by \code{plan_control(stage = "calibration")} holding optional
-testlet variance arguments (\code{testlet_sd}, \code{testlet_prob_range},
-\code{participant_testlet_sd}) and numerical settings (\code{n_quad}, \code{check_nsim},
-\code{seed}).}
+\item{control}{Use \code{plan_control(stage = "calibration")} for numerical settings
+(\code{n_quad}, \code{check_nsim}, \code{seed}). For testlets, set \code{testlet_sd}
+or \code{testlet_prob_range}. Use \code{participant_testlet_sd} for variation
+specific to a participant and passage.}
 
 \item{trial_process}{Optional \code{\link[=trial_process]{trial_process()}} for simulation. With this
 option, inputs and prior checks describe attentive responses at position
 one. To average over the scheduled trials, supply both a schedule and
-named contrast weights to \code{\link[=predict.glmmplanr_dgp]{predict.glmmplanr_dgp()}}.}
+named contrast weights to \link[=predict.glmmplanr_dgp]{predict()}.}
 }
 \value{
 A \code{glmmplanr_dgp} with the supplied coefficients, integrated

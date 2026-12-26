@@ -1,9 +1,9 @@
 #' Control Settings for Calibration, Target Specification, and Optimization
 #'
-#' Use `plan_control(stage = "calibration")` to set calibration and testlet assumptions,
-#' `plan_control(stage = "target")` for estimation and decision rules, and
-#' `plan_control(stage = "search")` to set screening and verification budgets. Pass
-#' each list to the corresponding function through its `control` argument.
+#' Choose a stage with [plan_control()]. Use `"calibration"` for numerical
+#' and testlet assumptions, `"target"` for estimation and decision rules,
+#' and `"search"` for screening and verification budgets. Pass each list
+#' to the corresponding function through its `control` argument.
 #'
 #' @param testlet_sd Optional numeric scalar or vector of conditional logit SDs
 #'   for passages/testlets when `design$has_testlet` is `TRUE` (defaults to
@@ -105,9 +105,9 @@ calibrate_control <- function(
 #' @param mc_conf_level Confidence level for Wilson Monte Carlo uncertainty
 #'   intervals classifying borderline candidates as `"pass"`, `"indeterminate"`,
 #'   or `"fail"` (default `0.95`; Morris et al., 2019).
-#' @param stage1_engine Estimator for screening candidate designs
-#'   before verification (`NULL` selects `"bayes_laplace"`
-#'   for regularized/Bayesian primary engines and `"cpp_laplace"` otherwise).
+#' @param stage1_engine Estimator for initial screening. By default (`NULL`),
+#'   regularized and Bayesian analyses use `"bayes_laplace"` for this
+#'   step. Other analyses use `"cpp_laplace"`.
 #' @param stage1_re Random-effect covariance structure for initial
 #'   screening. `"match"` (default) or `"uncorrelated"`.
 #' @param on_singular Policy when maximum-likelihood fits hit a singular

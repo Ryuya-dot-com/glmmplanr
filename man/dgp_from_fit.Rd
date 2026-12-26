@@ -28,8 +28,9 @@ dgp_from_pilot(
 )
 }
 \arguments{
-\item{fit}{A converged binomial logit \code{lme4::glmer()} or \code{glmmTMB} fit.
-Models using \code{\link[=mafc_binomial]{mafc_binomial()}} in lme4 retain their guessing floor.}
+\item{fit}{A converged binomial model from \code{lme4::glmer()} or \code{glmmTMB}.
+Use a logit link. In lme4, a fit with \code{\link[=mafc_binomial]{mafc_binomial()}} retains
+its guessing floor.}
 
 \item{design}{A design from \code{\link[=design_crossed]{design_crossed()}}.}
 
@@ -42,9 +43,9 @@ give unstable estimates. No estimation uncertainty is propagated.}
 
 \item{trial_process}{Optional planning assumptions from \code{\link[=trial_process]{trial_process()}}.}
 
-\item{source}{Optional named list of non-empty strings, for example
-\code{list(doi = "10.1017/S136672892510059X", table = "Table 5")}.
-Include assumptions for any quantities absent from the report.}
+\item{source}{Optional named list of non-empty strings. Record the
+source and any assumptions used to fill gaps in the report.
+For example, use \code{list(table = "Table 5")} to identify the table.}
 
 \item{data}{Pilot trial data with binary scores and design factors or cell IDs.}
 

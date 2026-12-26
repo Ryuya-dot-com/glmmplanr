@@ -66,9 +66,9 @@ when \code{failure_policy = "conditional"} (default \code{0.90}).}
 intervals classifying borderline candidates as \code{"pass"}, \code{"indeterminate"},
 or \code{"fail"} (default \code{0.95}; Morris et al., 2019).}
 
-\item{stage1_engine}{Estimator for screening candidate designs
-before verification (\code{NULL} selects \code{"bayes_laplace"}
-for regularized/Bayesian primary engines and \code{"cpp_laplace"} otherwise).}
+\item{stage1_engine}{Estimator for initial screening. By default (\code{NULL}),
+regularized and Bayesian analyses use \code{"bayes_laplace"} for this
+step. Other analyses use \code{"cpp_laplace"}.}
 
 \item{stage1_re}{Random-effect covariance structure for initial
 screening. \code{"match"} (default) or \code{"uncorrelated"}.}
@@ -162,10 +162,10 @@ A control list of class \code{"glmmplanr_calibrate_control"},
 \code{"glmmplanr_target_control"}, or \code{"glmmplanr_optimize_control"}.
 }
 \description{
-Use \code{plan_control(stage = "calibration")} to set calibration and testlet assumptions,
-\code{plan_control(stage = "target")} for estimation and decision rules, and
-\code{plan_control(stage = "search")} to set screening and verification budgets. Pass
-each list to the corresponding function through its \code{control} argument.
+Choose a stage with \code{\link[=plan_control]{plan_control()}}. Use \code{"calibration"} for numerical
+and testlet assumptions, \code{"target"} for estimation and decision rules,
+and \code{"search"} for screening and verification budgets. Pass each list
+to the corresponding function through its \code{control} argument.
 }
 \section{Calibration arguments}{
 

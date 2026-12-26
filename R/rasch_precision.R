@@ -521,8 +521,9 @@ rasch_recovery_errors <- function(draw, dgp, control = NULL, engine = "cpp_lapla
 #'   examinee sample sizes (\eqn{\ge 2}).
 #' @param max_error Named vector of nonnegative tolerances from
 #'   `c("ability", "difficulty", "difficulty_max_abs_error", "person_sd", "person_variance")`.
-#'   `ability` is the within-study RMSE across all recruited examinees.
-#'   `person_sd` and `person_variance` are absolute errors on their respective scales.
+#'   `ability` is the RMSE across all recruits in a study.
+#'   Use `person_sd` or `person_variance` to bound the absolute error
+#'   on the corresponding scale.
 #'   `difficulty` is the bank-wide RMSE across all `length(item_difficulties)`
 #'   items. `difficulty_max_abs_error` is the worst-item absolute error across
 #'   the bank.
@@ -587,7 +588,7 @@ rasch_recovery_errors <- function(draw, dgp, control = NULL, engine = "cpp_lapla
 #'     bias, RMSE, MAE, finite-estimate count, and all-zero and all-one counts
 #'     at each `n_subj`. Item errors use only finite estimates for that item.
 #'     `n_scheduled` and `component`
-#'     describe the pre-missingness schedule (see [generate_design_schedule()]).
+#'     describe the schedule before losses. See [the schedule generator][generate_design_schedule].
 #'   * `replications`: Replication-level error and diagnostic table.
 #'   * `item_difficulties`: True item difficulties (retaining input names when supplied).
 #'   * `items_per_subject`, `item_seed`, `attrition`, `participant_dropout`, `design`:

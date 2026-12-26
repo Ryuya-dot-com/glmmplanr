@@ -17,8 +17,8 @@ It starts with ranges of accuracy across people and words and checks
 the number of responses per learner before fitting. You can skip the
 search when you already know the participant and item counts.
 
-\strong{Planning interim analyses?} If you might stop recruitment early,
-see \code{vignette("sequential-word-learning", package = "glmmplanr")}.
+\strong{Planning interim analyses?}
+Run \code{vignette("sequential-word-learning", package = "glmmplanr")}.
 That study compares retrieval practice with restudy and requires both
 detection and precision at the same analysis.
 }

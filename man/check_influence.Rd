@@ -152,9 +152,9 @@ content, data quality, and study eligibility criteria. Influence alone
 does not establish a recording error or justify exclusion. Keep the
 full-data result alongside any sensitivity analysis.
 
-For a saved plain list returned by \code{leave_one_out_influence()}, use
-\code{summary(check_influence(saved_result))}. This uses the stored
-estimates without refitting. Use \code{summary()} for new results.
+For an older list from \code{leave_one_out_influence()}, first call
+\code{check_influence(saved_result)}. Apply \code{summary()} to the result.
+This uses the stored estimates without refitting.
 }
 \examples{
 design <- design_crossed(list(condition = c("A", "B")))

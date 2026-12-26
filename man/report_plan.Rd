@@ -7,8 +7,9 @@
 report_plan(x, print_output = TRUE)
 }
 \arguments{
-\item{x}{A result from \code{\link[=optimize_sample_size]{optimize_sample_size()}}, \code{\link[=plan_effect_range]{plan_effect_range()}}, \code{\link[=validate_design_point]{validate_design_point()}}, \code{evaluate_design(type = "sequential")}, \code{evaluate_design(type = "meta")}, \code{evaluate_design(type = "prepost_meta")}, \code{evaluate_design(type = "prepost")},
-\code{evaluate_design(type = "fixed_words")}, \code{plan_rasch(bank = "fixed")}, or \code{plan_rasch(bank = "sampled")}.}
+\item{x}{A result from a \link[=optimize_sample_size]{sample size search},
+\link[=plan_effect_range]{effect range} or \link[=validate_design_point]{independent check}.
+All modes of \code{\link[=evaluate_design]{evaluate_design()}} and \code{\link[=plan_rasch]{plan_rasch()}} are also supported.}
 
 \item{print_output}{Logical; if \code{TRUE} (default), prints the formatted text
 to the console and returns it invisibly.}
@@ -18,9 +19,9 @@ Character string containing the methods report (invisibly when
 \code{print_output = TRUE}).
 }
 \description{
-For a recruitment decision, pass the complete result from
-\code{\link[=validate_design_point]{validate_design_point()}}. Use \code{report_plan(check, print_output = FALSE)}
-to obtain text for a report and \code{summary(check)$decision} for a table.
+Use the complete result from \code{\link[=validate_design_point]{validate_design_point()}} for recruitment
+decisions. To save the text, call \code{report_plan(check, print_output = FALSE)}.
+For a table, use \code{summary(check)$decision}.
 After changing the plan, rerun the check and regenerate the text.
 A report from \code{\link[=optimize_sample_size]{optimize_sample_size()}} describes the search.
 }

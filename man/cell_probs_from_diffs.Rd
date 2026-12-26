@@ -18,8 +18,8 @@ cells when \code{design$contrast != "treatment"}, or reference-cell accuracy whe
 Omitted terms default to \code{0}. Each entry is a coefficient in
 \code{design$X_cells} on the probability scale, multiplied by 100.
 With interactions and treatment coding, main effects compare levels
-at the reference levels of the other factors. Inspect
-\code{\link[=cell_contrast_weights]{cell_contrast_weights()}} to check each comparison.}
+at the reference levels of the other factors. Use the
+\link[=cell_contrast_weights]{cell weights} to check each comparison.}
 }
 \value{
 Named probabilities in \verb{(0, 1)}. Before using them in

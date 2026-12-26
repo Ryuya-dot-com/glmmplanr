@@ -356,8 +356,8 @@ estimate_prob_effect_delta <- function(
 #'   Omitted terms default to `0`. Each entry is a coefficient in
 #'   `design$X_cells` on the probability scale, multiplied by 100.
 #'   With interactions and treatment coding, main effects compare levels
-#'   at the reference levels of the other factors. Inspect
-#'   [cell_contrast_weights()] to check each comparison.
+#'   at the reference levels of the other factors. Use the
+#'   [cell weights][cell_contrast_weights] to check each comparison.
 #' @return Named probabilities in `(0, 1)`. Before using them in
 #'   [calibrate_dgp()], check that every value exceeds `chance`.
 #' @examples
