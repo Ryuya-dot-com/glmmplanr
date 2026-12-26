@@ -1229,7 +1229,7 @@ test_that("pooled top-up rejects pre-v4 plans affected by unnormalized weight SE
     method = "grid", nsim_final = 3L, seed = 919L,
     workers = 1L, verbose = FALSE, control = optimize_control(nsim_sensitivity = 0L)
   )
-  expect_equal(plan_v4$search_meta$simulation_version, 7L)
+  expect_equal(plan_v4$search_meta$simulation_version, 8L)
   expect_identical(plan_v4$verified$decision_status, "indeterminate")
 
   plan_legacy <- plan_v4
@@ -1591,7 +1591,7 @@ test_that("isolated_seeded_call under Box-Muller preserves glmmplanr library pat
     method = "grid", nsim_final = 3L, seed = 42L,
     workers = 1L, verbose = FALSE, control = optimize_control(nsim_sensitivity = 0L)
   )
-  expect_equal(plan_bm$search_meta$simulation_version, 7L)
+  expect_equal(plan_bm$search_meta$simulation_version, 8L)
 })
 
 test_that("extreme asymmetric contrast weights calibrate valid nulls or distinguish numerical precision boundaries", {
@@ -2047,7 +2047,7 @@ test_that("v4 positive-chance plans warn in switch_preference, crossed duplicate
     method = "grid", nsim_final = 24L, seed = 2026L,
     workers = 1L, verbose = FALSE, control = optimize_control(nsim_sensitivity = 0L)
   )
-  expect_equal(current_plan$search_meta$simulation_version, 7L)
+  expect_equal(current_plan$search_meta$simulation_version, 8L)
   # Eight draws fail the joint score check at this extreme floor.
   expect_equal(current_plan$verified$n_valid, 16L)
   expect_identical(current_plan$verified$decision_status, "indeterminate")

@@ -212,7 +212,7 @@ bool is_cov_singular(const Eigen::MatrixXd& Sigma, int corr_mode, double tol_sd 
   for (int j = 0; j < q; ++j) {
     if (sd(j) < tol_sd) return true;
   }
-  if (corr_mode == 1 && q > 1) {
+  if (corr_mode != 0 && q > 1) {
     Eigen::MatrixXd R = Eigen::MatrixXd::Identity(q, q);
     for (int r = 0; r < q; ++r) {
       for (int c = 0; c < r; ++c) {
@@ -2320,10 +2320,13 @@ struct GLMMWorkspace {
       using Vec = Eigen::VectorXd;
       using glmmplanr::CovarianceBlock;
       using glmmplanr::packed_size;
-      const bool corr = corr_mode != 0;
-      CovarianceBlock bs(q_s,n_subj,P,corr,regularized,lkj_eta,prior_tau_sd);
-      CovarianceBlock bi(q_i,n_item,P+bs.size(),corr,regularized,lkj_eta,prior_tau_sd);
-      CovarianceBlock bt(q_t,n_testlet,bi.start+bi.size(),corr,regularized,lkj_eta,prior_tau_sd);
+      // 1 uses transformed partials, 2 uses the correlation matrix density.
+      // 3 fits diagonal ML factors with the same boundary checks as full ML.
+      if (regularized && corr_mode == 2 && !(lkj_eta > 1))
+        Rcpp::stop("The matrix-density mode requires lkj_eta > 1.");
+      CovarianceBlock bs(q_s,n_subj,P,corr_mode,regularized,lkj_eta,prior_tau_sd);
+      CovarianceBlock bi(q_i,n_item,P+bs.size(),corr_mode,regularized,lkj_eta,prior_tau_sd);
+      CovarianceBlock bt(q_t,n_testlet,bi.start+bi.size(),corr_mode,regularized,lkj_eta,prior_tau_sd);
       int dim = bt.start + bt.size();
       // Only initialize beta and the latent mode at the starting covariance.
       Mat unused_s, unused_i, unused_t;

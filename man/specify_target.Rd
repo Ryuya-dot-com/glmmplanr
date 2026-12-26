@@ -94,14 +94,17 @@ must pass for free covariance fits, including bootstrap refits.
 With correlated random effects or a positive fitted guessing floor,
 the two sets of parameters share a Laplace objective. Analytical SEs
 use its full observed information. In regularized fits the mode is
-defined on log SDs and Fisher-transformed partial correlations, with
-half-t and LKJ priors and transformation Jacobians. It depends on the
+defined on log SDs and, by default, Fisher-transformed partial
+correlations. A matrix-density mode is optional. Both use
+half-t and LKJ priors with the corresponding Jacobians. The mode
+depends on the
 coordinates and differs in general from the posterior mean. Unpenalized
 fits use a free lower factor with a numerical variance floor of 1e-8
 and check positive variance directions. Local curvature can be unreliable
 near a boundary or with few errors. Check operating characteristics for
 the study design. Uncorrelated fits without guessing use diagonal log-SD
-propagation.}
+propagation except when the native ML solver removes correlations
+from a maximal model. That refit uses full joint information.}
 
 \item{analysis_re}{Random-effect structure of the fitted analysis model:
 \code{"match_dgp"} (default; automatically fits \code{"intercept_only"} if \code{dgp} has
@@ -128,6 +131,7 @@ Stan intervals use a normal approximation from posterior means and SDs.
 \item{control}{Control list created by \code{plan_control(stage = "target")} holding advanced
 settings (\code{prob_estimand}, \code{contrast_weights}, \code{ci_assurance}, \code{rope},
 \code{failure_policy}, \code{min_valid_rate}, \code{mc_conf_level}, \code{stage1_engine},
+\code{corr_density}, \code{laplace_failure},
 \code{stage1_re}, \code{on_singular}, \code{analysis_link}, \code{lkj_eta}, \code{prior_beta_sd},
 \code{prior_tau_sd}, \code{prob_boot}).}
 

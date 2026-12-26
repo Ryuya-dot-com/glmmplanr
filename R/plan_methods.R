@@ -397,5 +397,9 @@ analysis_description <- function(sp) {
     description <- paste(description,
       "Native joint Laplace estimation checks the fixed-effect and covariance scores. Validate coverage and false positives at the intended design.")
   }
+  if (identical(sp$corr_density, "matrix"))
+    description <- paste(description, "Regularized correlations use the LKJ density on the correlation matrix.")
+  if (identical(sp$laplace_failure, "stan_hmc"))
+    description <- paste(description, "Numerically failed regularized fits use Stan posterior means and standard deviations if diagnostics pass.")
   description
 }

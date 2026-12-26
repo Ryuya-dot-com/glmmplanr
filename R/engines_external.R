@@ -325,10 +325,20 @@ fit_via_stan_hmc <- function(
     sprintf("tau_item[%d]", seq_len(ncol(Z_i))),
     if (ncol(Z_t) > 0L) sprintf("tau_testlet[%d]", seq_len(ncol(Z_t)))
   )
+  recovery <- identical(spec$laplace_failure, "stan_hmc")
+  # Off-diagonal Cholesky entries are free. Diagonal and upper entries
+  # can be constant, so R-hat for those entries would be undefined.
+  free_corr <- function(group, q) {
+    if (corr_mode == 0L || q < 2L) return(character())
+    ix <- which(lower.tri(matrix(0, q, q)), arr.ind = TRUE)
+    sprintf("L_corr_%s[%d,%d]", group, ix[, 1], ix[, 2])
+  }
   monitored_vars <- unique(c(
-    focal_nm,
+    if (recovery) b_vars else focal_nm,
     if (spec$scale %in% c("pp", "prob")) "prob_contrast",
-    tau_vars
+    tau_vars,
+    if (recovery) c(free_corr("subj", ncol(Z_s)), free_corr("item", ncol(Z_i)),
+                    free_corr("testlet", ncol(Z_t)))
   ))
 
   if (identical(mod_info$backend, "cmdstan") &&
@@ -413,7 +423,8 @@ fit_via_stan_hmc <- function(
     prob_se_unit <- stats::sd(contrast_draws)
 
     diag_res <- evaluate_stan_hmc_diagnostics(
-      diag_draws, n_div = n_div, n_max_td = n_max_td, aux_vars = tau_vars
+      diag_draws, n_div = n_div, n_max_td = n_max_td, aux_vars = tau_vars,
+      aux_rhat_max = if (recovery) 1.01 else 1.02, ess_min = if (recovery) 400 else 100
     )
     num_ok <- is.finite(est) && is.finite(se) && (se > 0) &&
       is.finite(prob_est_unit) && is.finite(prob_se_unit) && (prob_se_unit > 0)
@@ -438,7 +449,8 @@ fit_via_stan_hmc <- function(
       prob_se = prob_se,
       singular = NA,
       converged = conv,
-      status = if (conv) "converged" else diag_res$status,
+      status = if (conv) "converged" else if (!num_ok) "mcmc_not_converged" else diag_res$status,
+      diagnostics = diag_res,
       error_reason = reason_txt
     )
   }

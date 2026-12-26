@@ -15,13 +15,13 @@ struct CovarianceBlock {
   using Mat = Eigen::MatrixXd;
   using Vec = Eigen::VectorXd;
   int q, n, start;
-  bool corr, prior;
+  bool corr, prior, matrix_density;
   double eta, scale;
   Mat factor, L, sigma;
 
-  CovarianceBlock(int dim, int groups, int offset, bool correlated,
+  CovarianceBlock(int dim, int groups, int offset, int mode,
                   bool regularized, double shape, double sd)
-    : q(dim), n(groups), start(offset), corr(correlated), prior(regularized),
+    : q(dim), n(groups), start(offset), corr(mode == 1 || mode == 2), prior(regularized), matrix_density(mode == 2),
       eta(shape), scale(sd), factor(Mat::Zero(q,q)) {}
 
   int size() const { return corr ? packed_size(q) : q; }
@@ -41,6 +41,13 @@ struct CovarianceBlock {
     }
   }
 
+  // The optimizer always uses Fisher coordinates. The reference measure
+  // defining the mode can instead be the distinct entries of R. Then
+  // log det(R) is simply the sum of log(1-r^2) over partial correlations.
+  double weight(int j) const {
+    return matrix_density ? eta - 1 : eta + 0.5*(q-j-2);
+  }
+
   bool decode(const Vec& x, double& value) {
     int k = start + q;
     for (int i = 0; i < q; ++i) {
@@ -58,8 +65,7 @@ struct CovarianceBlock {
         if (!(std::abs(r) < 1.0)) return false;
         factor(i,j) = rest*r;
         rest *= std::sqrt(1.0 - r*r);
-        // LKJ density and both Jacobians, including at eta <= 1.
-        value += (eta + 0.5*(q-j-2)) * std::log1p(-r*r);
+        value += weight(j) * std::log1p(-r*r);
       }
       factor(i,i) = rest;
     }
@@ -115,7 +121,7 @@ struct CovarianceBlock {
       if (corr) for (int j = 0; j < i; ++j) {
         const double r = std::tanh(x[k]);
         const double tail = D.row(i).segment(j+1,i-j).dot(L.row(i).segment(j+1,i-j));
-        gradient[k++] = D(i,j)*rest*(1-r*r) - r*(tail + 2*eta + q-j-2);
+        gradient[k++] = D(i,j)*rest*(1-r*r) - r*(tail + 2*weight(j));
         rest *= std::sqrt(1.0 - r*r);
       }
     }

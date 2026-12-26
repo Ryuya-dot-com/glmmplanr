@@ -268,7 +268,12 @@ null_target_spec <- function(spec) {
 #'   Each rate has Wilson Monte Carlo bounds ending in `_lo` and `_hi`.
 #'   Without a width limit, width and joint attainment are unavailable.
 #'   Coverage can still be evaluated when the true target is known.
-#'   Response-pattern counts follow [evaluate_design_point()].
+#'   Response-pattern, singularity and refit counts follow [evaluate_design_point()].
+#'   The `covariance_support` entry in the settings gives the rank of the
+#'   map from free covariance entries to scheduled latent covariances before
+#'   dropout. A rank deficit proves aliasing. Full rank does not establish
+#'   identifiability from binary outcomes. The optional rank is omitted if
+#'   the design would require more than two million basis entries.
 #'   Use [plot.glmmplanr_validation()] to display these results. The
 #'   `validation_settings` attribute includes the seed, target specification
 #'   and limits. Save the complete result with [saveRDS()] for
@@ -308,9 +313,9 @@ validate_design_point <- function(
   nsim <- validate_positive_int(nsim, "nsim", 1L)
   workers <- point_workers(workers, nsim, spec$engine, data_fn)
   seed <- validate_integer_seed(seed, "seed")
-  if (!is.null(spec$dgp$trial_process)) {
-    spec <- schedule_target(spec, generate_design_schedule(spec$dgp$design, n_subj, n_item))
-  }
+  schedule <- generate_design_schedule(spec$dgp$design, n_subj, n_item)
+  support <- covariance_support(schedule$trials, spec$dgp$design, spec$analysis_re)
+  if (!is.null(spec$dgp$trial_process)) spec <- schedule_target(spec, schedule)
   validation <- validation_streams(seed, nsim)
   has_null <- can_define_null_target(spec)
   if (!is.null(limits)) {
@@ -405,6 +410,7 @@ validate_design_point <- function(
       rope_attainment_hi = if (is.na(ev$rope_excl_prob)) NA_real_ else ev$rope_mc_hi,
       top_error_reason = ev$top_error_reason,
       singular_rate = ev$singular_rate,
+      ev[fit_count_columns],
       ev[pattern_columns],
       stringsAsFactors = FALSE
     )
@@ -432,7 +438,7 @@ validate_design_point <- function(
     for (i in seq_along(rows)) attr(rows[[i]], "estimates") <- NULL
   }
   out <- do.call(rbind, rows)
-  settings <- list(n_subj = n_subj, n_item = n_item,
+  settings <- list(n_subj = n_subj, n_item = n_item, covariance_support = support,
       seed = seed, spec = spec, custom_data = !is.null(data_fn), limits = limits,
       items_per_subject = if (is.null(design$items_per_subject)) n_item else design$items_per_subject,
       has_null = has_null, null_verified = null_verified,
@@ -477,4 +483,47 @@ resolve_validation_truth <- function(true_target, specs, data_fn, scale) {
     )
   }
   stats::setNames(as.numeric(true_target), cond_nms)
+}
+
+# Rank of the linear map from free covariance entries to the covariance
+# of the scheduled latent predictors. Pool identical rows by cell pair
+# and by the exact set of shared grouping factors.
+covariance_support <- function(trials, design, re) {
+  m <- design$n_cells
+  ids <- trials[c("subj_id", "item_id", if (design$has_testlet) "testlet_id")]
+  z <- list(design$Z_subj_cells, design$Z_item_cells)
+  if (design$has_testlet) z[[3L]] <- design$Z_testlet_cells
+  if (re == "intercept_only") z <- lapply(z, function(x) matrix(1, m, 1L))
+  q <- vapply(z, ncol, integer(1))
+  p <- sum(if (re == "maximal") q * (q + 1) / 2 else q)
+  bits <- 2L^(seq_along(z) - 1L)
+  masks <- rev(seq_len(sum(bits)))
+  # Bound memory for this optional diagnostic on high-dimensional designs.
+  if (m^2 * length(masks) * p > 2e6) return(c(rank = NA_real_, parameters = p))
+  counts <- vector("list", length(masks))
+  rows <- list()
+  for (mask in masks) {
+    shared <- bitwAnd(mask, bits) != 0L
+    groups <- Reduce(function(a, b) {
+      key <- as.double(a) + (as.double(b) - 1) * max(a)
+      match(key, unique(key))
+    }, ids[shared])
+    # Count cell pairs within each group without forming an N by N matrix.
+    tab <- table(groups, factor(trials$cell_id, levels = seq_len(m)))
+    pairs <- crossprod(tab)
+    for (more in masks[masks > mask & bitwAnd(masks, mask) == mask])
+      pairs <- pairs - counts[[more]]
+    counts[[mask]] <- pairs
+    ij <- which(upper.tri(pairs, diag = TRUE) & pairs > 0, arr.ind = TRUE)
+    if (!nrow(ij)) next
+    rows[[length(rows) + 1L]] <- do.call(cbind, lapply(seq_along(z), function(h) {
+      A <- z[[h]][ij[, 1], , drop = FALSE] * shared[h]
+      B <- z[[h]][ij[, 2], , drop = FALSE]
+      if (re != "maximal" || q[h] == 1L) return(A * B)
+      k <- which(lower.tri(diag(q[h])), arr.ind = TRUE)
+      cbind(A * B, A[, k[, 1], drop = FALSE] * B[, k[, 2], drop = FALSE] +
+                     B[, k[, 1], drop = FALSE] * A[, k[, 2], drop = FALSE])
+    }))
+  }
+  c(rank = qr(do.call(rbind, rows))$rank, parameters = p)
 }

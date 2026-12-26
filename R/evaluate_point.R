@@ -54,7 +54,8 @@
 #'   to resume. Use a new directory for each independent run. Only read
 #'   your own trusted checkpoints. Keep the same R and package build.
 #' @param keep_estimates If TRUE, retain each target estimate, standard
-#'   error and validity flag in the `estimates` attribute. Fixed-design
+#'   error, validity, initial and final status, singularity, numerical
+#'   boundary and action taken in the `estimates` attribute. Fixed-design
 #'   validation stores these by condition in its settings for [compare_alpha()].
 #' @param true_target Optional finite numeric scalar (or `NA`) on `spec$scale`
 #'   giving the true target effect when `data_fn` modifies the data-generating
@@ -64,6 +65,14 @@
 #'   `NA_real_` rather than evaluated against `spec$true_effect_target`.
 #' @return A single-row `data.frame` summarizing all evaluation and diagnostic
 #'   layers. `power` is the rate at which the target interval excludes zero.
+#'   `singular_rate` uses the initially converged ML fits with known
+#'   singularity (`n_initial_ml`). `n_boundary` counts joint native ML
+#'   solutions with a minimum eigenvalue at most 1e-8 times the largest
+#'   after accounting for the numerical floor, among `n_boundary_checked`.
+#'   `n_final_singular` counts singularities among `n_final_ml` assessable
+#'   final ML fits. Regularized refits leave that denominator. `n_refit`
+#'   counts policy refits. `n_stan_retry` and `n_stan_valid` count Stan
+#'   recovery attempts and valid recoveries, respectively.
 #'   At zero this estimates Type I error. For a custom generator with unknown
 #'   truth it is a detection rate. In both cases `criterion_met` and
 #'   `decision_status` are missing for power, both and joint criteria.
@@ -247,7 +256,9 @@ evaluate_design_point <- function(
     attr(out, "estimates") <- data.frame(
       estimate = if (spec$scale == "logit") r$est else mult * r$prob_est,
       std_error = if (spec$scale == "logit") r$se else mult * r$prob_se,
-      valid = valid_replications(r, spec$scale))
+      valid = valid_replications(r, spec$scale),
+      initial_status = r$initial_status, action = r$action, status = r$status,
+      initial_singular = r$sing, boundary = r$boundary, final_singular = r$final_sing)
   }
   out
 }

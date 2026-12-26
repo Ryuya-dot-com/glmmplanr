@@ -44,9 +44,12 @@ refits per study for the bootstrap.
   failure_policy = c("effective", "conditional"), min_valid_rate = 0.90,
   mc_conf_level = 0.95, stage1_engine = NULL,
   stage1_re = c("match", "uncorrelated"),
-  on_singular = c("flag_and_compare", "flag_only", "reduce_corr", "switch_bayes"),
+  on_singular = c("flag_and_compare", "flag_only", "reduce_corr",
+                  "switch_bayes", "invalidate"),
   analysis_link = c("match_dgp", "logit"), lkj_eta = 2.0, prior_beta_sd = 2.5,
-  prior_tau_sd = 1.5, prob_boot = 99L)
+  prior_tau_sd = 1.5, prob_boot = 99L,
+  corr_density = c("fisher", "matrix"),
+  laplace_failure = c("invalidate", "stan_hmc"))
 }\if{html}{\out{</div>}}
 }
 

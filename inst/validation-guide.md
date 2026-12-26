@@ -789,6 +789,29 @@ below retain their original implementation and should not be read as a fresh
 validation of every old design under the correction. Fixed-bank MML is
 unchanged by this update and retains its existing calibration evidence.
 
+### Choosing an analysis before seeing the responses
+
+For sparse responses, compare `laplace_failure = "invalidate"` with
+`laplace_failure = "stan_hmc"` using the same validation seed. Pass these
+options through `plan_control(stage = "target", ...)`. Recovery retains
+the original observations and prior. Record both the number retried and
+the number recovered. An HMC retry must pass the convergence checks
+(R-hat at most 1.01, bulk and tail ESS at least 400, no divergence or
+treedepth hit). If the scientific analysis uses Stan throughout, specify
+`engine = "stan_hmc"` directly.
+
+For correlated random effects, compare the default transformed mode
+with `corr_density = "matrix"` at a prespecified LKJ shape above one.
+In matrix coordinates the penalty is $(\eta-1)\log|R|$. A weaker penalty
+can reduce attenuation while increasing squared estimation error. Check
+both against plausible zero, positive and negative correlations.
+
+Use `keep_estimates = TRUE` to inspect the original and final fit status.
+A model can have full scheduled covariance rank and still yield a singular
+ML solution. Excluding singular fits, removing correlations, and switching
+to regularization have different denominators and operating characteristics.
+Use the same rule when analysing the eventual data.
+
 ### Interpreting convergence and sparse errors
 
 For free covariance fits the native engines check both the fixed-effect

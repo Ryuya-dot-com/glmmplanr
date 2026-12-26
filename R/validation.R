@@ -333,6 +333,9 @@ validation_report <- function(x) {
       100 * limits[["min_coverage"]]),
     if (!is.null(limits) && s$has_null)
       sprintf("Maximum null detection upper bound %g%%.", 100 * limits[["max_null_detection"]]),
+    if (!is.null(s$covariance_support) && is.finite(s$covariance_support["rank"]))
+      sprintf("Scheduled latent covariance rank %d of %d. Full rank alone does not establish precision.",
+              s$covariance_support["rank"], s$covariance_support["parameters"]),
     if (!s$has_null) "No zero-contrast null was evaluated.")
   results <- vapply(seq_len(nrow(x)), function(i) {
     n <- if (s$failure_policy == "effective") x$nsim[i] else x$n_valid[i]
@@ -353,7 +356,14 @@ validation_report <- function(x) {
       if (null && s$criterion == "joint") paste0("Joint attainment ", rate("joint_attainment"), "."),
       if (null && s$criterion == "rope") paste0("ROPE exclusion ", rate("rope_attainment"), "."),
       paste0("Coverage ", rate("coverage", x$n_valid[i]), "."),
-      if (isTRUE(is.finite(x$singular_rate[i]))) sprintf("Singular fits %.1f%%.", 100 * x$singular_rate[i]),
+      if (isTRUE(is.finite(x$singular_rate[i]))) sprintf("Initial singular fits %.1f%%.", 100 * x$singular_rate[i]),
+      if (isTRUE(x$n_boundary_checked[i] > 0))
+        sprintf("Numerical rank boundary in %d of %d checked ML fits.", x$n_boundary[i], x$n_boundary_checked[i]),
+      if (isTRUE(x$n_refit[i] > 0)) sprintf("Policy refits %d.", x$n_refit[i]),
+      if (isTRUE(x$n_stan_retry[i] > 0))
+        sprintf("Stan recovered %d of %d attempts.", x$n_stan_valid[i], x$n_stan_retry[i]),
+      if (isTRUE(x$n_final_ml[i] > 0))
+        sprintf("Singular final ML fits %d of %d.", x$n_final_singular[i], x$n_final_ml[i]),
       if (isTRUE(nzchar(x$top_error_reason[i]))) paste("Most frequent failure", x$top_error_reason[i])),
       collapse = " ")
   }, character(1))

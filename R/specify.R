@@ -105,14 +105,17 @@
 #'   With correlated random effects or a positive fitted guessing floor,
 #'   the two sets of parameters share a Laplace objective. Analytical SEs
 #'   use its full observed information. In regularized fits the mode is
-#'   defined on log SDs and Fisher-transformed partial correlations, with
-#'   half-t and LKJ priors and transformation Jacobians. It depends on the
+#'   defined on log SDs and, by default, Fisher-transformed partial
+#'   correlations. A matrix-density mode is optional. Both use
+#'   half-t and LKJ priors with the corresponding Jacobians. The mode
+#'   depends on the
 #'   coordinates and differs in general from the posterior mean. Unpenalized
 #'   fits use a free lower factor with a numerical variance floor of 1e-8
 #'   and check positive variance directions. Local curvature can be unreliable
 #'   near a boundary or with few errors. Check operating characteristics for
 #'   the study design. Uncorrelated fits without guessing use diagonal log-SD
-#'   propagation.
+#'   propagation except when the native ML solver removes correlations
+#'   from a maximal model. That refit uses full joint information.
 #' @param analysis_re Random-effect structure of the fitted analysis model:
 #'   `"match_dgp"` (default; automatically fits `"intercept_only"` if `dgp` has
 #'   no non-zero random slopes, `"uncorrelated"` if slopes have zero
@@ -134,6 +137,7 @@
 #' @param control Control list created by `plan_control(stage = "target")` holding advanced
 #'   settings (`prob_estimand`, `contrast_weights`, `ci_assurance`, `rope`,
 #'   `failure_policy`, `min_valid_rate`, `mc_conf_level`, `stage1_engine`,
+#'   `corr_density`, `laplace_failure`,
 #'   `stage1_re`, `on_singular`, `analysis_link`, `lkj_eta`, `prior_beta_sd`,
 #'   `prior_tau_sd`, `prob_boot`).
 #' @param reporting Optional named list of protocol descriptions (one string
@@ -347,6 +351,14 @@ specify_target <- function(
     engine, chance = chance_use, notify = !engine_was_missing
   )
   engine_fallback <- !identical(resolved_engine, engine)
+  if (identical(control$laplace_failure, "stan_hmc")) {
+    if (resolved_engine != "bayes_laplace")
+      cli::cli_abort("Stan recovery requires a bayes_laplace primary analysis.")
+    resolve_available_engine("stan_hmc", chance = chance_use, notify = FALSE)
+  }
+  if (identical(control$corr_density, "matrix") &&
+      !(resolved_engine == "bayes_laplace" || on_singular == "switch_bayes"))
+    cli::cli_abort("The correlation density applies only to regularized Laplace fits.")
   if (is.null(stage1_engine)) {
     stage1_engine <- if (resolved_engine %in% c("stan_hmc", "bayes_laplace")) {
       "bayes_laplace"
@@ -391,6 +403,8 @@ specify_target <- function(
       stage1_re = resolved_stage1_re,
       has_null_target = null_st$ok,
       on_singular = on_singular,
+      corr_density = control$corr_density,
+      laplace_failure = control$laplace_failure,
       requested_analysis_re = requested_analysis_re,
       analysis_re = analysis_re,
       analysis_link = analysis_link,

@@ -111,6 +111,13 @@ fit_single_dataset <- function(
   )
 }
 
+# Encode the objective once for point fits and all bootstrap refits.
+native_corr_mode <- function(mode, regularized, spec) {
+  # Keep the same ML solver when removing correlations from a maximal model.
+  if (mode == 0L && !regularized && identical(spec$analysis_re, "maximal")) return(3L)
+  if (mode == 1L && regularized && identical(spec$corr_density, "matrix")) 2L else mode
+}
+
 # Propagate joint uncertainty in beta and random-effect covariance matrices into
 # a marginal contrast via either analytical joint delta or pre-allocated C++ / R bootstrap.
 summarize_probability_fit <- function(
@@ -130,6 +137,22 @@ summarize_probability_fit <- function(
     fit_response(response)
   }
   fit <- refit(y)
+  # Retry only a numerical failure of a regularized point fit. Keep the
+  # original responses, fixed effects, priors and random-effect structure.
+  if (isTRUE(cpp_boot_ctx$regularized) && identical(spec$laplace_failure, "stan_hmc") &&
+      fit$status %in% c("joint_score_not_converged", "non_pd_hessian",
+        "inner_not_converged", "max_iter_finite", "fixed_effect_not_converged")) {
+    dat <- data.frame(y = y, subj_id = subj, item_id = item)
+    if (ncol(Z_t)) dat$testlet_id <- testlet
+    retry_seed <- sample.int(.Machine$integer.max, 1L)
+    retry <- fit_via_stan_hmc(dat, X, Z_s, Z_i, Z_t, chance,
+      cpp_boot_ctx$corr_mode, spec, cpp_boot_ctx$eff_idx,
+      stan_control = list(chains = 4L, iter_warmup = 600L, iter_sampling = 1000L,
+        adapt_delta = .95, max_td = 12L, seed = retry_seed))
+    retry$laplace_status <- fit$status
+    retry$singular <- NA
+    return(retry)
+  }
   if (!is.null(fit$prob_est)) return(fit)
   n_s_obs <- length(unique(subj))
   n_i_obs <- length(unique(item))
@@ -200,7 +223,7 @@ summarize_probability_fit <- function(
             gh_nodes = q1$nodes,
             gh_weights = q1$weights,
             chance = chance,
-            corr_mode = cpp_boot_ctx$corr_mode,
+            corr_mode = native_corr_mode(cpp_boot_ctx$corr_mode, cpp_boot_ctx$regularized, spec),
             regularized = cpp_boot_ctx$regularized,
             lkj_eta = spec$lkj_eta,
             prior_beta_sd = spec$prior_beta_sd,
@@ -237,7 +260,7 @@ summarize_probability_fit <- function(
             gh_nodes = q1$nodes,
             gh_weights = q1$weights,
             chance = chance,
-            corr_mode = cpp_boot_ctx$corr_mode,
+            corr_mode = native_corr_mode(cpp_boot_ctx$corr_mode, cpp_boot_ctx$regularized, spec),
             regularized = cpp_boot_ctx$regularized,
             lkj_eta = spec$lkj_eta,
             prior_beta_sd = spec$prior_beta_sd,
@@ -343,6 +366,7 @@ run_cpp_glmm_core <- function(
   chance, corr_mode, regularized, spec, fast_stage, eff_idx,
   warm = NULL, ws_ptr = NULL
 ) {
+  corr_mode <- native_corr_mode(corr_mode, regularized, spec)
   # Screening changes the replication budget, never the convergence tests.
   max_em <- if (chance > 0) 400L else 160L
   max_inner <- if (chance > 0) 44L else 22L
@@ -440,6 +464,15 @@ run_cpp_glmm_core <- function(
     var_log_tau_testlet = if (!is.null(fit$var_log_tau_testlet)) as.numeric(fit$var_log_tau_testlet) else NULL,
     J_beta_theta = as.matrix(fit$J_beta_theta),
     joint_vcov = fit$joint_vcov,
+    # Separate a numerical rank boundary from a near-singularity warning.
+    # Joint ML adds 1e-8 I. The relative tolerance is on factor singular values.
+    boundary = if (!regularized && conv && (chance > 0 || corr_mode != 0L)) {
+      any(vapply(list(fit$Sigma_subj, fit$Sigma_item, fit$Sigma_testlet), function(S) {
+        if (is.null(S)) return(FALSE)
+        ev <- eigen(S, symmetric = TRUE, only.values = TRUE)$values
+        min(ev) - 1e-8 <= 1e-8 * max(ev)
+      }, logical(1)))
+    } else NA,
     singular = if (regularized || is.na(fit$singular)) NA else isTRUE(fit$singular),
     converged = conv,
     status = st,
@@ -697,92 +730,61 @@ execute_single_replication <- function(
 ) {
   if (!is.null(cpp_cache) && is.null(data_fn)) {
     sim_dat <- simulate_fast_y_keep(cpp_cache)
-    reg_prim <- (engine_use == "bayes_laplace")
-    primary <- fit_via_cpp_cached(
-      sim_dat, cpp_cache, spec = spec,
-      regularized = reg_prim, re_structure = re_primary, fast_stage = fast_stage
-    )
-    is_sing <- isTRUE(primary$singular)
-    sing_init <- if (engine_supports_singularity(engine_use)) is_sing else NA
-
-    if (is_sing && spec$on_singular == "reduce_corr" && re_primary == "maximal") {
-      primary <- fit_via_cpp_cached(
-        sim_dat, cpp_cache, spec = spec,
-        regularized = reg_prim, re_structure = "uncorrelated", fast_stage = fast_stage
-      )
-    } else if (is_sing && spec$on_singular == "switch_bayes") {
-      primary <- fit_via_cpp_cached(
-        sim_dat, cpp_cache, spec = spec,
-        regularized = TRUE, re_structure = re_primary, fast_stage = fast_stage
-      )
-    }
-
-    reduced <- if (do_compare) {
-      if (is_sing || !isTRUE(primary$converged)) {
-        fit_via_cpp_cached(
-          sim_dat, cpp_cache, spec = spec,
-          regularized = reg_prim, re_structure = "uncorrelated", fast_stage = fast_stage
-        )
-      } else {
-        primary
-      }
-    } else {
-      NULL
-    }
-
+    run <- function(engine, re) fit_via_cpp_cached(
+      sim_dat, cpp_cache, spec, engine == "bayes_laplace", re, fast_stage)
     subj <- cpp_cache$sid
     item <- cpp_cache$iid
     if (!is.null(sim_dat$keep)) {
       subj <- subj[sim_dat$keep]
       item <- item[sim_dat$keep]
     }
-    patterns <- replication_patterns(sim_dat$y, subj, item, schedule$n_subj, schedule$n_item,
-                                     primary, spec$scale)
-    return(list(primary = primary, sing_init = sing_init, reduced = reduced, nobs = sim_dat$nobs,
-                patterns = patterns))
-  }
-
-  df_b <- if (is.null(data_fn)) {
-    simulate_dgp_data(spec$dgp, schedule = schedule)
+    y <- sim_dat$y
   } else {
-    validate_custom_data(data_fn(schedule, spec), schedule, check_trials)
-  }
-  primary <- fit_single_dataset(
-    df_b, spec = spec, engine_use = engine_use,
-    re_structure = re_primary, fast_stage = fast_stage
-  )
-  is_sing <- isTRUE(primary$singular)
-  sing_init <- if (engine_supports_singularity(engine_use)) is_sing else NA
-
-  if (is_sing && spec$on_singular == "reduce_corr" && re_primary == "maximal") {
-    primary <- fit_single_dataset(
-      df_b, spec = spec, engine_use = engine_use,
-      re_structure = "uncorrelated", fast_stage = fast_stage
-    )
-  } else if (is_sing && spec$on_singular == "switch_bayes") {
-    primary <- fit_single_dataset(
-      df_b, spec = spec, engine_use = "bayes_laplace",
-      re_structure = re_primary, fast_stage = fast_stage
-    )
-  }
-
-  reduced <- if (do_compare) {
-    if (is_sing || !isTRUE(primary$converged)) {
-      fit_single_dataset(
-        df_b, spec = spec, engine_use = engine_use,
-        re_structure = "uncorrelated", fast_stage = fast_stage
-      )
+    df_b <- if (is.null(data_fn)) {
+      simulate_dgp_data(spec$dgp, schedule = schedule)
     } else {
-      primary
+      validate_custom_data(data_fn(schedule, spec), schedule, check_trials)
     }
-  } else {
-    NULL
+    run <- function(engine, re) fit_single_dataset(df_b, spec, engine, re, fast_stage)
+    subj <- df_b$subj_id
+    item <- df_b$item_id
+    y <- df_b$y
   }
+  result <- apply_fit_policy(run, engine_use, re_primary, spec$on_singular, do_compare)
+  result$nobs <- length(y)
+  result$patterns <- replication_patterns(y, subj, item, schedule$n_subj,
+    schedule$n_item, result$primary, spec$scale)
+  result
+}
 
-  patterns <- replication_patterns(df_b$y, df_b$subj_id, df_b$item_id, schedule$n_subj,
-                                   schedule$n_item, primary, spec$scale)
-  list(primary = primary, sing_init = sing_init, reduced = reduced, nobs = nrow(df_b),
-       patterns = patterns)
+# A failed optimizer has no ML solution whose rank could justify changing
+# the model. Preserve the original diagnosis even if a refit succeeds.
+apply_fit_policy <- function(run, engine, re, policy, compare) {
+  first <- primary <- run(engine, re)
+  assess <- engine_supports_singularity(engine) && isTRUE(first$converged) &&
+    !is.na(first$singular)
+  initial <- if (assess) isTRUE(first$singular) else NA
+  action <- "none"
+  if (isTRUE(initial)) {
+    if (policy == "reduce_corr" && re == "maximal") {
+      primary <- run(engine, "uncorrelated")
+      action <- "reduce_corr"
+    } else if (policy == "switch_bayes") {
+      primary <- run("bayes_laplace", re)
+      action <- "switch_bayes"
+    } else if (policy == "invalidate") {
+      primary <- make_failed_fit("singular_fit", "Singular fit excluded by analysis policy.", TRUE)
+      action <- "invalidate"
+    }
+  }
+  reduced <- if (compare) {
+    if (isTRUE(initial) || !isTRUE(first$converged)) run(engine, "uncorrelated") else first
+  }
+  if (!is.null(first$laplace_status)) action <- "stan_hmc"
+  list(primary = primary, sing_init = initial, reduced = reduced, action = action,
+       initial_status = if (action == "stan_hmc") first$laplace_status else first$status,
+       boundary = first$boundary, final_sing = if (isTRUE(primary$converged) &&
+         engine_supports_singularity(engine) && action != "switch_bayes") primary$singular else NA)
 }
 
 #' Compare Analysis Models for Data with Correlated Random Effects

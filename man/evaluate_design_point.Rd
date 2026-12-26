@@ -67,7 +67,8 @@ truth-dependent diagnostics (\code{coverage}, \code{prob_coverage}, \code{bias},
 \code{NA_real_} rather than evaluated against \code{spec$true_effect_target}.}
 
 \item{keep_estimates}{If TRUE, retain each target estimate, standard
-error and validity flag in the \code{estimates} attribute. Fixed-design
+error, validity, initial and final status, singularity, numerical
+boundary and action taken in the \code{estimates} attribute. Fixed-design
 validation stores these by condition in its settings for \code{\link[=compare_alpha]{compare_alpha()}}.}
 
 \item{checkpoint}{Optional directory for a single run. By default no
@@ -89,6 +90,14 @@ of the worker count.}
 \value{
 A single-row \code{data.frame} summarizing all evaluation and diagnostic
 layers. \code{power} is the rate at which the target interval excludes zero.
+\code{singular_rate} uses the initially converged ML fits with known
+singularity (\code{n_initial_ml}). \code{n_boundary} counts joint native ML
+solutions with a minimum eigenvalue at most 1e-8 times the largest
+after accounting for the numerical floor, among \code{n_boundary_checked}.
+\code{n_final_singular} counts singularities among \code{n_final_ml} assessable
+final ML fits. Regularized refits leave that denominator. \code{n_refit}
+counts policy refits. \code{n_stan_retry} and \code{n_stan_valid} count Stan
+recovery attempts and valid recoveries, respectively.
 At zero this estimates Type I error. For a custom generator with unknown
 truth it is a detection rate. In both cases \code{criterion_met} and
 \code{decision_status} are missing for power, both and joint criteria.

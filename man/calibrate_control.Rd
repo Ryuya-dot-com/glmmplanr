@@ -67,7 +67,10 @@ screening. \code{"match"} (default) or \code{"uncorrelated"}.}
 
 \item{on_singular}{Policy when maximum-likelihood fits hit a singular
 random-effects boundary: \code{"flag_and_compare"} (default), \code{"flag_only"},
-\code{"reduce_corr"}, or \code{"switch_bayes"}.}
+\code{"reduce_corr"}, \code{"switch_bayes"} or \code{"invalidate"}. Only a converged
+singular fit triggers the policy. The last option excludes it from valid
+fits. Removing correlations can still leave a zero variance. Switching
+to regularized estimation changes the estimator. Validate the full rule.}
 
 \item{analysis_link}{Link function used in the analysis model: \code{"match_dgp"}
 (default) or \code{"logit"}.}
@@ -85,6 +88,20 @@ prior on random-effect SDs in \code{"stan_hmc"} and \code{"bayes_laplace"} (defa
 \item{prob_boot}{Number of parametric bootstrap refits per marginal
 probability-scale replication when \code{prob_se_method = "bootstrap"} (default
 \code{99L}).}
+
+\item{corr_density}{Reference measure for the regularized correlation mode.
+\code{"fisher"} includes the Jacobians for Fisher-transformed partial
+correlations. \code{"matrix"} uses the LKJ density on the correlation matrix,
+requires \code{lkj_eta > 1} and can trade less shrinkage for higher variance.
+Log SDs use the same half-t density and Jacobian in both cases.}
+
+\item{laplace_failure}{With \code{"bayes_laplace"}, \code{"invalidate"} keeps failed
+fits invalid. Set \code{"stan_hmc"} before simulation to retry numerical
+mode, score or curvature failures on the same data with Stan. Each
+retry uses four chains, 600 warmup and 1,000 sampling iterations per
+chain. This can be expensive. Intervals use posterior means and SDs
+after convergence checks. Data and bootstrap failures are ineligible.
+This mixed rule can differ from fitting every dataset with Stan.}
 
 \item{n_eval_init}{Number of space-filling initial lattice points evaluated
 during screening when \code{method = "surrogate_gp"} (default \code{16L}).}
@@ -151,9 +168,12 @@ each list to the corresponding function through its \code{control} argument.
   failure_policy = c("effective", "conditional"), min_valid_rate = 0.90,
   mc_conf_level = 0.95, stage1_engine = NULL,
   stage1_re = c("match", "uncorrelated"),
-  on_singular = c("flag_and_compare", "flag_only", "reduce_corr", "switch_bayes"),
+  on_singular = c("flag_and_compare", "flag_only", "reduce_corr",
+                  "switch_bayes", "invalidate"),
   analysis_link = c("match_dgp", "logit"), lkj_eta = 2.0, prior_beta_sd = 2.5,
-  prior_tau_sd = 1.5, prob_boot = 99L)
+  prior_tau_sd = 1.5, prob_boot = 99L,
+  corr_density = c("fisher", "matrix"),
+  laplace_failure = c("invalidate", "stan_hmc"))
 }\if{html}{\out{</div>}}
 }
 

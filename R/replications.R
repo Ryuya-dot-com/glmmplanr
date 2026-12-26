@@ -1,7 +1,12 @@
+fit_count_columns <- c("n_initial_ml", "n_boundary_checked", "n_boundary", "n_final_ml",
+                       "n_final_singular", "n_refit", "n_stan_retry", "n_stan_valid")
+
 # Keep one column per quantity. Individual fitted models never accumulate.
 collect_replications <- function(nsim, compare, simulate, progress = NULL, block_size = 1L) {
   est <- se <- pest <- pse <- rep(NA_real_, nsim)
-  sing <- rep(NA, nsim)
+  sing <- final_sing <- boundary <- rep(NA, nsim)
+  action <- rep("none", nsim)
+  initial_status <- character(nsim)
   conv <- rep(FALSE, nsim)
   status <- rep("engine_error", nsim)
   err <- rep("", nsim)
@@ -21,6 +26,10 @@ collect_replications <- function(nsim, compare, simulate, progress = NULL, block
     pest[k] <- ro$primary$prob_est
     pse[k] <- ro$primary$prob_se
     sing[k] <- ro$sing_init
+    if (!is.null(ro$action)) action[k] <- ro$action
+    if (!is.null(ro$boundary)) boundary[k] <- ro$boundary
+    if (!is.null(ro$final_sing)) final_sing[k] <- ro$final_sing
+    initial_status[k] <- if (is.null(ro$initial_status)) ro$primary$status else ro$initial_status
     conv[k] <- isTRUE(ro$primary$converged)
     status[k] <- ro$primary$status
     err[k] <- ro$primary$error_reason
@@ -41,7 +50,8 @@ collect_replications <- function(nsim, compare, simulate, progress = NULL, block
     nsim = nsim, est = est, se = se, prob_est = pest, prob_se = pse,
     sing = sing, conv = conv, status = status, err = err, nobs = nobs,
     red_est = red_est, red_se = red_se, red_prob_est = red_pest,
-    red_prob_se = red_pse, red_conv = red_conv, red_status = red_status
+    red_prob_se = red_pse, red_conv = red_conv, red_status = red_status,
+    final_sing = final_sing, boundary = boundary, action = action, initial_status = initial_status
   )
   list(record = record, patterns = patterns)
 }
@@ -52,12 +62,21 @@ valid_replications <- function(r, scale) {
 
 summarize_record <- function(r, spec, n_subj, n_item, engine, true_override = NULL,
                              valid_gate_override = NULL) {
-  summarize_mc_metrics(
+  out <- summarize_mc_metrics(
     est = r$est, se = r$se, prob_est = r$prob_est, prob_se = r$prob_se,
     singular = r$sing, converged = r$conv, status = r$status, error_reasons = r$err,
     nobs = r$nobs, spec = spec, n_subj = n_subj, n_item = n_item, nsim = r$nsim,
     engine_use = engine, true_override = true_override, valid_gate_override = valid_gate_override
   )
+  out$n_initial_ml <- sum(!is.na(r$sing))
+  out$n_boundary_checked <- sum(!is.na(r$boundary))
+  out$n_boundary <- sum(r$boundary, na.rm = TRUE)
+  out$n_final_ml <- sum(!is.na(r$final_sing))
+  out$n_final_singular <- sum(r$final_sing, na.rm = TRUE)
+  out$n_refit <- sum(r$action %in% c("reduce_corr", "switch_bayes", "stan_hmc"))
+  out$n_stan_retry <- sum(r$action == "stan_hmc")
+  out$n_stan_valid <- sum(r$action == "stan_hmc" & valid_replications(r, spec$scale))
+  out
 }
 
 append_reduced_metrics <- function(out, r, spec, n_subj, n_item, engine, true_override = NULL) {

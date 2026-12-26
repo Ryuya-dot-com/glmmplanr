@@ -104,7 +104,22 @@ calibrate_control <- function(
 #'   screening. `"match"` (default) or `"uncorrelated"`.
 #' @param on_singular Policy when maximum-likelihood fits hit a singular
 #'   random-effects boundary: `"flag_and_compare"` (default), `"flag_only"`,
-#'   `"reduce_corr"`, or `"switch_bayes"`.
+#'   `"reduce_corr"`, `"switch_bayes"` or `"invalidate"`. Only a converged
+#'   singular fit triggers the policy. The last option excludes it from valid
+#'   fits. Removing correlations can still leave a zero variance. Switching
+#'   to regularized estimation changes the estimator. Validate the full rule.
+#' @param corr_density Reference measure for the regularized correlation mode.
+#'   `"fisher"` includes the Jacobians for Fisher-transformed partial
+#'   correlations. `"matrix"` uses the LKJ density on the correlation matrix,
+#'   requires `lkj_eta > 1` and can trade less shrinkage for higher variance.
+#'   Log SDs use the same half-t density and Jacobian in both cases.
+#' @param laplace_failure With `"bayes_laplace"`, `"invalidate"` keeps failed
+#'   fits invalid. Set `"stan_hmc"` before simulation to retry numerical
+#'   mode, score or curvature failures on the same data with Stan. Each
+#'   retry uses four chains, 600 warmup and 1,000 sampling iterations per
+#'   chain. This can be expensive. Intervals use posterior means and SDs
+#'   after convergence checks. Data and bootstrap failures are ineligible.
+#'   This mixed rule can differ from fitting every dataset with Stan.
 #' @param analysis_link Link function used in the analysis model: `"match_dgp"`
 #'   (default) or `"logit"`.
 #' @param lkj_eta Shape parameter \eqn{\eta} for the LKJ correlation prior in
@@ -125,9 +140,12 @@ calibrate_control <- function(
 #'   failure_policy = c("effective", "conditional"), min_valid_rate = 0.90,
 #'   mc_conf_level = 0.95, stage1_engine = NULL,
 #'   stage1_re = c("match", "uncorrelated"),
-#'   on_singular = c("flag_and_compare", "flag_only", "reduce_corr", "switch_bayes"),
+#'   on_singular = c("flag_and_compare", "flag_only", "reduce_corr",
+#'                   "switch_bayes", "invalidate"),
 #'   analysis_link = c("match_dgp", "logit"), lkj_eta = 2.0, prior_beta_sd = 2.5,
-#'   prior_tau_sd = 1.5, prob_boot = 99L)
+#'   prior_tau_sd = 1.5, prob_boot = 99L,
+#'   corr_density = c("fisher", "matrix"),
+#'   laplace_failure = c("invalidate", "stan_hmc"))
 #' ```
 target_control <- function(
   prob_estimand = c("marginal", "conditional"),
@@ -139,17 +157,21 @@ target_control <- function(
   mc_conf_level = 0.95,
   stage1_engine = NULL,
   stage1_re = c("match", "uncorrelated"),
-  on_singular = c("flag_and_compare", "flag_only", "reduce_corr", "switch_bayes"),
+  on_singular = c("flag_and_compare", "flag_only", "reduce_corr", "switch_bayes", "invalidate"),
   analysis_link = c("match_dgp", "logit"),
   lkj_eta = 2.0,
   prior_beta_sd = 2.5,
   prior_tau_sd = 1.5,
-  prob_boot = 99L
+  prob_boot = 99L,
+  corr_density = c("fisher", "matrix"),
+  laplace_failure = c("invalidate", "stan_hmc")
 ) {
   prob_estimand <- match.arg(prob_estimand)
   failure_policy <- match.arg(failure_policy)
   stage1_re <- match.arg(stage1_re)
   on_singular <- match.arg(on_singular)
+  corr_density <- match.arg(corr_density)
+  laplace_failure <- match.arg(laplace_failure)
   analysis_link <- match.arg(analysis_link)
 
   if (!is.null(contrast_weights)) {
@@ -174,6 +196,8 @@ target_control <- function(
       cli::cli_abort("{.arg {scale_name}} must be a finite positive scalar.")
     }
   }
+  if (corr_density == "matrix" && lkj_eta <= 1)
+    cli::cli_abort("A matrix-density mode requires lkj_eta > 1 to penalize singularity.")
   if (!is.numeric(ci_assurance) || length(ci_assurance) != 1L || is.na(ci_assurance) ||
       ci_assurance <= 0 || ci_assurance >= 1) {
     cli::cli_abort("{.arg ci_assurance} must lie strictly in (0, 1).")
@@ -209,6 +233,8 @@ target_control <- function(
       stage1_engine = stage1_engine,
       stage1_re = stage1_re,
       on_singular = on_singular,
+      corr_density = corr_density,
+      laplace_failure = laplace_failure,
       analysis_link = analysis_link,
       lkj_eta = as.numeric(lkj_eta),
       prior_beta_sd = as.numeric(prior_beta_sd),

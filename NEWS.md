@@ -2,6 +2,14 @@
 
 ## Corrections to planning and fitting
 
+* Report scheduled covariance rank, numerical ML boundaries and outcomes
+  of prespecified refits separately. A failed optimizer no longer triggers
+  singularity handling. Native ML refits without correlations retain the
+  boundary-capable joint solver when the primary model is maximal.
+* Add optional Stan recovery for numerical regularized Laplace failures
+  and an LKJ mode on the correlation matrix. Both are explicit analysis
+  choices. Compare the complete policy on null and planned data.
+
 * Fit covariance parameters and fixed effects together in native Laplace
   models with correlations or a guessing floor. Analytical SEs now include
   the full joint curvature and covariance cross terms. Recompute affected

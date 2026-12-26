@@ -69,7 +69,8 @@ proportions. Omit the last entry for an absolute probability. These
 additional checks do not change the planned criterion or simulation.}
 
 \item{keep_estimates}{If TRUE, retain each target estimate, standard
-error and validity flag in the \code{estimates} attribute. Fixed-design
+error, validity, initial and final status, singularity, numerical
+boundary and action taken in the \code{estimates} attribute. Fixed-design
 validation stores these by condition in its settings for \code{\link[=compare_alpha]{compare_alpha()}}.}
 
 \item{checkpoint}{Optional directory for a single run. By default no
@@ -110,7 +111,12 @@ decisions are missing.
 Each rate has Wilson Monte Carlo bounds ending in \verb{_lo} and \verb{_hi}.
 Without a width limit, width and joint attainment are unavailable.
 Coverage can still be evaluated when the true target is known.
-Response-pattern counts follow \code{\link[=evaluate_design_point]{evaluate_design_point()}}.
+Response-pattern, singularity and refit counts follow \code{\link[=evaluate_design_point]{evaluate_design_point()}}.
+The \code{covariance_support} entry in the settings gives the rank of the
+map from free covariance entries to scheduled latent covariances before
+dropout. A rank deficit proves aliasing. Full rank does not establish
+identifiability from binary outcomes. The optional rank is omitted if
+the design would require more than two million basis entries.
 Use \code{\link[=plot.glmmplanr_validation]{plot.glmmplanr_validation()}} to display these results. The
 \code{validation_settings} attribute includes the seed, target specification
 and limits. Save the complete result with \code{\link[=saveRDS]{saveRDS()}} for

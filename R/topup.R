@@ -81,7 +81,13 @@ apply_indeterminate_topup <- function(
 }
 
 pool_replications <- function(initial, extra, spec, row, extra_summary) {
-  r <- Map(c, initial, extra)
+  # Version 7 regularized fits had neither ML rank checks nor recovery.
+  if (is.null(initial$action)) {
+    initial$action <- rep("none", initial$nsim)
+    initial$initial_status <- initial$status
+    initial$boundary <- initial$final_sing <- rep(NA, initial$nsim)
+  }
+  r <- Map(c, initial[names(extra)], extra)
   r$nsim <- initial$nsim + extra$nsim
   out <- summarize_record(r, spec, row$n_subj, row$n_item, spec$engine)
   out <- append_reduced_metrics(out, r, spec, row$n_subj, row$n_item, spec$engine)
@@ -178,6 +184,13 @@ diagnose_saved_plan_incompatibility <- function(result, old_specs) {
   if (is.null(meta$simulation_version) || meta$simulation_version < 7L) {
     if (any(vapply(old_specs, joint_native_fit, logical(1L)))) reasons <- c(reasons,
       "Earlier fits used different covariance updates and standard errors. Recompute with joint Laplace estimation.")
+  }
+  if (is.null(meta$simulation_version) || meta$simulation_version < 8L) {
+    affected <- vapply(old_specs, function(sp)
+      engine_supports_singularity(sp$engine) || identical(sp$laplace_failure, "stan_hmc") ||
+        identical(sp$corr_density, "matrix"), logical(1))
+    if (any(affected)) reasons <- c(reasons,
+      "Recompute to retain the original fit status and any refits separately.")
   }
   reasons
 }
@@ -521,6 +534,8 @@ topup_rows <- function(
     verbose = verbose
   )
 
+  if (!engine_supports_singularity(sp_eval$engine))
+    for (nm in setdiff(fit_count_columns, names(ver))) ver[[nm]] <- 0L
   if (!"nsim_initial" %in% names(ver)) ver$nsim_initial <- ver$nsim
   if (!"decision_initial" %in% names(ver)) ver$decision_initial <- ver$decision_status
   if (!"nsim_topup_used" %in% names(ver)) ver$nsim_topup_used <- 0L
@@ -618,7 +633,12 @@ topup_rows <- function(
       ver[[nm]][r_i] <- pooled(old_r[[nm]], new_r[[nm]], v1, v2)
     }
     ver$rmse[r_i] <- sqrt(pooled(old_r$rmse^2, new_r$rmse^2, v1, v2))
-    for (nm in c("singular_rate", "max_iter_rate", "error_rate", "n_trials_obs_mean")) {
+    if (all(fit_count_columns %in% names(ver))) {
+      ver$singular_rate[r_i] <- pooled(old_r$singular_rate, new_r$singular_rate,
+                                     old_r$n_initial_ml, new_r$n_initial_ml)
+      for (nm in fit_count_columns) ver[[nm]][r_i] <- old_r[[nm]] + new_r[[nm]]
+    }
+    for (nm in c("max_iter_rate", "error_rate", "n_trials_obs_mean")) {
       ver[[nm]][r_i] <- pooled(old_r[[nm]], new_r[[nm]], n1, n2)
     }
     # Marginal summaries do not retain the order statistics or subgroup counts.
