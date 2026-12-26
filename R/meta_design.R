@@ -41,6 +41,9 @@
 #'   failure policy. Coverage and mean width use successful syntheses.
 #'   Wilson intervals quantify Monte Carlo uncertainty. Decision status
 #'   applies only to the planned condition and is pointwise for this design.
+#'   If the population mean is zero, detection measures Type I error even
+#'   in the planned condition. Criteria requiring power have no decision
+#'   in that case. Width and ROPE attainment remain available.
 #' @return A list with the two-stage `summary`, pooled `replications` with usable
 #'   study counts and failure messages, normalized study sizes and scheduled
 #'   trial burdens (`studies`), the primary-study `effect`, and the settings.
@@ -71,6 +74,7 @@ evaluate_meta_design <- function(spec, studies, tau = 0, nsim = 100L, seed = 1L,
   }
   if (!requireNamespace("metafor", quietly = TRUE)) cli::cli_abort("Install metafor to evaluate a meta-analysis design.")
   if (!inherits(spec, "glmmplanr_spec")) cli::cli_abort("Supply a specification from specify_target().")
+  check_stored_target(spec)
   if (any(spec$reporting$item_sampling %in% c("fixed_bank", "shared_bank")) ||
       identical(spec$reporting$participant_sampling, "overlapping")) {
     cli::cli_abort("This simulation requires independent samples of participants and items in each study.")
@@ -195,7 +199,18 @@ is_meta_design <- function(x) {
     inherits(x$spec, "glmmplanr_spec"))
 }
 
+# Heterogeneity can move the population mean away from the central study.
+meta_zero_mean <- function(spec, truth) {
+  spec$calibrated_null <- NULL
+  zero_target(spec, truth)
+}
+
+meta_power_undefined <- function(spec, truth) {
+  spec$criterion %in% c("power", "both", "joint") && meta_zero_mean(spec, truth)
+}
+
 meta_design_report <- function(x) {
+  x$summary <- summary.glmmplanr_meta_design(x)
   sp <- x$spec
   d <- sp$dgp
   e <- synthesis_effect(sp)
@@ -212,12 +227,16 @@ meta_design_report <- function(x) {
     joint = sprintf("detection and %s in the same replication in at least %g%%", width, 100 * sp$power_min),
     rope = sprintf("interval outside [%g, %g] %s in at least %g%%", sp$rope[1L], sp$rope[2L],
       e$unit, 100 * sp$power_min))
+  planned <- x$summary$true_mean[x$summary$condition == "planned"]
+  if (meta_power_undefined(sp, planned))
+    rule <- "no power decision at a zero population mean"
   denominator <- if (sp$failure_policy == "conditional") {
     sprintf("successful syntheses, with a minimum valid fraction of %g", sp$min_valid_rate)
   } else "all replications, counting failed syntheses as misses"
   results <- vapply(seq_len(nrow(x$summary)), function(i) {
     row <- x$summary[i, ]
-    metrics <- c(detection = if (row$condition == "null") "Type I error" else "detection",
+    null <- row$condition == "null" || meta_zero_mean(sp, row$true_mean)
+    metrics <- c(detection = if (null) "Type I error" else "detection",
       width_attainment = "width attainment", joint_attainment = "joint attainment",
       coverage = "coverage")
     if (sp$criterion == "rope") metrics <- c(metrics, rope_attainment = "ROPE exclusion")
@@ -319,7 +338,7 @@ summarize_meta_draws <- function(draws, spec, truth, k) {
   intervals <- vapply(seq_along(hits), function(i) {
     wilson_mc_ci(hits[i], counts[i], spec$mc_conf_level)
   }, numeric(2))
-  planned <- draws$condition[1] == "planned"
+  planned <- draws$condition[1] == "planned" && !meta_power_undefined(spec, truth)
   gate <- nv > 0 && (spec$failure_policy != "conditional" || nv / n >= spec$min_valid_rate)
   out <- data.frame(condition = draws$condition[1], scale = spec$scale, true_mean = truth,
     nsim = n, n_valid = nv, failure_rate = 1 - nv / n, attainment_denominator = denom,

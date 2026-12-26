@@ -92,14 +92,15 @@ plot_meta_designs <- function(plans, condition = c("planned", "null"), show_anno
       denominator = NA_real_, level = sp$mc_conf_level))
     design_rate_rows(s, panel, condition, s$nsim, s$n_valid, s$attainment_denominator,
       sp$mc_conf_level, sp$alpha, sp$ci_width, unit, "null" %in% x$summary$condition,
-      if (sp$criterion == "rope") sp$rope)
+      if (sp$criterion == "rope") sp$rope,
+      null = condition == "null" || meta_zero_mean(sp, s$true_mean))
   })
   design_rate_plot(do.call(rbind, points), condition, "Independent-study meta-analysis",
     "Rates describe the pooled interval in each simulated synthesis.", show_annotations)
 }
 
 design_rate_rows <- function(s, panel, condition, attempted, valid, eligible, level, alpha,
-                             width, unit, has_null, rope = NULL) {
+                             width, unit, has_null, rope = NULL, null = condition == "null") {
   if (is.null(s$availability)) {
     s$availability <- valid / attempted
     ci <- wilson_mc_ci(valid, attempted, level)
@@ -107,10 +108,10 @@ design_rate_rows <- function(s, panel, condition, attempted, valid, eligible, le
     s$availability_hi <- ci[2L]
   }
   labels <- c(availability = "Usable interval")
-  if (has_null) labels["detection"] <- if (condition == "null") "Type I error" else "Detection"
+  if (has_null) labels["detection"] <- if (null) "Type I error" else "Detection"
   if (condition == "planned" && !is.null(width)) {
     labels["width_attainment"] <- sprintf("Full width <= %g %s", width, unit)
-    if (has_null) labels["joint_attainment"] <- "Detection and width"
+    if (has_null) labels["joint_attainment"] <- if (null) "Type I error and width" else "Detection and width"
   }
   if (condition == "planned" && !is.null(rope))
     labels["rope_attainment"] <- sprintf("Outside [%g, %g] %s", rope[1], rope[2], unit)

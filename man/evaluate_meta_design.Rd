@@ -63,6 +63,9 @@ Detection, width, joint and ROPE attainment follow the specification's
 failure policy. Coverage and mean width use successful syntheses.
 Wilson intervals quantify Monte Carlo uncertainty. Decision status
 applies only to the planned condition and is pointwise for this design.
+If the population mean is zero, detection measures Type I error even
+in the planned condition. Criteria requiring power have no decision
+in that case. Width and ROPE attainment remain available.
 }
 \section{Meta arguments}{
 

@@ -50,8 +50,9 @@ Repeatedly checking candidates until one passes can increase the chance
 of accepting a design that falls short of the target.
 By default (\code{sequential_adjustment = "geometric"}), each independent top-up
 round \eqn{r = 1, 2, \dots} tightens its Wilson confidence level to
-\eqn{1 - (1 - \text{mc\_conf\_level}) / 2^{r + 1}} (further divided by the
-number of verification decisions when \code{mc_adjustment = "bonferroni"}).
+\eqn{1 - (1 - \text{mc\_conf\_level}) / (m 2^{r + 1})}. With
+\code{mc_adjustment = "bonferroni"}, \eqn{m} is the number of planned
+verification decisions, including reserved candidates. Otherwise \eqn{m = 1}.
 This allocates a nominal error budget. Wilson intervals are approximate,
 so the schedule alone cannot guarantee the false-pass probability.
 Confirm the chosen design with \code{\link[=validate_design_point]{validate_design_point()}} using a fresh seed.

@@ -24,7 +24,7 @@ With \code{NULL} the simulation advances the current stream.}
 
 \item{...}{Unused. Name all schedule arguments.}
 
-\item{schedule}{A schedule from \code{\link[=generate_design_schedule]{generate_design_schedule()}}.}
+\item{schedule}{An unchanged schedule from \code{\link[=generate_design_schedule]{generate_design_schedule()}}.}
 
 \item{n_subj, n_item}{Participant and bank counts if no schedule is supplied.}
 }

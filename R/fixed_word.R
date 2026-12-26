@@ -151,7 +151,7 @@ fixed_word_intercept <- function(target, difficulty, sd) {
   stats::uniroot(function(a) marginal(a) - target, limits, extendInt = "upX", tol = 1e-12)$root
 }
 
-fixed_word_arm <- function(y, q) {
+fixed_word_arm <- function(y) {
   n <- nrow(y)
   k <- ncol(y)
   fail <- function(reason) list(mean = NA_real_, variance = NA_real_, status = reason)
@@ -162,15 +162,32 @@ fixed_word_arm <- function(y, q) {
   if (!is.na(fit$error)) return(fail(fit$error))
   if (fit$person_var == 0) return(fail("variance boundary"))
 
+  # Stable estimates need not imply stable curvature. Start with the final
+  # MML rule and refine until the marginal mean and sampling SE agree.
+  counts <- tabulate(rowSums(y) + 1L, nbins = k + 1L)
+  previous <- NULL
+  for (level in fit$quadrature_level:7L) {
+    result <- fixed_word_information(fit, counts, rasch_quadrature(level))
+    if (result$status == "ok" && !is.null(previous) && previous$status == "ok" &&
+        abs(result$mean - previous$mean) <= 1e-8 &&
+        abs(sqrt(previous$variance / result$variance) - 1) <= 1e-5) return(result)
+    previous <- result
+  }
+  if (result$status != "ok") return(result)
+  fail("fixed-word mean or SE did not stabilize")
+}
+
+fixed_word_information <- function(fit, counts, q) {
   # Complete fixed-bank responses have a common posterior at each raw score.
   # Louis observed information is for the k difficulties and log learner SD.
+  k <- length(fit$b_est)
+  fail <- function(reason) list(mean = NA_real_, variance = NA_real_, status = reason)
   theta <- sqrt(fit$person_var) * q$nodes
   eta <- outer(theta, -fit$b_est, "+")
   p <- stats::plogis(eta)
   v <- p * (1 - p)
   log_base <- log(q$weights) + rowSums(stats::plogis(eta, lower.tail = FALSE, log.p = TRUE))
   info <- matrix(0, k + 1L, k + 1L)
-  counts <- tabulate(rowSums(y) + 1L, nbins = k + 1L)
   for (s in which(counts > 0L)) {
     raw <- s - 1L
     log_w <- log_base + theta * raw
@@ -193,7 +210,6 @@ fixed_word_arm <- function(y, q) {
 }
 
 fixed_word_simulate <- function(layout, difficulty, post_prob, sd, nsim, seed) {
-  q <- gh_quad_1d(41L)
   offsets <- vapply(post_prob, fixed_word_intercept, numeric(1), difficulty = difficulty, sd = sd)
   n0 <- layout$n_reference
   n1 <- layout$n_comparison
@@ -202,10 +218,10 @@ fixed_word_simulate <- function(layout, difficulty, post_prob, sd, nsim, seed) {
     # Independent learners assigned to arms of the prespecified sizes.
     e0 <- outer(stats::rnorm(n0, sd = sd), difficulty, "-")
     e1 <- outer(stats::rnorm(n1, sd = sd), difficulty, "-")
-    ref <- fixed_word_arm(stats::runif(n0 * k) < stats::plogis(e0 + offsets[1L]), q)
+    ref <- fixed_word_arm(stats::runif(n0 * k) < stats::plogis(e0 + offsets[1L]))
     u <- stats::runif(n1 * k)
     one <- function(offset, condition) {
-      cmp <- fixed_word_arm(u < stats::plogis(e1 + offset), q)
+      cmp <- fixed_word_arm(u < stats::plogis(e1 + offset))
       est <- 100 * (cmp$mean - ref$mean)
       se <- 100 * sqrt(cmp$variance + ref$variance)
       half <- stats::qnorm(.975) * se

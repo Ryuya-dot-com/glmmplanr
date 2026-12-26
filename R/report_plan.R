@@ -442,11 +442,7 @@ report_search_method <- function(x, sp, opt, unit_lbl) {
     "The target interval level was %g%%.", 100 * (1 - sp$alpha)))
   if (identical(x$search_meta$mc_adjustment, "bonferroni") &&
       !is.null(x$search_meta$mc_conf_level_effective)) {
-    details <- c(details, sprintf(
-      "Wilson intervals for verification used Bonferroni multiplicity adjustment across %d verified decisions (initial verification level %.2f%%).",
-      as.integer(x$search_meta$n_stage2_decisions),
-      100 * x$search_meta$mc_conf_level_effective
-    ))
+    details <- c(details, bonferroni_description(x$search_meta))
   } else if (isTRUE(x$search_meta$n_stage2_decisions > 1L)) {
     details <- c(details, sprintf(
       "Wilson intervals for verification are pointwise across %d verified decisions without simultaneous multiplicity adjustment.",

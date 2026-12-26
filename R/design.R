@@ -10,6 +10,9 @@
 #'
 #' @param factors Named list mapping factor names to character vectors of at
 #'   least 2 level names (ordered from reference/control to focal/treatment).
+#'   Factor names must yield distinct coefficient names after R appends the
+#'   contrast numbers. For example, the eleventh contrast of `task` and the
+#'   first contrast of `task1` would both be called `task11`.
 #'   Use `list()` for a single cell named `overall` with intercepts only.
 #' @param allocation Character string specifying the experimental allocation
 #'   preset:
@@ -29,10 +32,10 @@
 #'     only once).
 #'   * `"testlet"`: Same as `"latin_square"` with passages/testlets grouping
 #'     multiple items (requires `testlet_size >= 2`).
-#' @param between_subj Optional character vector of factor names varied between
+#' @param between_subj Optional vector of distinct factor names varied between
 #'   participants (e.g., `"group"` for L1 vs L2 learners). Classroom-level
 #'   assignment would require an additional clustering level.
-#' @param between_item Optional character vector of factor names varied between
+#' @param between_item Optional vector of distinct factor names varied between
 #'   items (e.g., `"word_freq"` for low- vs high-frequency target words).
 #' @param testlet_size Optional integer \eqn{\ge 2} specifying the number of
 #'   questions nested within each reading/listening passage (testlet).
@@ -172,6 +175,9 @@ design_crossed <- function(
   between_subj <- if (is.null(between_subj)) character(0) else as.character(between_subj)
   between_item <- if (is.null(between_item)) character(0) else as.character(between_item)
 
+  if (anyDuplicated(between_subj) || anyDuplicated(between_item)) {
+    cli::cli_abort("List each factor only once in {.arg between_subj} or {.arg between_item}.")
+  }
   overlap <- intersect(between_subj, between_item)
   if (length(overlap)) {
     cli::cli_abort("A factor cannot be both between-subject and between-item: {.val {overlap}}.")
@@ -440,12 +446,25 @@ build_contrast_matrix <- function(levels_chr, scheme = c("sum", "helmert", "trea
   cm
 }
 
+# Character indexing silently selects the first match, even for an explicit term.
+checked_coefficient_names <- function(X) {
+  cols <- colnames(X)
+  i <- anyDuplicated(cols)
+  if (i) {
+    cli::cli_abort(c(
+      "Duplicate coefficient name {.val {cols[i]}} in the design matrix.",
+      "i" = "Rename a factor and rebuild the design so each contrast has a unique name."
+    ))
+  }
+  cols
+}
+
 #' Map Term Labels (e.g. "exposure:spacing") to Model Matrix Columns
 #' @noRd
 build_effect_map <- function(fixed_rhs, cells, X_cells) {
   assign_idx <- attr(X_cells, "assign")
   term_labels <- attr(stats::terms(fixed_rhs), "term.labels")
-  col_names <- colnames(X_cells)
+  col_names <- checked_coefficient_names(X_cells)
   map <- list("(Intercept)" = col_names[assign_idx == 0L])
   for (i in seq_along(term_labels)) {
     map[[term_labels[i]]] <- col_names[assign_idx == i]

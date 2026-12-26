@@ -37,7 +37,7 @@ install.packages("glmmplanr_0.2.0.tar.gz", repos = NULL, type = "source")
 packageVersion("glmmplanr")
 ```
 
-**Upgrading from 0.1.3 or earlier?** Check the [migration guide](inst/migration.md)
+**Reusing an earlier build, including one labelled 0.2.0?** Check the [migration guide](inst/migration.md)
 before reusing a plan. A scalar slope ratio now scales each intercept SD,
 and independent checks use separate random streams. The installed guide
 is available with `file.show(system.file("migration.md", package = "glmmplanr"))`.

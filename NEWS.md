@@ -1,5 +1,18 @@
 # glmmplanr 0.2.0
 
+## Accuracy and reproducibility
+
+* Reject colliding coefficient names, repeated between-unit factors and
+  schedules whose assignments or presentation order have changed.
+* Check fixed-word interval precision separately from convergence of the
+  point estimates. Refine integration for marginal contrasts and gradients
+  even if a coarse rule matched every calibration probability.
+* Reserve all potential verification decisions before applying Bonferroni
+  adjustment in single-scenario Gaussian process searches.
+* Treat detection at a zero population mean as Type I error in planned
+  meta-analyses. Validate saved evidence for all validation plots.
+* Respect the requested worker count when using a larger existing pool.
+
 ## Repeated presentations and participant workload
 
 * Set `max_responses` in `optimize_correlation()` to exclude designs that

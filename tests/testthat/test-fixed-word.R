@@ -1,6 +1,5 @@
 test_that("the arm estimator reproduces the exact two-word boundary and interior moments", {
   patterns <- cbind(c(0, 1, 0, 1), c(0, 0, 1, 1))
-  q <- gh_quad_1d(41L)
   for (n in 4:5) {
     counts <- as.matrix(expand.grid(rep(list(0:n), 3L)))
     counts <- cbind(counts, n - rowSums(counts))
@@ -8,7 +7,7 @@ test_that("the arm estimator reproduces the exact two-word boundary and interior
     interior <- apply(counts > 0, 1, all) & counts[, 1]*counts[, 4] > counts[, 2]*counts[, 3]
     fits <- apply(counts, 1, function(a) {
       y <- patterns[rep(1:4, a), , drop = FALSE]
-      fixed_word_arm(y, q)
+      fixed_word_arm(y)
     })
     expect_equal(sum(interior), if (n == 4L) 0L else 2L)
     expect_equal(unname(vapply(fits, "[[", "", "status") == "ok"), unname(interior))

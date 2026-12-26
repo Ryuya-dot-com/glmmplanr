@@ -73,6 +73,7 @@ synthesis_effect <- function(x) {
   if (!inherits(x, "glmmplanr_spec")) {
     cli::cli_abort("Supply a GLMM specification or GLMM planning result.")
   }
+  check_stored_target(x)
   des <- x$dgp$design
   logit <- identical(x$scale, "logit")
   weights <- if (logit) coefficient_weights(des, x$effect_col) else x$contrast_weights

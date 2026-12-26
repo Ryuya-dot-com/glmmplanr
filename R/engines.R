@@ -203,7 +203,7 @@ summarize_probability_fit <- function(
         } else {
           matrix(0.0, des$n_cells, 0L)
         }
-        q1 <- gh_quad_1d(spec$dgp$n_quad)
+        q1 <- marginal_quadrature(spec$dgp$n_quad)
         max_em <- if (chance > 0) 400L else 160L
         max_inner <- if (chance > 0) 44L else 22L
         ws_b <- cpp_boot_ctx$ws_ptr

@@ -432,7 +432,7 @@ resolve_effect_column <- function(design, effect) {
   if (!is.character(effect) || length(effect) != 1L || is.na(effect) || !nzchar(trimws(effect))) {
     cli::cli_abort("{.arg effect} must be a single non-empty character string.")
   }
-  col_names <- colnames(design$X_cells)
+  col_names <- checked_coefficient_names(design$X_cells)
   column_only <- startsWith(effect, "column=")
   term_only <- startsWith(effect, "term=")
   effect <- trimws(sub("^(column|term)=", "", effect))

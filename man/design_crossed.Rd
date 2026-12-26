@@ -25,6 +25,9 @@ design_crossed(
 \arguments{
 \item{factors}{Named list mapping factor names to character vectors of at
 least 2 level names (ordered from reference/control to focal/treatment).
+Factor names must yield distinct coefficient names after R appends the
+contrast numbers. For example, the eleventh contrast of \code{task} and the
+first contrast of \code{task1} would both be called \code{task11}.
 Use \code{list()} for a single cell named \code{overall} with intercepts only.}
 
 \item{allocation}{Character string specifying the experimental allocation
@@ -48,11 +51,11 @@ only once).
 multiple items (requires \code{testlet_size >= 2}).
 }}
 
-\item{between_subj}{Optional character vector of factor names varied between
+\item{between_subj}{Optional vector of distinct factor names varied between
 participants (e.g., \code{"group"} for L1 vs L2 learners). Classroom-level
 assignment would require an additional clustering level.}
 
-\item{between_item}{Optional character vector of factor names varied between
+\item{between_item}{Optional vector of distinct factor names varied between
 items (e.g., \code{"word_freq"} for low- vs high-frequency target words).}
 
 \item{testlet_size}{Optional integer \eqn{\ge 2} specifying the number of

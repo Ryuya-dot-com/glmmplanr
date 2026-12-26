@@ -9,7 +9,7 @@
 #' @param weights Optional named contrast vector. With weights, return
 #'   the weighted sum in probability units. Multiply by 100 for percentage
 #'   points. Do not combine with newdata or the link scale.
-#' @param schedule Supply a schedule and weights to average over scheduled
+#' @param schedule Supply an unchanged schedule and weights to average over scheduled
 #'   positions for a trial process.
 #' @param ... Unused.
 #' @return Named cell values or one numeric contrast implied by the planning assumptions.
@@ -53,7 +53,7 @@ predict.glmmplanr_dgp <- function(object, newdata = NULL,
 #' @param seed Optional integer seed for a reproducible local stream.
 #'   With `NULL` the simulation advances the current stream.
 #' @param ... Unused. Name all schedule arguments.
-#' @param schedule A schedule from [generate_design_schedule()].
+#' @param schedule An unchanged schedule from [generate_design_schedule()].
 #' @param n_subj,n_item Participant and bank counts if no schedule is supplied.
 #' @return A list of `nsim` data frames. Use `[[1]]` for one study.
 #'   Each frame contains observed trials, a binary response `y`, subject,

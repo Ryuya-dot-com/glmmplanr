@@ -16,7 +16,10 @@
 #'   values to stress-test a passage-only analysis against residual local
 #'   dependence (default `0`).
 #' @param n_quad Integer number of 1D Gauss-Hermite quadrature nodes (initially
-#'   `21L`, refined automatically up to `256L` if needed).
+#'   `21L`, refined automatically up to `256L` for calibration if needed).
+#'   Fitted marginal probabilities and derivatives use at least 42 nodes,
+#'   increasing to 84 or 256 for larger fitted SDs. Bootstrap and Stan
+#'   draws use at least 256 because their SDs vary across draws.
 #' @param check_nsim Integer number of Monte Carlo draws per cell used for the
 #'   prior-predictive check (default `4000L`).
 #' @param seed Integer seed for the prior-predictive check (default `1L`). Use
@@ -260,9 +263,11 @@ target_control <- function(
 #'   Bonferroni split) or `"pooled"` (exploratory, emits warning).
 #' @param mc_adjustment Multiplicity adjustment applied to Wilson Monte
 #'   Carlo intervals across verified candidates: `"none"` (default) or
-#'   `"bonferroni"`. Adjusted decisions are used before step-up, ceiling and
-#'   top-up checks; adding candidates also updates earlier decisions. In
-#'   multi-scenario planning the family comprises candidate-by-scenario pairs.
+#'   `"bonferroni"`. Before verification, a single-scenario surrogate
+#'   search reserves up to two alternative designs and the largest design,
+#'   capped at the grid size. All verification and top-up intervals use
+#'   this same family size even when the search stops early. A full grid
+#'   uses all designs. Multi-scenario plans count candidate-by-scenario pairs.
 #' @param n_verify Number of Pareto-frontier candidate designs verified at
 #'   `nsim_final` replications per design (default `4L`).
 #' @param early_stop Logical; when `TRUE` (default) and `nsim_final >= 200L`,

@@ -1034,23 +1034,28 @@ eval_fixed_bank_replication <- function(sim, b_true, person_sd, method, engine, 
   list(metrics = metrics, b_est = b_est, item_zero = item_zero, item_all1 = item_all1)
 }
 
+rasch_quadrature <- function(level) {
+  if (level < 2L) {
+    q <- gh_quad_1d(if (level == 0L) 21L else 61L)
+    nodes <- q$nodes[q$weights > 0]
+    weights <- q$weights[q$weights > 0]
+  } else {
+    # Refine the standard normal integral without a dense high-order eigensolve.
+    # Expand the tails as the mesh shrinks so truncation is checked too.
+    limit <- 8 + level
+    nodes <- seq(-limit, limit, length.out = 20L * 2^level + 1L)
+    weights <- stats::dnorm(nodes)
+    weights[c(1L, length(nodes))] <- weights[c(1L, length(nodes))] / 2
+    weights <- weights / sum(weights)
+  }
+  list(nodes = nodes, weights = weights)
+}
+
 fit_rasch_fixed_mml <- function(trials, n_subj, n_item, estimable, max_iter = 200L, tol = 1e-6) {
   # EM convergence at one order does not establish accuracy of posterior scores.
   previous <- NULL
   for (level in 0:6) {
-    if (level < 2L) {
-      q <- gh_quad_1d(if (level == 0L) 21L else 61L)
-      nodes <- q$nodes[q$weights > 0]
-      weights <- q$weights[q$weights > 0]
-    } else {
-      # Refine the standard normal integral without a dense high-order eigensolve.
-      # Expand the tails as the mesh shrinks so truncation is checked too.
-      limit <- 8 + level
-      nodes <- seq(-limit, limit, length.out = 20L * 2^level + 1L)
-      weights <- stats::dnorm(nodes)
-      weights[c(1L, length(nodes))] <- weights[c(1L, length(nodes))] / 2
-      weights <- weights / sum(weights)
-    }
+    q <- rasch_quadrature(level)
     fit <- cpp_fit_rasch_fixed_mml(
       subj_id = as.integer(trials$subj_id),
       item_id = as.integer(trials$item_id),
@@ -1058,8 +1063,8 @@ fit_rasch_fixed_mml <- function(trials, n_subj, n_item, estimable, max_iter = 20
       n_subj = as.integer(n_subj),
       n_item = as.integer(n_item),
       estimable = as.logical(estimable),
-      gh_nodes = nodes,
-      gh_weights = weights,
+      gh_nodes = q$nodes,
+      gh_weights = q$weights,
       max_iter = as.integer(max_iter),
       tol = as.numeric(tol)
     )
@@ -1072,7 +1077,10 @@ fit_rasch_fixed_mml <- function(trials, n_subj, n_item, estimable, max_iter = 20
     if (!is.null(previous) && identical(fit$singular, previous$singular) &&
         identical(is.na(scores), is.na(previous$scores))) {
       change <- abs(scores - previous$scores)
-      if (isTRUE(max(change[!is.na(scores)]) <= 1e-5)) return(fit)
+      if (isTRUE(max(change[!is.na(scores)]) <= 1e-5)) {
+        fit$quadrature_level <- level
+        return(fit)
+      }
     }
     previous <- list(scores = scores, singular = fit$singular)
   }

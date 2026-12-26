@@ -1,5 +1,18 @@
 # Moving a planning script to glmmplanr 0.2.0
 
+## Earlier builds labelled 0.2.0
+
+Record the source commit or archive checksum with the seed. Recreate
+unsigned schedules, resolve duplicate coefficient names by renaming
+factors, and specify each between-unit factor once. Repeat affected
+marginal and fixed-word interval calculations. Refit correlated or
+guessing models if the original build used conditional covariance.
+Rerun single-scenario Gaussian process searches with Bonferroni adjustment
+before adding simulations. Saved decisions used a different comparison
+count. Keep historical results associated with the build that made them.
+
+## Versions up to 0.1.3
+
 Keep the original package, scripts, random seeds and results together when
 reproducing a previous analysis. For a new plan based on 0.1.3 or earlier,
 check two assumptions before changing function calls.

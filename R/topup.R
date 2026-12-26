@@ -99,6 +99,11 @@ pool_replications <- function(initial, extra, spec, row, extra_summary) {
 diagnose_saved_plan_incompatibility <- function(result, old_specs) {
   meta <- result$search_meta
   reasons <- character(0)
+  if (is.null(result$robust) && identical(meta$mc_adjustment, "bonferroni") &&
+      identical(meta$method, "surrogate_gp") && is.null(meta$mc_family_size) &&
+      !isTRUE(meta$n_grid_total <= meta$n_eval_init + meta$n_eval_adapt)) {
+    reasons <- c(reasons, "Earlier adaptive searches did not reserve a Bonferroni adjustment for follow-up candidates.")
+  }
   if (is.null(meta$simulation_version) &&
       any(vapply(old_specs, function(sp) isTRUE(sp$dgp$design$attrition > 0), logical(1L)))) {
     reasons <- c(reasons, "Earlier versions used a different trial missingness mechanism.")
@@ -251,8 +256,9 @@ check_compatible_saved_plan <- function(result, rerank = FALSE) {
 #' of accepting a design that falls short of the target.
 #' By default (`sequential_adjustment = "geometric"`), each independent top-up
 #' round \eqn{r = 1, 2, \dots} tightens its Wilson confidence level to
-#' \eqn{1 - (1 - \text{mc\_conf\_level}) / 2^{r + 1}} (further divided by the
-#' number of verification decisions when `mc_adjustment = "bonferroni"`).
+#' \eqn{1 - (1 - \text{mc\_conf\_level}) / (m 2^{r + 1})}. With
+#' `mc_adjustment = "bonferroni"`, \eqn{m} is the number of planned
+#' verification decisions, including reserved candidates. Otherwise \eqn{m = 1}.
 #' This allocates a nominal error budget. Wilson intervals are approximate,
 #' so the schedule alone cannot guarantee the false-pass probability.
 #' Confirm the chosen design with [validate_design_point()] using a fresh seed.
@@ -349,7 +355,7 @@ topup_verification <- function(
     }
   }
   mc_adj <- if (!is.null(meta$mc_adjustment)) meta$mc_adjustment else "none"
-  n_mult <- if (identical(mc_adj, "bonferroni")) nrow(decisions) else 1L
+  n_mult <- if (identical(mc_adj, "bonferroni")) max(nrow(decisions), meta$mc_family_size) else 1L
   conf_round <- if (identical(topup_policy, "independent")) {
     sequential_topup_conf_level(
       result$spec$mc_conf_level,

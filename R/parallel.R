@@ -109,6 +109,12 @@ dispatch_mirai_task <- function(tsk, fn, exp_md5) {
   fn(tsk)
 }
 
+# Bound concurrent submissions even when the caller owns a larger pool.
+mirai_waves <- function(waves, n_tasks, workers, started_daemons) {
+  if (started_daemons) return(waves)
+  split(seq_len(n_tasks), ceiling(seq_len(n_tasks) / workers))
+}
+
 run_parallel_tasks <- function(
   tasks,
   worker_fn,
@@ -193,10 +199,7 @@ run_parallel_tasks <- function(
       }
       on.exit(if (started_daemons) try(mirai::daemons(0L), silent = TRUE), add = TRUE)
       full_out <- vector("list", n_tasks)
-      # A pool supplied by the caller can be larger than the requested limit.
-      if (!started_daemons && (require_workers || (nzchar(chk) && chk != "false"))) {
-        waves <- split(seq_len(n_tasks), ceiling(seq_len(n_tasks) / workers))
-      }
+      waves <- mirai_waves(waves, n_tasks, workers, started_daemons)
       expected_md5 <- wspec$expected_md5
       for (wv in waves) {
         sub_out <- mirai::mirai_map(

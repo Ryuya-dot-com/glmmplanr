@@ -125,6 +125,7 @@ check_influence <- function(spec, data, unit = c("participant", "item"),
     return(as_influence_result(spec))
   }
   if (!inherits(spec, "glmmplanr_spec")) cli::cli_abort("Supply a target from {.fn specify_target}.")
+  check_stored_target(spec)
   unit <- match.arg(unit, c("participant", "item"), several.ok = TRUE)
   design <- spec$dgp$design
   observed <- prepare_observed_trials(data, design, response, participant, item, testlet)

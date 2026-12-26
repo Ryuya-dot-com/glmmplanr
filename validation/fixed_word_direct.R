@@ -13,7 +13,7 @@ bank <- c(w1 = 1, w2 = .2, w3 = -.4, w4 = -.9)
 d <- data.frame(n_reference = 108L, n_comparison = 144L, words_a = 3L, words_b = 4L)
 d$b_difficulty <- list(bank)
 target <- c(.62, .67)
-x <- evaluate_fixed_word_design(d, target, nsim = 1, seed = 315)
+x <- evaluate_design(type = "fixed_words", d, target, nsim = 1, seed = 315)
 offset <- vapply(target, function(p) {
   f <- function(a) mean(vapply(bank, function(b) {
     integrate(function(z) dnorm(z)*plogis(a + .8*z - b), -Inf, Inf, rel.tol = 1e-11)$value
@@ -83,7 +83,7 @@ if (verify_only) {
   res <- read.csv(args[1L])
 } else {
   rows <- lapply(seq_len(nrow(layout)), function(i) {
-    s <- evaluate_fixed_word_design(layout[i, ], nsim = reps[i], seed = 13500 + i)$summary
+    s <- evaluate_design(type = "fixed_words", layout[i, ], nsim = reps[i], seed = 13500 + i)$summary
     cbind(layout[rep(i, nrow(s)), ], s)
   })
   res <- do.call(rbind, rows)

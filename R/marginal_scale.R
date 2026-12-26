@@ -150,6 +150,15 @@ true_prob_effect <- function(
   sum(w_aligned * dgp_cell_probabilities(dgp, match.arg(estimand)))
 }
 
+# Matching a calibration probability at one predictor does not check its
+# derivatives or a different fitted predictor. At zero, even a one-node rule
+# matches by symmetry. Use finer cached rules as the fitted SD grows. The
+# bootstrap and Stan draws vary in scale and share the finest standard rule.
+marginal_quadrature <- function(n_quad, sd = NULL) {
+  minimum <- if (is.null(sd) || max(sd) > 2) 256L else if (max(sd) > 1) 84L else 42L
+  gh_quad_1d(max(n_quad, minimum))
+}
+
 dgp_cell_probabilities <- function(dgp, estimand) {
   des <- dgp$design
   mu_cell <- as.numeric(des$X_cells %*% dgp$beta)
@@ -161,7 +170,7 @@ dgp_cell_probabilities <- function(dgp, estimand) {
   }
 
   sd_tot <- sqrt(dgp_cell_re_variance(dgp))
-  q1 <- gh_quad_1d(dgp$n_quad)
+  q1 <- marginal_quadrature(dgp$n_quad, sd_tot)
   linpred <- outer(mu_cell, rep.int(1.0, length(q1$weights))) + outer(sd_tot, q1$nodes)
   p_inner <- stats::plogis(linpred)
   p_marg <- dgp$chance + (1.0 - dgp$chance) * as.numeric(p_inner %*% q1$weights)
@@ -257,7 +266,7 @@ estimate_prob_effect_delta <- function(
   var_t <- if (!is.null(ZS_t)) rowSums(ZS_t * Z_t_c) else rep(0.0, design$n_cells)
 
   sd_tot <- sqrt(pmax(var_s + var_i + var_t, 0.0))
-  q1 <- gh_quad_1d(n_quad)
+  q1 <- marginal_quadrature(n_quad, sd_tot)
   linpred <- outer(mu_c, rep.int(1.0, length(q1$weights))) + outer(sd_tot, q1$nodes)
   p_in <- stats::plogis(linpred)
   p_c <- chance + (1.0 - chance) * as.numeric(p_in %*% q1$weights)

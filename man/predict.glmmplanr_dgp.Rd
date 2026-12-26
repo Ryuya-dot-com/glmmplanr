@@ -29,7 +29,7 @@ fixed linear predictor before applying the guessing-adjusted link.}
 the weighted sum in probability units. Multiply by 100 for percentage
 points. Do not combine with newdata or the link scale.}
 
-\item{schedule}{Supply a schedule and weights to average over scheduled
+\item{schedule}{Supply an unchanged schedule and weights to average over scheduled
 positions for a trial process.}
 }
 \value{

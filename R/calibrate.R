@@ -138,6 +138,7 @@ build_calibrated_dgp <- function(
   if (!inherits(design, "glmmplanr_design")) {
     cli::cli_abort("{.arg design} must be a {.cls glmmplanr_design} object.")
   }
+  checked_coefficient_names(design$X_cells)
   if (participant_testlet_sd > 0 && !design$has_testlet) {
     cli::cli_abort("{.arg participant_testlet_sd} must be nonnegative and requires a testlet design when positive.")
   }
@@ -1210,6 +1211,8 @@ validate_schedule_for_design <- function(schedule, des) {
       }
     }
   }
+  # Cell counts alone cannot detect a change in trial order or block boundaries.
+  check_schedule_key(schedule)
   invisible(TRUE)
 }
 

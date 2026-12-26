@@ -253,9 +253,9 @@ plot.glmmplanr_validation <- function(x, type = c("rates", "patterns"), ...,
   if (!is.null(metric)) {
     if (type != "rates") cli::cli_abort("{.arg metric} is only available for rate plots.")
     metric <- match.arg(metric, c("power", "false_positive", "coverage"))
-    if (!is.null(attr(x, "validation_key"))) summary(x)
   }
   settings <- attr(x, "validation_settings")
+  if (!is.null(attr(x, "validation_key")) || !is.null(settings$spec)) summary(x)
   cols <- c("condition", "nsim", "n_valid", "detection", "detection_lo", "detection_hi",
             "coverage", "coverage_lo", "coverage_hi", "width_attainment", pattern_columns)
   if (is.null(settings) || !nrow(x) || !all(cols %in% names(x)) || anyDuplicated(x$condition)) {

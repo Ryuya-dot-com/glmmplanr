@@ -1,3 +1,15 @@
+bonferroni_description <- function(meta) {
+  n <- meta$n_stage2_decisions
+  family <- meta$mc_family_size
+  scope <- if (isTRUE(family > n)) {
+    sprintf("up to %d decisions (%d made)", family, n)
+  } else {
+    sprintf("%d verified decisions", n)
+  }
+  sprintf("Wilson intervals for verification used Bonferroni multiplicity adjustment across %s (initial verification level %.2f%%).",
+          scope, 100 * meta$mc_conf_level_effective)
+}
+
 #' @rdname print.glmmplanr_design
 #' @export
 print.glmmplanr_result <- function(x, ...) {
@@ -205,14 +217,7 @@ print.glmmplanr_result <- function(x, ...) {
   }
   if (identical(x$search_meta$mc_adjustment, "bonferroni") &&
       !is.null(x$search_meta$mc_conf_level_effective)) {
-    bullets <- c(
-      bullets,
-      sprintf(
-        "MC multiplicity adjustment: Bonferroni across %d verification decision(s) (per-decision Wilson level = %.2f%%)",
-        as.integer(x$search_meta$n_stage2_decisions),
-        100 * x$search_meta$mc_conf_level_effective
-      )
-    )
+    bullets <- c(bullets, bonferroni_description(x$search_meta))
   }
   bullets <- c(
     bullets,

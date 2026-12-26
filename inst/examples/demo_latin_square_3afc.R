@@ -49,7 +49,7 @@ spec <- dgp |>
 # 4. Multi-scenario robust planning (5 / 8 / 10 pp) + Pareto frontier exploration
 scens <- scenario_dgps(
   dgp,
-  effect          = "exposure",
+  effect          = spec$contrast_weights,
   effect_diffs_pp = c(diff_5pp = 5, diff_8pp = 8, diff_10pp = 10)
 )
 

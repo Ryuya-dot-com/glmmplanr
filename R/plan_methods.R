@@ -45,7 +45,14 @@ summary.glmmplanr_prepost <- function(object, ...) object$summary
 #' @rdname summary_design_performance
 #' @method summary glmmplanr_meta_design
 #' @export
-summary.glmmplanr_meta_design <- function(object, ...) object$summary
+summary.glmmplanr_meta_design <- function(object, ...) {
+  tab <- object$summary
+  # Previously saved plans could label a false positive as a power success.
+  planned <- tab$condition == "planned"
+  if (meta_power_undefined(object$spec, tab$true_mean[planned]))
+    tab$decision_status[planned] <- NA_character_
+  tab
+}
 
 #' @rdname summary_design_performance
 #' @method summary glmmplanr_prepost_meta

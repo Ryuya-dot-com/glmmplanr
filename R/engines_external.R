@@ -181,7 +181,7 @@ build_stan_data <- function(df, X, Z_s, Z_i, Z_t, chance, corr_mode, spec) {
   cell_z <- function(z, q) {
     if (q == 1L) matrix(1, des$n_cells, 1L) else z
   }
-  quad <- gh_quad_1d(spec$dgp$n_quad)
+  quad <- marginal_quadrature(spec$dgp$n_quad)
   w_scale <- max(abs(spec$contrast_weights))
   w_unit <- unname(spec$contrast_weights) / w_scale
   list(

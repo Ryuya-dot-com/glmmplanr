@@ -323,7 +323,8 @@ optimize_sample_size <- function(
   pareto_df <- verified_pareto
   n_decisions <- if (!is.null(robust_info)) nrow(robust_info$scenario_evaluations) else nrow(verified_df)
   seq_two_stage <- isTRUE(nsim_topup > 0L && identical(topup_policy, "independent"))
-  n_mult <- if (identical(mc_adjustment, "bonferroni")) n_decisions else 1L
+  n_family <- if (is.null(robust_info)) core_res$mc_family_size else n_decisions
+  n_mult <- if (identical(mc_adjustment, "bonferroni")) n_family else 1L
   mc_conf_eff <- sequential_topup_conf_level(
     spec$mc_conf_level,
     round_num = 1L,
@@ -370,6 +371,7 @@ optimize_sample_size <- function(
         excluded_target = candidates$excluded_target,
         n_grid_verified = nrow(verified_df),
         n_stage2_decisions = n_decisions,
+        mc_family_size = if (identical(mc_adjustment, "bonferroni")) n_family,
         simulation_version = 9L,
         n_grid_stride = n_grid_stride,
         n_eval_init = as.integer(n_eval_init),
@@ -630,34 +632,26 @@ run_single_spec_search <- function(
   }
 
   seq_two_stage <- isTRUE(nsim_topup > 0L && identical(topup_policy, "independent"))
-  spec_look <- spec
-  if (seq_two_stage) {
-    spec_look$mc_conf_level <- sequential_topup_conf_level(
-      spec$mc_conf_level, round_num = 1L, n_decisions = 1L, mode = "two_stage"
-    )
-  }
-
-  verification_spec <- function(n) {
-    sp <- spec_look
-    if (identical(mc_adjustment, "bonferroni")) {
+  verification_spec <- function(n_family) {
+    sp <- spec
+    if (seq_two_stage || identical(mc_adjustment, "bonferroni")) {
       sp$mc_conf_level <- sequential_topup_conf_level(spec$mc_conf_level,
-        round_num = 1L, n_decisions = n,
+        n_decisions = if (identical(mc_adjustment, "bonferroni")) n_family else 1L,
         mode = if (seq_two_stage) "two_stage" else "none")
     }
     sp
   }
-  refresh_decisions <- function(df) {
-    reclassify_verified_mc(df, spec, verification_spec(nrow(df))$mc_conf_level)
-  }
 
   if (method == "grid" || n_grid <= (n_eval_init + n_eval_adapt)) {
+    n_family <- n_grid
+    sp_verify <- verification_spec(n_family)
     if (verbose) {
       cli::cli_inform(
         "Evaluating full balanced grid ({n_grid} points, multiples of {des$k_subj} x {des$k_item}) with nsim = {nsim_final}..."
       )
     }
     s2_out <- evaluate_grid_batch(
-      spec = verification_spec(n_grid),
+      spec = sp_verify,
       grid_sub = grid_df,
       point_bases = point_base_s2,
       nsim = nsim_final,
@@ -673,7 +667,7 @@ run_single_spec_search <- function(
     verified_df <- attach_pref(s2_out$summary)
     verified_df$stage <- "grid_final"
     verified_raw <- s2_out$raw
-    verified_df <- refresh_decisions(verified_df)
+    verified_df <- reclassify_verified_mc(verified_df, spec, sp_verify$mc_conf_level)
 
     if (nsim_topup > 0L) {
       verified_df <- apply_indeterminate_topup(
@@ -681,7 +675,7 @@ run_single_spec_search <- function(
         verified_raw = verified_raw,
         grid_df = grid_df,
         point_base_topup = point_base_topup,
-        spec = verification_spec(nrow(verified_df)),
+        spec = sp_verify,
         nsim_topup = nsim_topup,
         topup_policy = topup_policy,
         workers = workers,
@@ -689,7 +683,7 @@ run_single_spec_search <- function(
         verbose = verbose
       )
     }
-    verified_df <- refresh_decisions(verified_df)
+    verified_df <- reclassify_verified_mc(verified_df, spec, sp_verify$mc_conf_level)
     eval_all <- verified_df
     surf <- build_surrogate_surface(grid_df, eval_all, spec, prefer = prefer)
   } else {
@@ -759,6 +753,10 @@ run_single_spec_search <- function(
 
     surf_s1 <- build_surrogate_surface(grid_df, eval_s1, spec, evaluated_mask, prefer = prefer)
     verify_idx <- select_stage2_candidates(surf_s1, spec, prefer = prefer, n_verify = n_verify)
+    # Reserve both follow-up steps before looking at any verification outcome.
+    n_backup <- 2L
+    n_family <- min(n_grid, length(verify_idx) + n_backup + 1L)
+    sp_verify <- verification_spec(n_family)
 
     if (verbose) {
       cli::cli_inform(
@@ -766,7 +764,7 @@ run_single_spec_search <- function(
       )
     }
     s2_out <- evaluate_grid_batch(
-      spec = verification_spec(length(verify_idx)),
+      spec = sp_verify,
       grid_sub = grid_df[verify_idx, , drop = FALSE],
       point_bases = point_base_s2[verify_idx],
       nsim = nsim_final,
@@ -782,7 +780,7 @@ run_single_spec_search <- function(
     verified_df <- attach_pref(s2_out$summary)
     verified_df$stage <- "final_verified"
     verified_raw <- s2_out$raw
-    verified_df <- refresh_decisions(verified_df)
+    verified_df <- reclassify_verified_mc(verified_df, spec, sp_verify$mc_conf_level)
 
     if (!any(verified_df$decision_status == "pass")) {
       # Refit GP surface incorporating Stage-2 evaluations so systematic
@@ -795,9 +793,9 @@ run_single_spec_search <- function(
         !(paste(surf_refit$n_subj, surf_refit$n_item) %in% paste(verified_df$n_subj, verified_df$n_item)))
       if (length(gp_feas_idx) > 0L) {
         ord_bk <- preference_order(surf_refit[gp_feas_idx, , drop = FALSE], prefer = prefer)
-        best_backup <- gp_feas_idx[ord_bk[seq_len(min(2L, length(gp_feas_idx)))]]
+        best_backup <- gp_feas_idx[ord_bk[seq_len(min(n_backup, length(gp_feas_idx)))]]
         ex_out <- evaluate_grid_batch(
-          spec = verification_spec(nrow(verified_df) + length(best_backup)),
+          spec = sp_verify,
           grid_sub = grid_df[best_backup, , drop = FALSE],
           point_bases = point_base_s2[best_backup],
           nsim = nsim_final,
@@ -812,7 +810,7 @@ run_single_spec_search <- function(
         )
         ex_df <- attach_pref(ex_out$summary)
         ex_df$stage <- "final_verified_stepup"
-        verified_df <- refresh_decisions(rbind(verified_df, ex_df))
+        verified_df <- rbind(verified_df, ex_df)
         if (nsim_topup > 0L) verified_raw <- c(verified_raw, ex_out$raw)
       }
     }
@@ -823,7 +821,7 @@ run_single_spec_search <- function(
                            verified_df$n_item == grid_df$n_item[max_idx])
       if (!already_max) {
         cn_out <- evaluate_grid_batch(
-          spec = verification_spec(nrow(verified_df) + 1L),
+          spec = sp_verify,
           grid_sub = grid_df[max_idx, , drop = FALSE],
           point_bases = point_base_s2[max_idx],
           nsim = nsim_final,
@@ -837,7 +835,7 @@ run_single_spec_search <- function(
         )
         cn_df <- attach_pref(cn_out$summary)
         cn_df$stage <- "final_verified_ceiling"
-        verified_df <- refresh_decisions(rbind(verified_df, cn_df))
+        verified_df <- rbind(verified_df, cn_df)
         if (nsim_topup > 0L) verified_raw <- c(verified_raw, cn_out$raw)
       }
     }
@@ -848,7 +846,7 @@ run_single_spec_search <- function(
         verified_raw = verified_raw,
         grid_df = grid_df,
         point_base_topup = point_base_topup,
-        spec = verification_spec(nrow(verified_df)),
+        spec = sp_verify,
         nsim_topup = nsim_topup,
         topup_policy = topup_policy,
         workers = workers,
@@ -857,7 +855,7 @@ run_single_spec_search <- function(
       )
     }
 
-    verified_df <- refresh_decisions(verified_df)
+    verified_df <- reclassify_verified_mc(verified_df, spec, sp_verify$mc_conf_level)
 
     s1_keep <- !(paste(eval_s1$n_subj, eval_s1$n_item) %in%
                    paste(verified_df$n_subj, verified_df$n_item))
@@ -878,6 +876,7 @@ run_single_spec_search <- function(
     feasible = sel$feasible,
     surface = surf,
     evaluated = eval_all,
+    mc_family_size = n_family,
     verified = verified_df
   )
 }

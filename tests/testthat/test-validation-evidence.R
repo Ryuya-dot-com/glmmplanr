@@ -57,6 +57,10 @@ test_that("validation reports and counts stay with their own design after saving
   altered <- v
   attr(altered,"validation_settings")$n_subj <- 120L
   expect_error(summary(altered), "unchanged")
+  expect_error(plot(altered), "unchanged")
+  expect_error(plot(altered, type = "patterns"), "unchanged")
+  attr(altered, "validation_key") <- NULL
+  expect_error(plot(altered), "unchanged")
   altered <- v
   attr(altered,"validation_settings")$spec$engine <- "lme4"
   expect_error(report_plan(altered), "unchanged")

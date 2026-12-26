@@ -168,7 +168,8 @@ dgp2_naive <- dgp2
 dgp2_naive$beta <- dgp2$beta_naive_logit
 dgp2_naive$mu_cells <- stats::setNames(drop(des2$X_cells %*% dgp2_naive$beta), des2$cells$cell_name)
 naive_marg <- vapply(seq_len(des2$n_cells), function(c_i) {
-  w <- numeric(des2$n_cells); w[c_i] <- 1.0
+  w <- stats::setNames(numeric(des2$n_cells), des2$cells$cell_name)
+  w[c_i] <- 1.0
   predict(dgp2_naive, weights = w, type = "marginal")
 }, numeric(1L))
 

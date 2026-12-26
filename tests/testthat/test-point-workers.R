@@ -52,3 +52,11 @@ test_that("progress counts finished replications within a checkpoint block", {
     expect_true(all(reported < 50L))
   }
 })
+
+test_that("a caller-owned worker pool cannot expand the requested concurrency", {
+  waves <- list(1:7)
+  bounded <- mirai_waves(waves, 7L, 2L, FALSE)
+  expect_identical(unname(lengths(bounded)), c(2L, 2L, 2L, 1L))
+  expect_identical(unlist(bounded, use.names = FALSE), 1:7)
+  expect_identical(mirai_waves(waves, 7L, 2L, TRUE), waves)
+})
