@@ -22,7 +22,10 @@ test_that("reports describe the regularized approximation and its uncertainty", 
                      item_prob_range = c(.45, .75), chance = 1/3)
   sp <- specify_target(g, "condition", "pp", prob_se_method = "joint_delta")
   expect_match(analysis_description(sp), "regularized Laplace")
-  expect_match(analysis_description(sp), "diagonal approximation")
+  expect_match(analysis_description(sp), "full fixed-effect and covariance information")
+  canonical <- specify_target(g, "condition", "pp", prob_se_method = "joint_delta",
+    control = plan_control(stage = "target", analysis_link = "logit"))
+  expect_match(analysis_description(canonical), "diagonal approximation")
   expect_false(grepl("regularized Laplace", analysis_description(
     specify_target(g, "condition", engine = "cpp_laplace"))))
   expect_equal(summary(sp, nsim = 500)$bootstrap_refits, 0)
