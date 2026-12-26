@@ -170,7 +170,7 @@ diagnose_saved_plan_incompatibility <- function(result, old_specs) {
   }
   if (is.null(meta$simulation_version) || meta$simulation_version < 6L) {
     native <- vapply(old_specs, function(sp)
-      sp$engine %in% c("cpp_laplace", "bayes_laplace") || identical(sp$on_singular, "switch_bayes"),
+      isTRUE(sp$engine %in% c("cpp_laplace", "bayes_laplace")) || identical(sp$on_singular, "switch_bayes"),
       logical(1L))
     if (any(native)) reasons <- c(reasons,
       "Earlier native fits did not verify the final fixed-effect score. Do not combine those estimates with fresh fits.")

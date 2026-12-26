@@ -911,7 +911,8 @@ detection_label <- function(spec, truth = spec$true_effect_target, override = NU
 }
 
 check_search_target <- function(spec, context = "") {
-  check_stored_target(spec, context)
+  # A ranking-only result can contain decisions without a fitted model.
+  if (!is.null(spec$dgp)) check_stored_target(spec, context)
   null <- probability_contrast_null_status(spec$dgp, spec$contrast_weights, spec$scale, spec$prob_estimand)
   if (spec$criterion == "rope") {
     # A non-default region is unambiguous even in plans saved before the flag existed.
