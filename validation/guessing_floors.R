@@ -64,7 +64,25 @@ if (identical(args, "--baseline")) {
               isTRUE(all.equal(rows$chance, reference$chance)))
     message("All 30 streams and response vectors match the reference.")
   }
-  stopifnot(all(rows$batch_valid == 6L), !any(invalid), all(is.finite(rows$estimate)),
-            all(is.finite(rows$std_error) & rows$std_error > 0),
-            all(is.finite(rows$log_likelihood)), all(rows$inner_step < 2e-7))
+  # A positive conditional Hessian alone cannot certify joint convergence.
+  # Match the same frozen responses as the package regression, not just counts.
+  cases <- read.csv("tests/testthat/fixtures/guessing-floor-rejections.csv")
+  key <- function(x) paste(x$chance, x$draw)
+  index <- match(key(cases), key(rows))
+  stopifnot(length(index) == 5L, !anyNA(index), !anyDuplicated(index),
+            identical(rows$incorrect_trials[index], cases$incorrect_trials))
+  ok <- !(seq_len(nrow(rows)) %in% index)
+  expected <- ave(as.integer(ok), rows$chance, FUN = sum)
+  stopifnot(all(rows$batch_valid == expected), all(rows$single_valid == as.integer(ok)),
+            all(rows$native_status[ok] == "converged"),
+            all(is.finite(rows$estimate[ok])),
+            all(is.finite(rows$std_error[ok]) & rows$std_error[ok] > 0),
+            all(is.finite(rows$width[ok]) & rows$width[ok] > 0),
+            all(is.finite(rows$log_likelihood[ok])), all(rows$inner_step[ok] < 2e-7),
+            all(rows$native_status[!ok] == "joint_score_not_converged"),
+            all(is.finite(rows$covariance_score[!ok]) & rows$covariance_score[!ok] > 2e-6),
+            all(grepl("covariance scores", rows$single_reason[!ok])),
+            all(is.na(rows$log_likelihood[!ok])), all(is.na(rows$width[!ok])),
+            all(rows$detected[!ok] == 0))
+  message("Verified 25 converged fits and 5 rejected joint scores on the specified draws.")
 }

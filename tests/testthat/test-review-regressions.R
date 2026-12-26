@@ -1814,7 +1814,12 @@ test_that("native Laplace agrees across batched and single draws at ordinary and
   base <- allocate_stage_point_streams(818L, stage_slot = 1L, grid_ids = 1L, stride = 1L)
   draws <- derive_rep_substreams(base[[1L]], 6L)
   schedule <- generate_design_schedule(des, 64L, 24L)
+  # Frozen responses for which independent profiling found a collapsing
+  # conditional curvature and divergent joint scores. Shared with ARM64 CI.
+  failed <- read.csv(test_path("fixtures", "guessing-floor-rejections.csv"))
+  expect_equal(nrow(failed), 5L)
   for (g_hi in c(0, 1/3, 0.95, 0.96, 0.995)) {
+    cases <- failed[failed$chance == g_hi, ]
     p_a <- g_hi + 0.35 * (1.0 - g_hi)
     p_b <- g_hi + 0.70 * (1.0 - g_hi)
     dgp_hi <- calibrate_dgp(des, c(a = p_a, b = p_b), chance = g_hi, subj_sd = 0.3, item_sd = 0.3)
@@ -1827,24 +1832,23 @@ test_that("native Laplace agrees across batched and single draws at ordinary and
       single <- evaluate_design_point(sp_hi, 64L, 24L, nsim = 1L, stream_seeds = draws[i],
                                       keep_estimates = TRUE)
       info <- sprintf("chance = %g, seed 818, draw %d", g_hi, i)
-      if (!results$valid[i] || single$n_valid == 0L) {
+      reject <- i %in% cases$draw
+      if (reject) {
         cache <- prepare_cpp_schedule_cache(sp_hi, schedule)
         y <- with_rng_stream(draws[[i]], simulate_fast_y_keep(cache)$y)
-        info <- sprintf("%s, %s, batch valid = %s (%s), single valid = %d (%s), %d incorrect, responses %s",
-          info, R.version$platform, results$valid[i], batch$top_error_reason,
-          single$n_valid, single$top_error_reason, sum(y == 0L), rlang::hash(as.raw(y)))
+        expect_identical(paste(which(y == 0L), collapse = " "),
+                         cases$incorrect_trials[cases$draw == i], info = info)
+        expect_identical(results$status[i], "joint_score_not_converged", info = info)
+        expect_true(is.na(single$logit_ci_width_mean), info = info)
+        expect_equal(single$power, 0, info = info)
       }
-      # Near a singular conditional mode the determinant can improve while
-      # scores diverge. These specific draws also fail independent profiling.
-      reject <- (g_hi == .95 && i == 2L) || (g_hi == .96 && i %in% c(1, 2, 6)) ||
-        (g_hi == .995 && i == 3L)
       expect_identical(results$valid[i], !reject, info = info)
       expect_equal(single$n_valid, as.integer(!reject), info = info)
-      if (reject) expect_match(single$top_error_reason, "covariance scores|non_pd_hessian|inner_not_converged")
+      if (reject) expect_match(single$top_error_reason, "covariance scores")
       expect_equal(results$estimate[i], attr(single, "estimates")$estimate, info = info)
       expect_equal(results$std_error[i], attr(single, "estimates")$std_error, info = info)
     }
-    expected <- if (g_hi == .96) 3L else if (g_hi %in% c(.95,.995)) 5L else 6L
+    expected <- length(draws) - nrow(cases)
     expect_equal(batch$n_valid, expected, info = sprintf("chance = %g, seed 818", g_hi))
   }
 

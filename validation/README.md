@@ -1940,9 +1940,18 @@ of every incorrect trial, batch and single-draw results, and a native
 replay. Estimates and standard errors from failed fits are diagnostic only.
 A missing covariance score means that diagnostic was unavailable.
 `--baseline` records failures for 0.1.1 so that the candidate can still
-run. The candidate must reproduce the streams and responses and pass all
-30 fits, including the original six-draw batch at each floor. With no
-arguments, the script checks convergence on a single installed build.
+run. From the repository root, verify all 30 streams and response vectors.
+The joint Laplace solver must retain 25 fits, including the original .995
+draw four, and reject the [five previously profiled response patterns](../tests/testthat/fixtures/guessing-floor-rejections.csv).
+In those five cases the conditional curvature approaches zero as the joint
+score diverges. A conditional mode alone cannot establish a valid interval.
+The package test and the ARM64 comparison check the same trial positions,
+the reason for rejection and the batch counts (6, 6, 5, 3, 5). A rejected
+fit contributes no interval and counts as a miss under the effective policy.
+With no arguments, the script checks these outcomes without the old release.
+
+The following results describe the earlier conditional-mode correction,
+before the introduction of the joint covariance score check.
 
 On macOS ARM64 with R 4.6.1, version 0.1.1 failed on draw four at .995
 with GCC 15.2.0. The three errors occurred on trials 222, 234 and 862.
