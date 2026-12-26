@@ -192,6 +192,13 @@ diagnose_saved_plan_incompatibility <- function(result, old_specs) {
     if (any(affected)) reasons <- c(reasons,
       "Recompute to retain the original fit status and any refits separately.")
   }
+  if (is.null(meta$simulation_version) || meta$simulation_version < 9L) {
+    affected <- vapply(old_specs, function(sp)
+      joint_native_fit(sp) && (isTRUE(sp$dgp$chance == 0) || identical(sp$analysis_link, "logit")),
+      logical(1L))
+    if (any(affected)) reasons <- c(reasons,
+      "Recompute joint logit fits with the stable conditional likelihood difference.")
+  }
   reasons
 }
 

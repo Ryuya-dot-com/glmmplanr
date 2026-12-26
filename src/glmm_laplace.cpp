@@ -829,7 +829,7 @@ struct GLMMWorkspace {
   // loses the gain. The next iteration must still certify the conditional mode.
   bool improves_mode(double chance, double max_step, double slope,
                      double vs_dot, double step_norm2) const {
-    if (!(chance > 0.0 && max_step < 1e-5 && slope > 0.0)) return false;
+    if (!(max_step < 1e-5 && slope > 0.0)) return false;
     const double eps_mu = std::min(1e-12, 0.01 * (1.0 - chance));
     double gain = -vs_dot - 0.5 * step_norm2;
     for (int k = 0; k < N; ++k) {
@@ -1791,7 +1791,7 @@ struct GLMMWorkspace {
         sc *= 0.5;
       }
       if (!accepted_bt) {
-        if (best_sc == 0.0 && improves_mode(chance, st_max, slope, vs_dot, step_norm2))
+        if (best_sc == 0.0 && chance > 0.0 && improves_mode(chance, st_max, slope, vs_dot, step_norm2))
           best_sc = 1.0;
         if (best_sc > 0.0) {
           v_s_cur.noalias() += best_sc * step_s_buf;
@@ -1979,7 +1979,10 @@ struct GLMMWorkspace {
           sc *= 0.5;
         }
         if (!accepted_bt) {
-          if (best_sc == 0.0 && improves_mode(chance, final_inner_step, slope, vs_dot, step_norm2))
+          // The likelihood ratio also holds at g = 0. A full-data
+          // subtraction can lose tiny mode gains during joint differentiation.
+          if (best_sc == 0.0 && (chance > 0.0 || !(fix_cov || diagonal_path)) &&
+              improves_mode(chance, final_inner_step, slope, vs_dot, step_norm2))
             best_sc = 1.0;
           if (best_sc > 0.0) {
             v_s.noalias() += best_sc * step_s_buf;

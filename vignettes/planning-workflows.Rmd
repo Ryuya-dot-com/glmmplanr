@@ -616,6 +616,37 @@ learner recruitment is your bottleneck, choose the row with the fewest learners;
 if creating balanced vocabulary stimuli is your bottleneck, choose the row with
 the fewest words. An empty table means no candidate reached `pass` yet.
 
+### How precisely can we recover intercept-slope correlations?
+
+When a study also targets the association between baseline performance
+and the condition effect, specify the contrast coding and the two random
+slopes. A correlation has no interpretation when either SD is zero.
+In this three-choice example each repeat keeps the same learner, word and
+condition. Responses share their learner and word effects. This assumption
+would be questionable if earlier presentations taught the answer.
+
+```{r correlation-choices, eval=FALSE}
+assignment <- design_crossed(list(method = c("A", "B")))
+target <- function(r) {
+  g <- calibrate_dgp(assignment, c(.60, .70), chance = 1/3,
+                     subj_sd = c(.8, .32), item_sd = c(.6, .28), corr_structure = r)
+  specify_target(g, "method", "logit", analysis_re = "maximal")
+}
+choices <- expand.grid(n_subj = c(48, 96), n_item = c(24, 48), repeats = c(1, 4))
+p <- optimize_correlation(list(positive = target(.35), zero = target(0)),
+                          choices, max_error = .25, assurance = .8,
+                          joint_min = .75, nsim = 500, seed = 321)
+p$designs
+p$checks
+```
+
+Here the tolerances are illustrative. Power must reach 80%, both
+correlations must be within .25 of their truths in at least 80% of
+attempts, and at least 75% must meet all three requirements at once.
+Check coverage, null detection and validity before accepting the cost
+comparison. Use a fresh seed for confirmation. If a cheaper allocation
+remains indeterminate, the lowest cost has yet to be established.
+
 ### How many learners and words if the effect is uncertain? {#effect-range}
 
 Choose one assessment time and a plausible range of **true** differences in

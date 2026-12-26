@@ -23,6 +23,7 @@ start with expected probabilities, published coefficients or pilot data.
 | Individual pilot responses | Use `dgp_from_pilot()` to fit participant and item intercepts. |
 | A fitted model | Use `dgp_from_fit()` to retain its supported random effects. |
 | Candidate participant and item counts | Define the comparison with `specify_target()`, compare candidates with `optimize_sample_size()` and check one with `validate_design_point()`. |
+| Power and accuracy of random intercept-slope correlations | Use `optimize_correlation()` to choose participants, items and repeated presentations together. |
 | A Rasch calibration study | Use `plan_rasch()` with `bank = "fixed"` for the same items or `"sampled"` for new items. |
 
 ## Installation

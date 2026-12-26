@@ -1,6 +1,17 @@
 # glmmplanr 0.2.0
 
+## Planning for random-effect correlations
+
+* `optimize_correlation()` compares participants, items and repeated
+  presentations. It requires power and accurate recovery of participant
+  and item correlations, with simultaneous Monte Carlo bounds across
+  candidate allocations and scenarios.
+
 ## Corrections to planning and fitting
+
+* Evaluate small conditional likelihood gains directly for joint logit
+  fits. This preserves convergence checks when repeated presentations
+  make the total log likelihood too large to resolve a small change.
 
 * Report scheduled covariance rank, numerical ML boundaries and outcomes
   of prespecified refits separately. A failed optimizer no longer triggers
