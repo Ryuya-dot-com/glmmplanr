@@ -73,7 +73,7 @@ random-effects boundary: \code{"flag_and_compare"} (default), \code{"flag_only"}
 (default) or \code{"logit"}.}
 
 \item{lkj_eta}{Shape parameter \eqn{\eta} for the LKJ correlation prior in
-Stan and correlation shrinkage in \code{"bayes_laplace"} (default \code{2.0}).}
+Stan and the transformed joint objective in \code{"bayes_laplace"} (default \code{2.0}).}
 
 \item{prior_beta_sd}{Weakly informative Normal prior SD on non-intercept
 fixed effects in Bayesian engines (default \code{2.5}).}

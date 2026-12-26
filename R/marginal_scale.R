@@ -185,6 +185,8 @@ dgp_cell_re_variance <- function(dgp) {
 #' Performs population standardization (G-computation via Gauss-Hermite
 #' quadrature over estimated random-effect variances) or conditional evaluation
 #' (\eqn{u = 0}) and computes the multivariate delta-method standard error.
+#' For joint fits, use the complete covariance of fixed effects and the
+#' distinct entries of the random-effect covariance matrices.
 #' When variance-component log-SD variances (`var_log_tau_*`) are supplied,
 #' propagates joint uncertainty in both fixed effects \eqn{\beta} and
 #' random-effect variance components \eqn{\theta = \log \tau} analytically,
@@ -206,7 +208,8 @@ estimate_prob_effect_delta <- function(
   var_log_tau_subj = NULL,
   var_log_tau_item = NULL,
   var_log_tau_testlet = NULL,
-  J_beta_theta = NULL
+  J_beta_theta = NULL,
+  joint_vcov = NULL
 ) {
   estimand <- match.arg(estimand)
   weights <- align_cell_weights(design, weights, arg = "weights")
@@ -265,8 +268,20 @@ estimate_prob_effect_delta <- function(
   grad_beta <- as.numeric(crossprod(X_c, w_unit * d_c))
   var_diff <- as.numeric(crossprod(grad_beta, vcov_beta %*% grad_beta))
 
-  # Joint delta propagation wrt random-effect log-SDs theta = log(tau)
-  if (!is.null(var_log_tau_subj) && !is.null(var_log_tau_item)) {
+  if (!is.null(joint_vcov)) {
+    # Physical coordinates: beta, then each covariance's lower triangle
+    # in row order. The off-diagonal entries affect z' Sigma z twice.
+    d <- as.numeric(deriv_in %*% (q1$weights * q1$nodes))
+    wr <- w_unit * ifelse(sd_tot > 1e-8, d / sd_tot, 0)
+    packed <- function(Z) {
+      if (is.null(Z)) return(numeric())
+      m <- crossprod(Z, wr * Z)
+      diag(m) <- .5 * diag(m)
+      m[upper.tri(m, diag = TRUE)]
+    }
+    gradient <- c(grad_beta, packed(Z_s_c), packed(Z_i_c), packed(Z_t_c))
+    var_diff <- drop(crossprod(gradient, joint_vcov %*% gradient))
+  } else if (!is.null(var_log_tau_subj) && !is.null(var_log_tau_item)) {
     dP_dsd <- as.numeric(deriv_in %*% (q1$weights * q1$nodes))
     inv_sd <- ifelse(sd_tot > 1e-8, 1.0 / sd_tot, 0.0)
     w_dsd <- w_unit * dP_dsd * inv_sd

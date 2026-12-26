@@ -100,16 +100,19 @@
 #'   unavailable or incompatible with `chance > 0`, ensuring numerical
 #'   consistency. Unpenalized engines flag separation if all observed responses
 #'   in any fixed-effect design cell are 0 or all are 1. For `"cpp_laplace"`
-#'   and `"bayes_laplace"`, analytical fixed-effect SEs combine the
-#'   Tierney-Kadane Laplace Hessian with a diagonal log-SD variance propagation
-#'   term; correlated-slope designs (especially under $m$-AFC or sparsity)
-#'   should be cross-checked against `"stan_hmc"` or parametric bootstrap SEs.
-#'   Both native engines check the penalized or unpenalized fixed-effect
-#'   score at the final covariance, including in bootstrap refits.
-#'   Covariance-score stopping is available for zero-guessing, uncorrelated
-#'   fits. Correlated or guessing-adjusted fits use approximate moment updates;
-#'   convergence on these paths does not certify stationarity of the marginal
-#'   covariance objective or exact joint Half-t/LKJ MAP estimation.
+#'   and `"bayes_laplace"`, both fixed-effect and covariance scores
+#'   must pass for free covariance fits, including bootstrap refits.
+#'   With correlated random effects or a positive fitted guessing floor,
+#'   the two sets of parameters share a Laplace objective. Analytical SEs
+#'   use its full observed information. In regularized fits the mode is
+#'   defined on log SDs and Fisher-transformed partial correlations, with
+#'   half-t and LKJ priors and transformation Jacobians. It depends on the
+#'   coordinates and differs in general from the posterior mean. Unpenalized
+#'   fits use a free lower factor with a numerical variance floor of 1e-8
+#'   and check positive variance directions. Local curvature can be unreliable
+#'   near a boundary or with few errors. Check operating characteristics for
+#'   the study design. Uncorrelated fits without guessing use diagonal log-SD
+#'   propagation.
 #' @param analysis_re Random-effect structure of the fitted analysis model:
 #'   `"match_dgp"` (default; automatically fits `"intercept_only"` if `dgp` has
 #'   no non-zero random slopes, `"uncorrelated"` if slopes have zero
@@ -121,8 +124,9 @@
 #'   * `"bootstrap"` (default): Parametric bootstrap refits (`prob_boot` draws
 #'     in `plan_control(stage = "target")`) for each simulated study.
 #'   * `"joint_delta"`: Analytical Gauss-Hermite delta method propagating joint
-#'     uncertainty in fixed effects \eqn{\beta} and random-effect log-SDs
-#'     \eqn{\theta = \log \tau} (also used automatically during initial screening).
+#'     uncertainty in fixed effects and variance components during screening
+#'     and verification. Native correlated or guessing-adjusted fits include
+#'     estimated covariances and their cross terms with the fixed effects.
 #'     For `lme4`, `lme4_fast` and `glmmTMB`, missing log-SD variances are
 #'     approximated by `1 / max(1, 0.8 * G)` for G observed groups, without
 #'     fixed-effect/log-SD cross terms. Check coverage at the intended design.

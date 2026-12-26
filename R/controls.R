@@ -108,7 +108,7 @@ calibrate_control <- function(
 #' @param analysis_link Link function used in the analysis model: `"match_dgp"`
 #'   (default) or `"logit"`.
 #' @param lkj_eta Shape parameter \eqn{\eta} for the LKJ correlation prior in
-#'   Stan and correlation shrinkage in `"bayes_laplace"` (default `2.0`).
+#'   Stan and the transformed joint objective in `"bayes_laplace"` (default `2.0`).
 #' @param prior_beta_sd Weakly informative Normal prior SD on non-intercept
 #'   fixed effects in Bayesian engines (default `2.5`).
 #' @param prior_tau_sd Scale parameter for the Half-Student-t(\eqn{\nu = 3})

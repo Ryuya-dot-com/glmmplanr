@@ -39,10 +39,21 @@ test_that("guessing-adjusted fits solve the fixed-effect profile at the returned
     i <- rep(0:(ni - 1L), each = ns)
     X <- cbind(1, (s + i) %% 2 - .5)
     zi <- matrix(1, length(y))
-    fit <- function(joint) cpp_fit_crossed_glmm(
+    # In the second example the free covariance fit approaches a singular
+    # conditional mode. Also retain the original fixed-covariance score test.
+    fixed_cov <- chance == .5
+    fit <- function(joint, fixed = fixed_cov) cpp_fit_crossed_glmm(
       y, X, s, zi, ns, i, zi, ni, integer(), matrix(numeric(), 0, 0), 0L,
       chance = chance, corr_mode = 0L, regularized = TRUE, max_em_iter = 400L,
-      max_pirls_iter = 44L, return_ranef = TRUE, compute_joint_vcov = joint)
+      max_pirls_iter = 44L, return_ranef = TRUE, compute_joint_vcov = joint,
+      fix_cov = fixed, init_Sigma_subj = if (fixed) matrix(1.052303^2),
+      init_Sigma_item = if (fixed) matrix(.6720604^2))
+    if (fixed_cov) for (joint in c(TRUE, FALSE)) {
+      free <- fit(joint, FALSE)
+      expect_false(free$converged)
+      expect_true(is.na(free$logLik))
+      expect_gt(free$covariance_score_norm, .005)
+    }
     f <- fit(TRUE)
     boot <- fit(FALSE)
     expect_true(f$converged && boot$converged)
@@ -97,8 +108,13 @@ test_that("guessing-adjusted fits solve the fixed-effect profile at the returned
     }
     o <- evaluate_design_point(specify_target(g, "method", "logit"), ns, ni,
                                nsim = 1, data_fn = fixed, true_target = 0)
-    expect_equal(o$n_valid, 1)
-    expect_lt(abs(o$bias - beta[2]), 1e-6)
+    if (fixed_cov) {
+      expect_equal(o$n_valid, 0)
+      expect_match(o$top_error_reason, "covariance scores|non_pd_hessian|inner_not_converged")
+    } else {
+      expect_equal(o$n_valid, 1)
+      expect_lt(abs(o$bias - beta[2]), 1e-6)
+    }
   }
   check_profile("010101010110101110000011000111011111101010101010011011010111101011111010111101010111101110101010", 1/3)
   check_profile("111111011101111011111011110101110111101011110011010100010111101011010011111100111111101111111011", .5)

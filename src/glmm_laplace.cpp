@@ -1,5 +1,6 @@
 #include <RcppEigen.h>
 #include "log_sd.h"
+#include "joint_laplace.h"
 #include <Rmath.h>
 #include <cmath>
 #include <vector>
@@ -175,54 +176,24 @@ Eigen::MatrixXd scale_cov_single_sd(const Eigen::MatrixXd& Sigma, int j, double 
   return Out;
 }
 
-Eigen::MatrixXd update_cov_matrix(
-    const Eigen::MatrixXd& sum_outer,
-    const Eigen::MatrixXd& Sigma_prev,
-    int n_clusters,
-    int corr_mode,
-    bool regularized,
-    double lkj_eta,
-    double prior_tau_sd
-) {
+// The diagonal zero-floor model uses the determinant-corrected
+// second moment. Other free covariances use the joint optimizer below.
+Eigen::MatrixXd update_diagonal(const Eigen::MatrixXd& sum_outer,
+    const Eigen::MatrixXd& Sigma_prev, int n_clusters, bool regularized, double prior_tau_sd) {
   int q = sum_outer.rows();
-  Eigen::MatrixXd S = 0.5 * (sum_outer + sum_outer.transpose());
-
   if (!regularized) {
-    Eigen::MatrixXd Sigma = S / static_cast<double>(n_clusters);
-    for (int j = 0; j < q; ++j) {
-      if (Sigma(j, j) < 2.5e-5 && Sigma(j, j) <= Sigma_prev(j, j)) {
-        Sigma.row(j).setZero();
-        Sigma.col(j).setZero();
-        Sigma(j, j) = 1e-10;
-      }
-    }
-    if (corr_mode == 0) {
-      Eigen::VectorXd d = Sigma.diagonal().cwiseMax(1e-10);
-      return d.asDiagonal();
-    }
-    Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> es(Sigma);
-    Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> es_prev(0.5 * (Sigma_prev + Sigma_prev.transpose()));
-    Eigen::VectorXd ev = es.eigenvalues();
-    Eigen::VectorXd ev_prev = es_prev.eigenvalues();
-    for (int j = 0; j < q; ++j) {
-      if (ev(j) < 5e-5 && ev(j) <= ev_prev(j)) {
-        ev(j) = 1e-10;
-      } else if (ev(j) < 1e-10) {
-        ev(j) = 1e-10;
-      }
-    }
-    return es.eigenvectors() * ev.asDiagonal() * es.eigenvectors().transpose();
+    Eigen::VectorXd v = sum_outer.diagonal() / static_cast<double>(n_clusters);
+    for (int j = 0; j < q; ++j)
+      if (v[j] < 2.5e-5 && v[j] <= Sigma_prev(j,j)) v[j] = 1e-10;
+    return v.cwiseMax(1e-10).asDiagonal();
   }
 
-  // Diagonal Gaussian-moment MAP step in log-SD coordinates with Half-t(3)
-  // priors. Correlation shrinkage below is an approximate moment update,
-  // not joint optimization of the marginal Half-t/LKJ objective.
   const double df_t = 3.0;
   const double df_s0_sq = df_t * prior_tau_sd * prior_tau_sd;
   const double a_quad = static_cast<double>(n_clusters) + df_t;
   Eigen::VectorXd new_sd(q);
   for (int j = 0; j < q; ++j) {
-    const double s_jj = std::max(S(j, j), 1e-8);
+    const double s_jj = std::max(sum_outer(j, j), 1e-8);
     const double b_quad = static_cast<double>(n_clusters - 1) * df_s0_sq - s_jj;
     const double c_pos = df_s0_sq * s_jj;
     const double disc = std::sqrt(b_quad * b_quad + 4.0 * a_quad * c_pos);
@@ -232,33 +203,7 @@ Eigen::MatrixXd update_cov_matrix(
     new_sd(j) = std::sqrt(std::max(v_hat, 1e-6));
   }
 
-  if (corr_mode == 0 || q == 1) {
-    return (new_sd.array().square()).matrix().asDiagonal();
-  }
-
-  Eigen::VectorXd emp_sd = S.diagonal().cwiseMax(1e-10).cwiseSqrt();
-  Eigen::MatrixXd R = Eigen::MatrixXd::Identity(q, q);
-  double shrink = static_cast<double>(n_clusters) /
-    (static_cast<double>(n_clusters) + 2.0 * std::max(lkj_eta - 1.0, 0.0));
-  shrink = std::min(std::max(shrink, 0.0), 0.995);
-
-  for (int r = 0; r < q; ++r) {
-    for (int c = 0; c < r; ++c) {
-      double cor_rc = shrink * (S(r, c) / (emp_sd(r) * emp_sd(c)));
-      cor_rc = std::min(std::max(cor_rc, -0.98), 0.98);
-      R(r, c) = cor_rc;
-      R(c, r) = cor_rc;
-    }
-  }
-  Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> es_r(R);
-  if (es_r.eigenvalues().minCoeff() < 1e-4) {
-    Eigen::VectorXd ev = es_r.eigenvalues().cwiseMax(1e-3);
-    Eigen::MatrixXd R_fix = es_r.eigenvectors() * ev.asDiagonal() * es_r.eigenvectors().transpose();
-    Eigen::VectorXd d_inv = R_fix.diagonal().cwiseSqrt().cwiseInverse();
-    R = d_inv.asDiagonal() * R_fix * d_inv.asDiagonal();
-  }
-
-  return new_sd.asDiagonal() * R * new_sd.asDiagonal();
+  return new_sd.array().square().matrix().asDiagonal();
 }
 
 bool is_cov_singular(const Eigen::MatrixXd& Sigma, int corr_mode, double tol_sd = 1e-2) {
@@ -287,8 +232,7 @@ Eigen::MatrixXd squarem_extrapolate_cov(
     const Eigen::MatrixXd& S0,
     const Eigen::MatrixXd& S1,
     const Eigen::MatrixXd& S2,
-    double alpha_sq,
-    int corr_mode
+    double alpha_sq
 ) {
   int q = S0.rows();
   Eigen::VectorXd sd0 = S0.diagonal().cwiseMax(0.0).cwiseSqrt();
@@ -302,52 +246,7 @@ Eigen::MatrixXd squarem_extrapolate_cov(
     sd_prop(j) = std::min(std::max(sd_prop(j), 1e-5), 4.5);
   }
 
-  if (corr_mode == 0 || q == 1) {
-    return (sd_prop.array().square()).matrix().asDiagonal();
-  }
-
-  auto extract_corr_chol = [&](const Eigen::MatrixXd& S, const Eigen::VectorXd& sd) {
-    Eigen::MatrixXd R = Eigen::MatrixXd::Identity(q, q);
-    for (int r = 0; r < q; ++r) {
-      if (sd(r) <= 1e-4) continue;
-      for (int c = 0; c < r; ++c) {
-        if (sd(c) <= 1e-4) continue;
-        double cor = S(r, c) / std::max(sd(r) * sd(c), 1e-12);
-        cor = std::min(std::max(cor, -0.995), 0.995);
-        R(r, c) = cor;
-        R(c, r) = cor;
-      }
-    }
-    return safe_chol(R);
-  };
-
-  Eigen::MatrixXd C0 = extract_corr_chol(S0, sd0);
-  Eigen::MatrixXd C1 = extract_corr_chol(S1, sd1);
-  Eigen::MatrixXd C2 = extract_corr_chol(S2, sd2);
-  Eigen::MatrixXd C_prop = C0 - 2.0 * alpha_sq * (C1 - C0) +
-    (alpha_sq * alpha_sq) * ((C2 - C1) - (C1 - C0));
-
-  for (int r = 0; r < q; ++r) {
-    if (sd_prop(r) <= 2e-5) {
-      C_prop.row(r).setZero();
-      C_prop(r, r) = 1.0;
-      continue;
-    }
-    for (int c = 0; c < q; ++c) {
-      if (c > r) {
-        C_prop(r, c) = 0.0;
-      } else if (c == r) {
-        C_prop(r, c) = std::max(C_prop(r, c), 2e-2);
-      } else if (sd_prop(c) <= 2e-5) {
-        C_prop(r, c) = 0.0;
-      }
-    }
-    double rn = C_prop.row(r).norm();
-    if (rn > 1e-12) C_prop.row(r) /= rn;
-  }
-
-  Eigen::MatrixXd R_prop = C_prop * C_prop.transpose();
-  return sd_prop.asDiagonal() * R_prop * sd_prop.asDiagonal();
+  return sd_prop.array().square().matrix().asDiagonal();
 }
 
 struct FitResult {
@@ -361,7 +260,7 @@ struct FitResult {
   Eigen::VectorXd var_log_tau_s;
   Eigen::VectorXd var_log_tau_i;
   Eigen::VectorXd var_log_tau_t;
-  Eigen::MatrixXd J_beta_theta;
+  Eigen::MatrixXd J_beta_theta, joint_vcov;
   Eigen::MatrixXd u_subj;
   Eigen::MatrixXd u_item;
   Eigen::MatrixXd u_testlet;
@@ -2000,14 +1899,15 @@ struct GLMMWorkspace {
 
     bool fin_obs_ready = false;
     bool curvature_failed = false;
-    const bool profile_covariance = (chance == 0.0 && corr_mode == 0);
-    double covariance_score_norm = profile_covariance && !fix_cov ? INFINITY : NA_REAL;
+    const bool diagonal_path = (chance == 0.0 && corr_mode == 0);
+    double covariance_score_norm = diagonal_path && !fix_cov ? INFINITY : NA_REAL;
     auto covariance_stationary = [&]() {
       // A score below 0.5% of the local information scale is numerically
       // negligible relative to sampling uncertainty; verify against direct
       // profile optimization rather than tightening EM iterations indefinitely.
-      return fix_cov || !profile_covariance || covariance_score_norm < 5e-3;
+      return covariance_score_norm < 5e-3;
     };
+    const double mode_tolerance = (fix_cov || diagonal_path) ? conditional_mode_tol : 1e-9;
     auto solve_mode = [&]() {
       fin_obs_ready = false;
       log_lik_laplace = NA_REAL;
@@ -2028,7 +1928,7 @@ struct GLMMWorkspace {
           sub_Gt_mul_vec(rs_tilde_buf, step_2_buf, nullptr, step_s_buf);
           apply_Rt_ass_in_place(step_s_buf);
           final_inner_step = std::max(step_s_buf.lpNorm<Eigen::Infinity>(), step_2_buf.lpNorm<Eigen::Infinity>());
-          if (final_inner_step < conditional_mode_tol) {
+          if (final_inner_step < mode_tolerance) {
             log_lik_laplace = ll_cur - 0.5 * (v_s.squaredNorm() + v_2.squaredNorm() + logdet_obs);
             inner_converged = true;
             fin_obs_ready = true;
@@ -2045,7 +1945,7 @@ struct GLMMWorkspace {
           sub_Gt_mul_vec(rs_tilde_buf, step_2_buf, nullptr, step_s_buf);
           apply_Rt_ass_in_place(step_s_buf);
           final_inner_step = std::max(step_s_buf.lpNorm<Eigen::Infinity>(), step_2_buf.lpNorm<Eigen::Infinity>());
-          if (final_inner_step < conditional_mode_tol) {
+          if (final_inner_step < mode_tolerance) {
             // The observed-Newton check above did not certify a mode.
             // A small Fisher step at a saddle cannot replace that check.
             log_lik_laplace = NA_REAL;
@@ -2179,7 +2079,7 @@ struct GLMMWorkspace {
             S22_inv_r2_buf.noalias() = llt_22_ws.solve(r_2_tilde_buf);
             r_b_tilde_buf.noalias() = rhs_b_buf - C_bs * rs_tilde_buf - S_2b_saved.transpose() * S22_inv_r2_buf;
             d_beta_buf.noalias() = ldlt_b_ws.solve(r_b_tilde_buf);
-          if (profile_covariance && update_sigma) d_beta_buf.setZero();
+          if (diagonal_path && update_sigma) d_beta_buf.setZero();
             d_v2_buf.noalias() = S22_inv_r2_buf - S22_inv_S2b_saved * d_beta_buf;
             sub_Gt_mul_vec(rs_tilde_buf, d_v2_buf, &d_beta_buf, d_vs_buf);
             apply_Rt_ass_in_place(d_vs_buf);
@@ -2207,7 +2107,7 @@ struct GLMMWorkspace {
 
           ldlt_b_ws.compute(H_bb_schur);
           d_beta_buf.noalias() = ldlt_b_ws.solve(r_b_tilde_buf);
-          if (profile_covariance && update_sigma) d_beta_buf.setZero();
+          if (diagonal_path && update_sigma) d_beta_buf.setZero();
           d_v2_buf.noalias() = S22_inv_r2_buf - S22_inv_S2b_saved * d_beta_buf;
           sub_Gt_mul_vec(rs_tilde_buf, d_v2_buf, &d_beta_buf, d_vs_buf);
           apply_Rt_ass_in_place(d_vs_buf);
@@ -2291,7 +2191,7 @@ struct GLMMWorkspace {
         }
       }
 
-      if (profile_covariance && update_sigma && inner_converged) {
+      if (diagonal_path && update_sigma && inner_converged) {
         polish_laplace(L_s, L_i, L_t, true);
         obs_factored = fin_obs_ready;
       }
@@ -2303,7 +2203,7 @@ struct GLMMWorkspace {
 
       Eigen::VectorXd mean_shift_s = Eigen::VectorXd::Zero(dim_s);
       Eigen::VectorXd mean_shift_2 = Eigen::VectorXd::Zero(dim_2);
-      if (profile_covariance && update_sigma && inner_converged && fin_obs_ready) {
+      if (diagonal_path && update_sigma && inner_converged && fin_obs_ready) {
         // Include movement of the conditional mode in the Laplace determinant
         // derivative: u * mean_shift' + mean_shift * u' in E(uu').
         compute_c_lap_fast();
@@ -2333,7 +2233,7 @@ struct GLMMWorkspace {
           rel_sum_s(j) += 2.0 * rel * rel;
         }
         sum_uu_s_buf.noalias() += us_buf * us_buf.transpose() + L_s * V_vs * L_s.transpose();
-        if (profile_covariance && update_sigma) {
+        if (diagonal_path && update_sigma) {
           Eigen::VectorXd shift = L_s * mean_shift_s.segment(off_s, q_s);
           sum_uu_s_buf.noalias() += us_buf * shift.transpose() + shift * us_buf.transpose();
         }
@@ -2351,7 +2251,7 @@ struct GLMMWorkspace {
           rel_sum_i(j) += 2.0 * rel * rel;
         }
         sum_uu_i_buf.noalias() += ui_buf * ui_buf.transpose() + L_i * V_tmp_i * L_i.transpose();
-        if (profile_covariance && update_sigma) {
+        if (diagonal_path && update_sigma) {
           Eigen::VectorXd shift = L_i * mean_shift_2.segment(off_i, q_i);
           sum_uu_i_buf.noalias() += ui_buf * shift.transpose() + shift * ui_buf.transpose();
         }
@@ -2370,14 +2270,14 @@ struct GLMMWorkspace {
             rel_sum_t(j) += 2.0 * rel * rel;
           }
           sum_uu_t_buf.noalias() += ut_buf * ut_buf.transpose() + L_t * V_tmp_t * L_t.transpose();
-          if (profile_covariance && update_sigma) {
+          if (diagonal_path && update_sigma) {
             Eigen::VectorXd shift = L_t * mean_shift_2.segment(off_t, q_t);
             sum_uu_t_buf.noalias() += ut_buf * shift.transpose() + shift * ut_buf.transpose();
           }
         }
       }
 
-      if (profile_covariance && update_sigma) {
+      if (diagonal_path && update_sigma) {
         covariance_score_norm = 0.0;
         glmmplanr::update_score_norm(sum_uu_s_buf, Sig_s_in, rel_sum_s, n_subj,
                                       regularized, prior_tau_sd, covariance_score_norm);
@@ -2394,10 +2294,10 @@ struct GLMMWorkspace {
         return;
       }
 
-      Sig_s_out = update_cov_matrix(sum_uu_s_buf, Sig_s_in, n_subj, corr_mode, regularized, lkj_eta, prior_tau_sd);
-      Sig_i_out = update_cov_matrix(sum_uu_i_buf, Sig_i_in, n_item, corr_mode, regularized, lkj_eta, prior_tau_sd);
+      Sig_s_out = update_diagonal(sum_uu_s_buf, Sig_s_in, n_subj, regularized, prior_tau_sd);
+      Sig_i_out = update_diagonal(sum_uu_i_buf, Sig_i_in, n_item, regularized, prior_tau_sd);
       if (has_testlet) {
-        Sig_t_out = update_cov_matrix(sum_uu_t_buf, Sig_t_in, n_testlet, corr_mode, regularized, lkj_eta, prior_tau_sd);
+        Sig_t_out = update_diagonal(sum_uu_t_buf, Sig_t_in, n_testlet, regularized, prior_tau_sd);
       }
 
       Eigen::MatrixXd map_s = safe_chol(Sig_s_out).triangularView<Eigen::Lower>().solve(L_s);
@@ -2412,7 +2312,150 @@ struct GLMMWorkspace {
       }
     };
 
-    if (fix_cov) {
+    // A common profiled objective for all free covariance parameters,
+    // fixed effects and their joint observed information.
+    const bool joint = !fix_cov && !diagonal_path;
+    if (joint) {
+      using Mat = Eigen::MatrixXd;
+      using Vec = Eigen::VectorXd;
+      using glmmplanr::CovarianceBlock;
+      using glmmplanr::packed_size;
+      const bool corr = corr_mode != 0;
+      CovarianceBlock bs(q_s,n_subj,P,corr,regularized,lkj_eta,prior_tau_sd);
+      CovarianceBlock bi(q_i,n_item,P+bs.size(),corr,regularized,lkj_eta,prior_tau_sd);
+      CovarianceBlock bt(q_t,n_testlet,bi.start+bi.size(),corr,regularized,lkj_eta,prior_tau_sd);
+      int dim = bt.start + bt.size();
+      // Only initialize beta and the latent mode at the starting covariance.
+      Mat unused_s, unused_i, unused_t;
+      run_em_map(Sigma_s,Sigma_i,Sigma_t,unused_s,unused_i,unused_t,false);
+      Vec x(dim);
+      x.head(P) = beta;
+      bs.initialize(safe_chol(Sigma_s),x);
+      bi.initialize(safe_chol(Sigma_i),x);
+      if (has_testlet) bt.initialize(safe_chol(Sigma_t),x);
+      double boundary = 0.0;
+      auto evaluate = [&](const Vec& par, Vec& g, double& value) {
+        if (!par.allFinite()) return false;
+        beta = par.head(P);
+        value = -0.5*beta.dot(P_beta*beta);
+        if (!bs.decode(par,value) || !bi.decode(par,value) ||
+            (has_testlet && !bt.decode(par,value))) return false;
+        update_ZL(bs.L,bi.L,bt.L,7);
+        solve_mode();
+        if (!fin_obs_ready || !std::isfinite(log_lik_laplace)) return false;
+        value += log_lik_laplace;
+        g.head(P) = grad_beta_from_factored(rhs_s_buf,rhs_2_buf,rhs_b_buf,llt_22_fin_ws);
+        Vec shift(dim_s);
+        sub_Gt_mul_vec(cs_tilde_buf,S22_inv_c2_buf,nullptr,shift);
+        apply_Rt_ass_in_place(shift);
+        boundary = 0.0;
+        bs.score(par,v_s,shift,0,V_ss_slab,g,boundary);
+        bi.score(par,v_2,S22_inv_c2_buf,0,V_ii_slab,g,boundary);
+        if (has_testlet) bt.score(par,v_2,S22_inv_c2_buf,dim_i,V_tt_slab,g,boundary);
+        return g.allFinite() && std::isfinite(value);
+      };
+      Vec g(dim);
+      double value = 0;
+      const int nc = dim-P;
+      auto metric = [&]() {
+        Mat init = Mat::Identity(dim,dim);
+        init.topLeftCorner(P,P).diagonal() =
+          H_bb_schur.diagonal().cwiseAbs().cwiseMax(0.25).cwiseInverse();
+        init.bottomRightCorner(nc,nc) *= regularized ? 0.2 : 0.025;
+        return init;
+      };
+      auto optimize = [&]() {
+        if (!evaluate(x,g,value)) return false;
+        Mat inverse = metric();
+        for (outer_used = 1; ; ++outer_used) {
+          res.beta_score_norm = g.head(P).norm();
+          covariance_score_norm = std::max(g.tail(nc).lpNorm<Eigen::Infinity>(),boundary);
+          if (res.beta_score_norm < 2e-6 && g.tail(nc).lpNorm<Eigen::Infinity>() < 2e-6 &&
+              boundary < 5e-3) return true;
+          if (outer_used >= max_em_iter) return false;
+          if ((outer_used & 7) == 0) Rcpp::checkUserInterrupt();
+          const Vec s0 = v_s, v0 = v_2;
+          Vec step(dim), candidate(dim), next_g(dim);
+          double next_value = 0;
+          bool accepted = false;
+          for (int reset = 0; reset < 2 && !accepted; ++reset) {
+            if (reset) inverse = metric();
+            Vec dir = inverse*g;
+            double slope = dir.dot(g);
+            if (!(slope > 0 && std::isfinite(slope))) continue;
+            double scale = std::min(1.0,1.5 / dir.lpNorm<Eigen::Infinity>());
+            for (int bt_iter = 0; bt_iter < 24; ++bt_iter, scale *= 0.5) {
+              step = scale*dir;
+              candidate = x+step;
+              v_s = s0; v_2 = v0;
+              if (!evaluate(candidate,next_g,next_value)) continue;
+              const double noise = 128*std::numeric_limits<double>::epsilon()*(1+std::abs(value));
+              if (next_value >= value+1e-4*scale*slope ||
+                  (next_value >= value-noise && next_g.squaredNorm() < g.squaredNorm())) {
+                accepted = true;
+                break;
+              }
+            }
+          }
+          if (!accepted) {
+            v_s = s0; v_2 = v0;
+            evaluate(x,g,value);
+            return false;
+          }
+          Vec y = g-next_g;
+          const double sy = step.dot(y);
+          if (sy > 1e-14) {
+            Vec u = inverse*y;
+            inverse += ((1.0+y.dot(u)/sy)*(step*step.transpose()) -
+                        u*step.transpose()-step*u.transpose()) / sy;
+          } else inverse = metric();
+          final_outer_diff = step.lpNorm<Eigen::Infinity>();
+          x = candidate; g = next_g; value = next_value;
+        }
+      };
+      outer_converged = optimize();
+      if (outer_converged && compute_joint_vcov) {
+        const Vec s0 = v_s, v0 = v_2;
+        const int is = P, ii = is+packed_size(q_s), it = ii+packed_size(q_i);
+        const int rows = it+packed_size(q_t);
+        // Delta transform from optimizer coordinates to beta and the lower
+        // triangles of physical covariance matrices, including correlations.
+        auto derivatives = [&]() {
+          Mat info(dim,dim), jac(rows,dim);
+          Vec hi(dim), lo(dim), plus(rows), minus(rows);
+          auto perturb = [&](int k, double delta, Vec& score, Vec& physical) {
+            Vec p = x;
+            p[k] += delta;
+            double f = 0;
+            v_s = s0; v_2 = v0;
+            if (!evaluate(p,score,f)) return false;
+            physical.head(P) = beta;
+            bs.pack(physical,is); bi.pack(physical,ii);
+            if (has_testlet) bt.pack(physical,it);
+            return true;
+          };
+          for (int k = 0; k < dim; ++k) {
+            double h = 1e-4*std::max(1.0,std::abs(x[k]));
+            if (!perturb(k,h,hi,plus) || !perturb(k,-h,lo,minus)) return false;
+            info.col(k) = (lo-hi)/(2*h);
+            jac.col(k) = (plus-minus)/(2*h);
+          }
+          info = (0.5*(info+info.transpose())).eval();
+          if (!info.allFinite()) return false;
+          Eigen::LLT<Mat> llt(info);
+          if (llt.info() != Eigen::Success) return false;
+          Mat solved = llt.matrixL().solve(jac.transpose());
+          res.joint_vcov.noalias() = solved.transpose()*solved;
+          res.vcov_cond = info.topLeftCorner(P,P).llt().solve(Mat::Identity(P,P));
+          return res.joint_vcov.allFinite() && res.vcov_cond.allFinite();
+        };
+        bool ok = derivatives();
+        v_s = s0; v_2 = v0;
+        if (!evaluate(x,g,value) || !ok) curvature_failed = true;
+      }
+      Sigma_s = bs.sigma; Sigma_i = bi.sigma;
+      if (has_testlet) Sigma_t = bt.sigma;
+    } else if (fix_cov) {
       Eigen::MatrixXd S_s1, S_i1, S_t1;
       outer_used = 3;
       run_em_map(Sigma_s, Sigma_i, Sigma_t, S_s1, S_i1, S_t1, false);
@@ -2477,10 +2520,10 @@ struct GLMMWorkspace {
           double alpha_sq = std::max(std::min(-std::sqrt(r_norm2 / v_norm2), -1.0), -20.0);
           if (alpha_sq < -1.05) {
             Eigen::VectorXd v_s_bak = v_s, v_2_bak = v_2, beta_bak = beta;
-            Eigen::MatrixXd Sp_s = squarem_extrapolate_cov(Sigma_s, S_s1, S_s2, alpha_sq, corr_mode);
-            Eigen::MatrixXd Sp_i = squarem_extrapolate_cov(Sigma_i, S_i1, S_i2, alpha_sq, corr_mode);
+            Eigen::MatrixXd Sp_s = squarem_extrapolate_cov(Sigma_s, S_s1, S_s2, alpha_sq);
+            Eigen::MatrixXd Sp_i = squarem_extrapolate_cov(Sigma_i, S_i1, S_i2, alpha_sq);
             Eigen::MatrixXd Sp_t = has_testlet ?
-              squarem_extrapolate_cov(Sigma_t, S_t1, S_t2, alpha_sq, corr_mode) : Eigen::MatrixXd();
+              squarem_extrapolate_cov(Sigma_t, S_t1, S_t2, alpha_sq) : Eigen::MatrixXd();
 
             Eigen::MatrixXd map_s = safe_chol(Sp_s).triangularView<Eigen::Lower>().solve(L_s2);
             Eigen::MatrixXd map_i = safe_chol(Sp_i).triangularView<Eigen::Lower>().solve(L_i2);
@@ -2503,7 +2546,7 @@ struct GLMMWorkspace {
               (S_i3 - Sp_i).lpNorm<Eigen::Infinity>()
             );
             if (has_testlet) d3 = std::max(d3, (S_t3 - Sp_t).lpNorm<Eigen::Infinity>());
-          if (profile_covariance) d3 = std::max(d3, (beta - beta_bak).lpNorm<Eigen::Infinity>());
+          if (diagonal_path) d3 = std::max(d3, (beta - beta_bak).lpNorm<Eigen::Infinity>());
 
             if (d3 <= 4.0 * std::max(d1, d2) || d3 < 5e-3) {
               final_outer_diff = d3;
@@ -2526,7 +2569,7 @@ struct GLMMWorkspace {
     Eigen::MatrixXd L_i_fin = safe_chol(Sigma_i);
     Eigen::MatrixXd L_t_fin = has_testlet ? safe_chol(Sigma_t) : Eigen::MatrixXd();
 
-    if (inner_converged && outer_converged) polish_laplace(L_s_fin, L_i_fin, L_t_fin);
+    if (!joint && inner_converged && outer_converged) polish_laplace(L_s_fin, L_i_fin, L_t_fin);
 
     // The EM stopping rule and the conditional-mode score do not test the
     // marginal fixed effects. Check their penalized profile score at the
@@ -2594,8 +2637,8 @@ struct GLMMWorkspace {
         previous_gradient = gradient;
       }
     };
-    const bool beta_ok = inner_converged && outer_converged && refine_beta();
-    res.beta_score_norm = beta_score_norm;
+    const bool beta_ok = inner_converged && outer_converged && (joint || refine_beta());
+    if (!joint) res.beta_score_norm = beta_score_norm;
 
     Eigen::MatrixXd H_bb_saved = H_bb_schur;
     Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> es_cond(0.5 * (H_bb_saved + H_bb_saved.transpose()));
@@ -2604,16 +2647,23 @@ struct GLMMWorkspace {
     Eigen::MatrixXd vcov_cond = es_cond.eigenvectors() * ev_cond.cwiseInverse().asDiagonal() *
       es_cond.eigenvectors().transpose();
 
-    res.var_log_tau_s = glmmplanr::log_sd_variance(Sigma_s, rel_sum_s, regularized, prior_tau_sd);
-    res.var_log_tau_i = glmmplanr::log_sd_variance(Sigma_i, rel_sum_i, regularized, prior_tau_sd);
-    res.var_log_tau_t = has_testlet ? glmmplanr::log_sd_variance(Sigma_t, rel_sum_t, regularized, prior_tau_sd) : Eigen::VectorXd(0);
-
     int n_theta = q_s + q_i + q_t;
-    res.J_beta_theta = Eigen::MatrixXd::Zero(P, n_theta);
     Eigen::MatrixXd vcov_beta = vcov_cond;
+    if (joint) {
+      if (compute_joint_vcov && beta_ok && !curvature_failed) {
+        // Use the curvature of the integrated objective, including the determinant.
+        vcov_cond = res.vcov_cond;
+        vcov_beta = res.joint_vcov.topLeftCorner(P,P);
+        pos_def_b = true;
+      }
+    } else {
+      res.var_log_tau_s = glmmplanr::log_sd_variance(Sigma_s, rel_sum_s, regularized, prior_tau_sd);
+      res.var_log_tau_i = glmmplanr::log_sd_variance(Sigma_i, rel_sum_i, regularized, prior_tau_sd);
+      res.var_log_tau_t = has_testlet ? glmmplanr::log_sd_variance(Sigma_t, rel_sum_t, regularized, prior_tau_sd) : Eigen::VectorXd(0);
+      res.J_beta_theta = Eigen::MatrixXd::Zero(P, n_theta);
+    }
 
-    // Exact Tierney-Kadane Laplace Hessian wrt beta + profile covariance sensitivity J_beta_theta
-    if (compute_joint_vcov && beta_ok && pos_def_b) {
+    if (!joint && compute_joint_vcov && beta_ok && pos_def_b) {
       const Eigen::VectorXd v_s_opt = v_s;
       const Eigen::VectorXd v_2_opt = v_2;
       auto compute_uncertainty = [&]() -> bool {
@@ -2796,7 +2846,10 @@ struct GLMMWorkspace {
       (has_testlet && is_cov_singular(Sigma_t, corr_mode))
     );
 
-    if (curvature_failed || !pos_def_b || !beta.allFinite() || !se_beta.allFinite() ||
+    if (joint && inner_converged && !outer_converged && outer_used < max_em_iter) {
+      res.status = "joint_score_not_converged";
+      res.strictly_converged = false;
+    } else if (curvature_failed || !pos_def_b || !beta.allFinite() || !se_beta.allFinite() ||
         (inner_converged && outer_converged && (!fin_obs_ready || !std::isfinite(log_lik_laplace)))) {
       res.status = "non_pd_hessian";
       res.strictly_converged = false;
@@ -2920,6 +2973,16 @@ struct OrientedGLMMWorkspace {
       max_em_iter, max_pirls_iter, tol, init_beta, init_Sigma_item, init_Sigma_subj, init_Sigma_testlet,
       fix_cov, compute_joint_vcov, return_ranef, 0.55, 0.65
     );
+    if (r.joint_vcov.size()) {
+      const int p = r.beta.size();
+      const int ns = glmmplanr::packed_size(orig_q_s), ni = glmmplanr::packed_size(orig_q_i);
+      Eigen::MatrixXd out = r.joint_vcov;
+      out.middleRows(p,ns) = r.joint_vcov.bottomRows(ns);
+      out.bottomRows(ni) = r.joint_vcov.middleRows(p,ni);
+      r.joint_vcov.leftCols(p) = out.leftCols(p);
+      r.joint_vcov.middleCols(p,ns) = out.rightCols(ns);
+      r.joint_vcov.rightCols(ni) = out.middleCols(p,ni);
+    }
     std::swap(r.Sigma_s, r.Sigma_i);
     std::swap(r.var_log_tau_s, r.var_log_tau_i);
     if (return_ranef) std::swap(r.u_subj, r.u_item);
@@ -2962,6 +3025,7 @@ Rcpp::List wrap_fit_result(const FitResult& res, bool has_testlet, bool regulari
   out.push_back(res.final_outer_diff, "outer_diff");
   out.push_back(res.final_inner_step, "inner_step");
   out.push_back(res.beta_score_norm, "beta_score_norm");
+  if (res.joint_vcov.size()) out.push_back(res.joint_vcov, "joint_vcov");
   return out;
 }
 

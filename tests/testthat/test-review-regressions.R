@@ -1229,7 +1229,7 @@ test_that("pooled top-up rejects pre-v4 plans affected by unnormalized weight SE
     method = "grid", nsim_final = 3L, seed = 919L,
     workers = 1L, verbose = FALSE, control = optimize_control(nsim_sensitivity = 0L)
   )
-  expect_equal(plan_v4$search_meta$simulation_version, 6L)
+  expect_equal(plan_v4$search_meta$simulation_version, 7L)
   expect_identical(plan_v4$verified$decision_status, "indeterminate")
 
   plan_legacy <- plan_v4
@@ -1591,7 +1591,7 @@ test_that("isolated_seeded_call under Box-Muller preserves glmmplanr library pat
     method = "grid", nsim_final = 3L, seed = 42L,
     workers = 1L, verbose = FALSE, control = optimize_control(nsim_sensitivity = 0L)
   )
-  expect_equal(plan_bm$search_meta$simulation_version, 6L)
+  expect_equal(plan_bm$search_meta$simulation_version, 7L)
 })
 
 test_that("extreme asymmetric contrast weights calibrate valid nulls or distinguish numerical precision boundaries", {
@@ -1834,11 +1834,18 @@ test_that("native Laplace agrees across batched and single draws at ordinary and
           info, R.version$platform, results$valid[i], batch$top_error_reason,
           single$n_valid, single$top_error_reason, sum(y == 0L), rlang::hash(as.raw(y)))
       }
-      expect_true(results$valid[i] && single$n_valid == 1L, info = info)
+      # Near a singular conditional mode the determinant can improve while
+      # scores diverge. These specific draws also fail independent profiling.
+      reject <- (g_hi == .95 && i == 2L) || (g_hi == .96 && i %in% c(1, 2, 6)) ||
+        (g_hi == .995 && i == 3L)
+      expect_identical(results$valid[i], !reject, info = info)
+      expect_equal(single$n_valid, as.integer(!reject), info = info)
+      if (reject) expect_match(single$top_error_reason, "covariance scores|non_pd_hessian|inner_not_converged")
       expect_equal(results$estimate[i], attr(single, "estimates")$estimate, info = info)
       expect_equal(results$std_error[i], attr(single, "estimates")$std_error, info = info)
     }
-    expect_equal(batch$n_valid, 6L, info = sprintf("chance = %g, seed 818", g_hi))
+    expected <- if (g_hi == .96) 3L else if (g_hi %in% c(.95,.995)) 5L else 6L
+    expect_equal(batch$n_valid, expected, info = sprintf("chance = %g, seed 818", g_hi))
   }
 
   stan_lines <- readLines(system.file("stan", "crossed_binomial_mafc.stan", package = "glmmplanr"))
@@ -2035,16 +2042,20 @@ test_that("v4 positive-chance plans warn in switch_preference, crossed duplicate
     dgp_hi, "condition", scale = "pp", criterion = "ci_width", ci_width = 5,
     prob_se_method = "joint_delta", engine = "bayes_laplace"
   )
-  plan_v5 <- optimize_sample_size(
+  current_plan <- optimize_sample_size(
     sp_hi, n_subj_range = 64L, n_item_range = 24L,
     method = "grid", nsim_final = 24L, seed = 2026L,
     workers = 1L, verbose = FALSE, control = optimize_control(nsim_sensitivity = 0L)
   )
-  expect_equal(plan_v5$search_meta$simulation_version, 6L)
-  expect_equal(plan_v5$verified$n_valid, 24L)
-  expect_identical(plan_v5$verified$decision_status, "pass")
+  expect_equal(current_plan$search_meta$simulation_version, 7L)
+  # Eight draws fail the joint score check at this extreme floor.
+  expect_equal(current_plan$verified$n_valid, 16L)
+  expect_identical(current_plan$verified$decision_status, "indeterminate")
+  saved_v6 <- current_plan
+  saved_v6$search_meta$simulation_version <- 6L
+  expect_error(topup_verification(saved_v6, 8L, verbose = FALSE), "joint Laplace")
 
-  saved_v4_hi <- plan_v5
+  saved_v4_hi <- current_plan
   saved_v4_hi$search_meta$simulation_version <- 4L
   saved_v4_hi$verified$n_valid <- 0L
   saved_v4_hi$verified$decision_status <- "fail"

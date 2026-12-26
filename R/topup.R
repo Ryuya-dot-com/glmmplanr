@@ -175,6 +175,10 @@ diagnose_saved_plan_incompatibility <- function(result, old_specs) {
     if (any(native)) reasons <- c(reasons,
       "Earlier native fits did not verify the final fixed-effect score. Do not combine those estimates with fresh fits.")
   }
+  if (is.null(meta$simulation_version) || meta$simulation_version < 7L) {
+    if (any(vapply(old_specs, joint_native_fit, logical(1L)))) reasons <- c(reasons,
+      "Earlier fits used different covariance updates and standard errors. Recompute with joint Laplace estimation.")
+  }
   reasons
 }
 

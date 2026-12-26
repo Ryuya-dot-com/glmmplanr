@@ -77,8 +77,11 @@ test_that("unavailable native diagnostics are missing rather than zero or workin
       regularized = TRUE, max_em_iter = 400L, max_pirls_iter = 44L)))
     expect_true(f$converged)
     expect_true(is.finite(f$logLik))
-    if (chance == 0 && corr == 0) expect_lt(f$covariance_score_norm, .005)
-    else expect_true(is.na(f$covariance_score_norm))
+    expect_lt(f$covariance_score_norm, .005)
+    if (chance > 0 || corr == 1) {
+      expect_lt(f$covariance_score_norm, 2e-6)
+      expect_true(is.matrix(f$joint_vcov))
+    }
   }
   failed <- do.call(cpp_fit_crossed_glmm, c(a, list(chance = 1/3, corr_mode = 0L,
     regularized = TRUE, max_em_iter = 1L, max_pirls_iter = 1L)))
@@ -121,14 +124,14 @@ test_that("a small Fisher step at a conditional saddle is not convergence", {
   }
 })
 
-test_that("analysis descriptions distinguish moment convergence from covariance scores", {
+test_that("analysis descriptions distinguish joint information from diagonal propagation", {
   des <- design_crossed(list(condition = c("a", "b")))
   for (g in c(0, 1/3)) for (rho in c(0, .2)) {
     dgp <- calibrate_dgp(des, c(a = .55, b = .65), chance = g,
       subj_sd = c(.8, .35), item_sd = c(.6, .4), corr_structure = rho)
     sp <- specify_target(dgp, "condition")
     description <- analysis_description(sp)
-    expect_identical(grepl("approximate moment updates", description), g > 0 || rho != 0)
-    if (g > 0 || rho != 0) expect_match(description, "does not include a marginal covariance-score check")
+    expect_identical(grepl("joint Laplace estimation", description), g > 0 || rho != 0)
+    if (g > 0 || rho != 0) expect_match(description, "covariance scores")
   }
 })

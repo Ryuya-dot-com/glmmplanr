@@ -358,6 +358,13 @@ coef.glmmplanr_dgp <- function(object, ...) {
   object$beta
 }
 
+joint_native_fit <- function(sp) {
+  native <- isTRUE(sp$engine %in% c("cpp_laplace", "bayes_laplace")) ||
+    identical(sp$on_singular, "switch_bayes")
+  native && (identical(sp$analysis_re, "maximal") ||
+    (!identical(sp$analysis_link, "logit") && isTRUE(sp$dgp$chance > 0)))
+}
+
 analysis_description <- function(sp) {
   stan <- identical(sp$engine, "stan_hmc")
   engine_label <- if (!is.null(sp$requested_engine) && !identical(sp$requested_engine, sp$engine)) {
@@ -376,6 +383,8 @@ analysis_description <- function(sp) {
   } else if (identical(sp$prob_se_method, "joint_delta")) {
     if (sp$engine %in% c("lme4", "lme4_fast", "glmmTMB")) {
       "joint delta approximation using group counts for log-SD variances and omitting fixed-effect/log-SD cross terms"
+    } else if (joint_native_fit(sp)) {
+      "joint delta method with the full fixed-effect and covariance information matrix"
     } else {
       "joint delta method with a diagonal approximation for log-SD variances"
     }
@@ -384,11 +393,9 @@ analysis_description <- function(sp) {
   }
   description <- sprintf("Primary analysis: %s, %s random effects, %s link. Target uncertainty: %s.",
     engine_label, sp$analysis_re, stats::family(sp)$link, method)
-  chance_fit <- if (identical(sp$analysis_link, "logit")) 0 else sp$dgp$chance
-  if (sp$engine %in% c("cpp_laplace", "bayes_laplace") &&
-      (chance_fit > 0 || identical(sp$analysis_re, "maximal"))) {
+  if (joint_native_fit(sp) && sp$engine %in% c("cpp_laplace", "bayes_laplace")) {
     description <- paste(description,
-      "Native covariance estimation uses approximate moment updates; convergence does not include a marginal covariance-score check on this path.")
+      "Native joint Laplace estimation checks the fixed-effect and covariance scores. Validate coverage and false positives at the intended design.")
   }
   description
 }

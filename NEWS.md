@@ -2,6 +2,11 @@
 
 ## Corrections to planning and fitting
 
+* Fit covariance parameters and fixed effects together in native Laplace
+  models with correlations or a guessing floor. Analytical SEs now include
+  the full joint curvature and covariance cross terms. Recompute affected
+  plans before extending them. Sparse data may yield fewer valid fits.
+
 * Distinguish a model term from a different coefficient of the same name
   with `term=` and `column=`. An ambiguous name now stops the calculation.
 * Native Laplace fits check the fixed-effect score after finding the

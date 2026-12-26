@@ -152,7 +152,8 @@ summarize_probability_fit <- function(
       spec$dgp$design, chance, weights_override, spec$prob_estimand,
       re_structure, spec$dgp$n_quad,
       var_log_tau_subj = v_ts, var_log_tau_item = v_ti,
-      var_log_tau_testlet = v_tt, J_beta_theta = J_bt
+      var_log_tau_testlet = v_tt, J_beta_theta = J_bt,
+      joint_vcov = if (include_joint) f$joint_vcov
     )
   }
 
@@ -342,13 +343,9 @@ run_cpp_glmm_core <- function(
   chance, corr_mode, regularized, spec, fast_stage, eff_idx,
   warm = NULL, ws_ptr = NULL
 ) {
-  # The corrected diagonal-covariance path uses the same numerical accuracy
-  # when screening and confirming: an 85-iteration cap can discard otherwise
-  # valid designs. Screening still uses fewer simulations and skips bootstrap.
-  coarse_fit <- fast_stage && !(chance == 0 && corr_mode == 0L)
-  max_em <- if (coarse_fit) 85L else if (chance > 0) 400L else 160L
-  max_inner <- if (coarse_fit) 15L else if (chance > 0) 44L else 22L
-  tol_em <- if (coarse_fit) 6.0e-4 else 1.5e-4
+  # Screening changes the replication budget, never the convergence tests.
+  max_em <- if (chance > 0) 400L else 160L
+  max_inner <- if (chance > 0) 44L else 22L
 
   err_msg <- ""
   fit <- tryCatch(
@@ -364,7 +361,7 @@ run_cpp_glmm_core <- function(
         prior_tau_sd = spec$prior_tau_sd,
         max_em_iter = max_em,
         max_pirls_iter = max_inner,
-        tol = tol_em,
+        tol = 1.5e-4,
         init_beta = if (!is.null(warm)) warm$beta_full else NULL,
         init_Sigma_subj = if (!is.null(warm)) warm$Sigma_subj else NULL,
         init_Sigma_item = if (!is.null(warm)) warm$Sigma_item else NULL,
@@ -391,7 +388,7 @@ run_cpp_glmm_core <- function(
         prior_tau_sd = spec$prior_tau_sd,
         max_em_iter = max_em,
         max_pirls_iter = max_inner,
-        tol = tol_em,
+        tol = 1.5e-4,
         init_beta = if (!is.null(warm)) warm$beta_full else NULL,
         init_Sigma_subj = if (!is.null(warm)) warm$Sigma_subj else NULL,
         init_Sigma_item = if (!is.null(warm)) warm$Sigma_item else NULL,
@@ -415,6 +412,8 @@ run_cpp_glmm_core <- function(
 
   reason_txt <- if (conv) {
     ""
+  } else if (identical(st, "joint_score_not_converged")) {
+    "Joint fixed-effect and covariance scores did not converge."
   } else if (identical(st, "fixed_effect_not_converged")) {
     "Fixed-effect score failed the final convergence check."
   } else if (identical(st, "max_iter_finite")) {
@@ -440,6 +439,7 @@ run_cpp_glmm_core <- function(
     var_log_tau_item = as.numeric(fit$var_log_tau_item),
     var_log_tau_testlet = if (!is.null(fit$var_log_tau_testlet)) as.numeric(fit$var_log_tau_testlet) else NULL,
     J_beta_theta = as.matrix(fit$J_beta_theta),
+    joint_vcov = fit$joint_vcov,
     singular = if (regularized || is.na(fit$singular)) NA else isTRUE(fit$singular),
     converged = conv,
     status = st,

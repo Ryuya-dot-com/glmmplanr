@@ -370,7 +370,7 @@ optimize_sample_size <- function(
         excluded_target = candidates$excluded_target,
         n_grid_verified = nrow(verified_df),
         n_stage2_decisions = n_decisions,
-        simulation_version = 6L,
+        simulation_version = 7L,
         n_grid_stride = n_grid_stride,
         n_eval_init = as.integer(n_eval_init),
         n_eval_adapt = as.integer(n_eval_adapt),

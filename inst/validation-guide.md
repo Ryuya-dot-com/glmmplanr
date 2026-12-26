@@ -791,12 +791,29 @@ unchanged by this update and retains its existing calibration evidence.
 
 ### Interpreting convergence and sparse errors
 
-With zero guessing and uncorrelated random effects, the built-in GLMM
-estimator checks the covariance score before declaring convergence.
-Other specifications use approximate moment updates. A missing score
-(`NA`) indicates that the score was not evaluated, including when the
-covariance was held fixed. Convergence under these specifications cannot
-establish that the same covariance objective is stationary.
+For free covariance fits the native engines check both the fixed-effect
+and covariance scores. A fixed covariance has no estimated score. With
+correlation or a fitted guessing floor the optimizer profiles the latent
+mode at each trial point. The log determinant changes with this mode.
+Both scores include that change. The engines reject unsuccessful solves
+and report `joint_score_not_converged` for a stalled joint search.
+Analytical standard errors come from the inverse observed information
+obtained by central differences of the joint score. The marginal
+contrast includes every estimated covariance and its cross terms.
+
+The regularized mode uses log standard deviations and Fisher-transformed
+canonical partial correlations. For a block of dimension $q$, the log
+density includes $[\eta+(q-j-1)/2]\log(1-r^2)$ for each partial
+correlation in column $j$ (one-based), including both Jacobians. This
+mode depends on the coordinates. ML uses a lower factor and adds $10^{-8}I$
+before factorization. A feasible increase in variance must not improve
+the objective beyond the score tolerance even when a factor column vanishes.
+
+These are local approximations. Sparse binary responses can give
+unreliable curvature or no usable stationary point. Validate coverage,
+false positives, power and the valid fraction separately. The numerical
+results below predate this joint fit unless explicitly stated otherwise.
+Recompute affected plans before adding replications.
 
 If the observed curvature at the fitted mode is not positive definite,
 the fit returns `non_pd_hessian`, `converged = FALSE` and `logLik = NA`.
@@ -1277,7 +1294,8 @@ enough to declare convergence; the scaled covariance score must also be small.
 An iteration-limit failure remains a failure in planning denominators, even
 when finite coefficients can be returned. The correction applies to native
 regularized and unpenalized crossed fits, including testlets. It does not
-change fixed-bank MML or the correlated/guessing-adjusted calculation paths.
+change fixed-bank MML. The joint estimator for correlated and guessing-adjusted
+fits was introduced after this comparison.
 
 Screening uses the same numerical settings as confirmation on the corrected
 path. Its former smaller iteration budget could reject a dataset that fitted
