@@ -1,5 +1,14 @@
 # glmmplanr 0.2.0
 
+## Repeated presentations and participant workload
+
+* Set `max_responses` in `optimize_correlation()` to exclude designs that
+  require too many scheduled responses per participant.
+* Add `repetition_process()` to generate and fit practice, condition-specific
+  learning, position and decaying dependence on prior responses. Use
+  `repeated_schedule()` for presentation and `fit_repeated_responses()`
+  for the matching analysis of scored responses.
+
 ## Planning for random-effect correlations
 
 * `optimize_correlation()` compares participants, items and repeated

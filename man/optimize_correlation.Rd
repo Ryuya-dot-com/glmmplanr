@@ -17,7 +17,9 @@ optimize_correlation(
   nsim = 500L,
   seed = 2026L,
   workers = 1L,
-  keep_estimates = FALSE
+  keep_estimates = FALSE,
+  history = NULL,
+  max_responses = NULL
 )
 }
 \arguments{
@@ -61,7 +63,17 @@ comparisons. Use a fresh seed to confirm a selected design.}
 
 \item{workers}{Number of workers for replication blocks.}
 
-\item{keep_estimates}{Return replication-level estimates and intervals.}
+\item{keep_estimates}{Return replication-level estimates and intervals,
+including fitted history coefficients when applicable.}
+
+\item{history}{Optional \code{\link[=repetition_process]{repetition_process()}} shared across scenarios,
+or a named list matching the targets. Uses \code{\link[=repeated_schedule]{repeated_schedule()}}.
+The target is the initial direct coefficient. The two correlations
+refer to the random intercept and this slope before practice.}
+
+\item{max_responses}{Optional positive integer cap on scheduled responses
+per person before dropout. Excludes over-limit allocations before
+simulation and multiplicity adjustment, recording a responses failure.}
 }
 \value{
 A list with ranked \code{designs}, the cheapest passing \code{optimal} row
@@ -81,10 +93,10 @@ Both the intercept and the interpretation of its correlation depend on
 the design's contrast coding.
 }
 \details{
-The model draws participant and item effects once per study. Responses
-are independent given the random effects. Participant dropout removes
-all of that person's trials. Residual learning, fatigue, carryover and
-pair-specific dependencies require a different response model. A repeated
+The model draws participant and item effects once per study. Without
+history, responses are independent given the random effects. Dropout removes
+all of that person's trials. The history model conditions on past outcomes
+and jointly estimates practice, differential practice, position and memory. A repeated
 cycle cannot resolve exact confounding of the grouping factors.
 
 A design must have full scheduled latent covariance rank. A missing rank
@@ -102,7 +114,7 @@ cannot establish identifiability.
 Both planned and null fixed-effect validity must meet \code{spec$min_valid_rate}.
 Detection under the planned effect must meet \code{spec$power_min}. All
 decision bounds use exact binomial intervals with a Bonferroni adjustment
-over the supplied grid, scenarios and active checks at the specified
+over the feasible grid, scenarios and active checks at the specified
 Monte Carlo confidence. A point estimate above a threshold may still
 leave a decision indeterminate. Prespecify the grid and simulation
 budget. Exploration across multiple searches requires fresh confirmation.
@@ -118,5 +130,5 @@ p <- optimize_correlation(sp, choices, max_error = .25, nsim = 3, seed = 84)
 p$designs
 }
 \seealso{
-\code{\link[=optimize_sample_size]{optimize_sample_size()}}, \code{\link[=validate_design_point]{validate_design_point()}}
+\code{\link[=optimize_sample_size]{optimize_sample_size()}}, \code{\link[=validate_design_point]{validate_design_point()}}, \code{\link[=fit_repeated_responses]{fit_repeated_responses()}}
 }

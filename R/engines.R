@@ -181,7 +181,8 @@ summarize_probability_fit <- function(
   }
 
   fit$prob_est <- fit$prob_se <- NA_real_
-  if (!isTRUE(fit$converged)) return(fit)
+  # A cell-only marginal contrast cannot represent a response-history path.
+  if (isTRUE(cpp_boot_ctx$history) || !isTRUE(fit$converged)) return(fit)
   tryCatch({
     point <- delta(fit, include_joint = TRUE)
     fit$prob_est <- point$est
@@ -602,6 +603,7 @@ simulate_fast_y_keep <- function(cache) {
       trial_testlet_effect(cache, cache$ns, cache$nt, cache$sid, cache$tid)
   }
 
+  if (!is.null(cache$history)) return(simulate_repetition(eta, cache))
   prob <- trial_probabilities(eta, cache$chance_dgp, cache$adjustments)
   y <- stats::rbinom(length(prob), size = 1L, prob = prob)
 
@@ -630,6 +632,11 @@ fit_via_cpp_cached <- function(
     corr_mode <- if (re_structure == "maximal") 1L else 0L
   }
 
+  if (!is.null(sim_dat$history_terms)) {
+    # Histories depend on this response vector. Never reuse a previous X.
+    cache$X_full <- cbind(cache$X_full, sim_dat$history_terms)
+    cache$ws_env <- NULL
+  }
   ws_ptr <- NULL
   if (is.null(sim_dat$keep)) {
     if (!is.null(cache$identifiability_reason)) {
@@ -672,9 +679,11 @@ fit_via_cpp_cached <- function(
     }
   }
 
+  if (!is.null(sim_dat$history_terms) && qr(X)$rank < ncol(X))
+    return(make_failed_fit("history_rank_deficient", "History and fixed effects are aliased."))
   warm_cpp <- NULL
-  fit_response <- function(y) {
-    res <- run_cpp_glmm_core(
+  fit_once <- function(y, start) {
+    run_cpp_glmm_core(
       y = y,
       X = X,
       s_idx0 = s_idx0,
@@ -692,9 +701,19 @@ fit_via_cpp_cached <- function(
       spec = spec,
       fast_stage = fast_stage,
       eff_idx = cache$eff_idx,
-      warm = warm_cpp,
+      warm = start,
       ws_ptr = ws_ptr
     )
+  }
+  fit_response <- function(y) {
+    res <- fit_once(y, warm_cpp)
+    # Restart a stalled joint line search once from its last finite iterate.
+    # Keep the likelihood, priors, score and curvature tests unchanged.
+    if (!is.null(cache$history) && identical(res$status, "joint_score_not_converged") &&
+        length(res$beta_full) && all(is.finite(res$beta_full))) {
+      res <- fit_once(y, res)
+      res$restarted <- TRUE
+    }
     if (is.null(warm_cpp) && isTRUE(res$converged)) warm_cpp <<- res
     res
   }
@@ -703,7 +722,7 @@ fit_via_cpp_cached <- function(
     i_idx0 = i_idx0, Z_i = Z_i, n_i = n_i,
     t_idx0 = t_idx0, Z_t = Z_t, n_t = n_t,
     corr_mode = corr_mode, regularized = regularized,
-    eff_idx = cache$eff_idx, ws_ptr = ws_ptr
+    eff_idx = cache$eff_idx, ws_ptr = ws_ptr, history = !is.null(sim_dat$history_terms)
   )
   cid <- if (!regularized) {
     if (is.null(sim_dat$keep)) cache$cell_id else cache$cell_id[sim_dat$keep]

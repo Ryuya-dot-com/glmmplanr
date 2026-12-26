@@ -1,6 +1,6 @@
 # A repeat is another response at the same row of the original assignment.
 # Retain both grouping IDs so simulate_fast_y_keep draws shared latent effects.
-correlation_schedule <- function(design, row) {
+correlation_schedule <- function(design, row, shuffle = FALSE) {
   n <- compute_scheduled_trials(design, row$n_subj, row$n_item)
   if (as.double(n) * row$repeats > .Machine$integer.max)
     cli::cli_abort("Too many scheduled responses.")
@@ -11,8 +11,17 @@ correlation_schedule <- function(design, row) {
     cli::cli_abort("Repeated cycles cannot guarantee order constraints across cycle boundaries.")
   n <- nrow(sc$trials)
   m <- n %/% sc$n_subj
-  sc$trials <- sc$trials[rep(seq_len(n), times = row$repeats), , drop = FALSE]
-  tr <- sc$trials
+  if (shuffle && !is.null(design$order_seed)) {
+    # Preserve the first cycle and re-randomize within participants thereafter.
+    cycle_seed <- (as.double(design$order_seed) + 1) %% .Machine$integer.max
+    tr <- with_rng_stream(cycle_seed, {
+      cycles <- lapply(seq_len(row$repeats - 1L), function(k) order_trials(sc$trials, design))
+      do.call(rbind, c(list(sc$trials), cycles))
+    })
+    tr$trial_position <- rep(seq_len(m), times = sc$n_subj * row$repeats)
+  } else {
+    tr <- sc$trials[rep(seq_len(n), times = row$repeats), , drop = FALSE]
+  }
   tr$trial_position <- tr$trial_position + rep(seq_len(row$repeats) - 1L, each = n) * m
   tr$trial_id <- (tr$subj_id - 1L) * (m * row$repeats) + tr$trial_position
   if (!is.null(design$block_size))
@@ -44,35 +53,49 @@ rho_interval <- function(S, j, V, offset, z) {
 correlation_block <- function(task) {
   sp <- task$spec
   des <- sp$dgp$design
-  sc <- correlation_schedule(des, task$row)
+  sc <- correlation_schedule(des, task$row, !is.null(task$history))
   cache <- prepare_cpp_schedule_cache(sp, sc)
+  if (!is.null(task$history)) cache <- repetition_cache(cache, sc$trials, task$history)
+  rows <- lapply(task$streams, function(stream) with_rng_stream(stream, {
+    dat <- simulate_fast_y_keep(cache)
+    correlation_fit(sp, sc, cache, dat)
+  }))
+  data.frame(condition = task$condition, k = task$rep_idx, do.call(rbind, rows))
+}
+
+correlation_fit <- function(sp, sc, cache, dat) {
+  des <- sp$dgp$design
   z <- stats::qnorm(1 - sp$alpha / 2)
-  p <- ncol(des$X_cells)
   q <- ncol(des$Z_subj_cells)
   js <- match(sp$effect_col, colnames(des$Z_subj_cells))
   ji <- match(sp$effect_col, colnames(des$Z_item_cells))
-  rows <- lapply(task$streams, function(stream) with_rng_stream(stream, {
-    dat <- simulate_fast_y_keep(cache)
-    run <- function(engine, re) fit_via_cpp_cached(dat, cache, sp, engine == "bayes_laplace", re, FALSE)
-    fit <- apply_fit_policy(run, sp$engine, "maximal", sp$on_singular, FALSE)
-    f <- fit$primary
-    valid <- isTRUE(valid_target_fit(f$est, f$se, f$converged, f$status, f$prob_est, f$prob_se, sp$scale))
-    usable <- valid && !isTRUE(fit$final_sing) && fit$action != "reduce_corr"
-    if (usable && !is.null(dat$keep)) {
-      obs <- covariance_support(sc$trials[dat$keep, , drop = FALSE], des, "maximal")
-      usable <- isTRUE(obs[1] == obs[2])
+  p <- ncol(des$X_cells) + length(colnames(dat$history_terms))
+  run <- function(engine, re) fit_via_cpp_cached(dat, cache, sp, engine == "bayes_laplace", re, FALSE)
+  fit <- apply_fit_policy(run, sp$engine, "maximal", sp$on_singular, FALSE)
+  f <- fit$primary
+  valid <- isTRUE(valid_target_fit(f$est, f$se, f$converged, f$status, f$prob_est, f$prob_se, sp$scale))
+  usable <- valid && !isTRUE(fit$final_sing) && fit$action != "reduce_corr"
+  if (usable && !is.null(dat$keep)) {
+    obs <- covariance_support(sc$trials[dat$keep, , drop = FALSE], des, "maximal")
+    usable <- isTRUE(obs[1] == obs[2])
+  }
+  s <- i <- rep(NA_real_, 3L)
+  if (usable) {
+    s <- rho_interval(f$Sigma_subj, js, f$joint_vcov, p, z)
+    i <- rho_interval(f$Sigma_item, ji, f$joint_vcov, p + q * (q + 1) / 2, z)
+  }
+  out <- data.frame(status = f$status, action = fit$action, initial_singular = fit$sing_init,
+    valid = valid, beta = f$est, se = f$se, nobs = dat$nobs,
+    subj = s[[1]], subj_lo = s[[2]], subj_hi = s[[3]],
+    item = i[[1]], item_lo = i[[2]], item_hi = i[[3]])
+  if (!is.null(cache$history)) {
+    out$restarted <- isTRUE(f$restarted)
+    for (nm in c("learning", "differential", "fatigue", "memory")) {
+      j <- match(nm, colnames(dat$history_terms))
+      out[[nm]] <- if (valid && !is.na(j)) f$beta_full[ncol(des$X_cells) + j] else NA_real_
     }
-    s <- i <- rep(NA_real_, 3L)
-    if (usable) {
-      s <- rho_interval(f$Sigma_subj, js, f$joint_vcov, p, z)
-      i <- rho_interval(f$Sigma_item, ji, f$joint_vcov, p + q * (q + 1) / 2, z)
-    }
-    data.frame(status = f$status, action = fit$action, initial_singular = fit$sing_init,
-      valid = valid, beta = f$est, se = f$se, nobs = dat$nobs,
-      subj = s[[1]], subj_lo = s[[2]], subj_hi = s[[3]],
-      item = i[[1]], item_lo = i[[2]], item_hi = i[[3]])
-  }))
-  data.frame(condition = task$condition, k = task$rep_idx, do.call(rbind, rows))
+  }
+  out
 }
 
 correlation_truth <- function(sp) {
@@ -84,7 +107,7 @@ correlation_truth <- function(sp) {
   check_search_target(sp)
   g <- sp$dgp
   if (!is.null(g$trial_process) || !is.null(g$position_distribution) || testlet_interaction_sd(g) > 0)
-    cli::cli_abort("Use a stationary response model without trial processes or participant-by-testlet interactions.")
+    cli::cli_abort("Use history for repeated responses. Do not combine trial_process or participant-by-testlet interactions with this search.")
   vapply(c(subj = "subj", item = "item"), function(group) {
     Z <- g$design[[paste0("Z_", group, "_cells")]]
     j <- match(sp$effect_col, colnames(Z))
@@ -217,13 +240,21 @@ rank_correlation_designs <- function(designs, checks) {
 #' @param seed Integer seed. Designs share random streams for paired
 #'   comparisons. Use a fresh seed to confirm a selected design.
 #' @param workers Number of workers for replication blocks.
-#' @param keep_estimates Return replication-level estimates and intervals.
+#' @param keep_estimates Return replication-level estimates and intervals,
+#'   including fitted history coefficients when applicable.
+#' @param history Optional [repetition_process()] shared across scenarios,
+#'   or a named list matching the targets. Uses [repeated_schedule()].
+#'   The target is the initial direct coefficient. The two correlations
+#'   refer to the random intercept and this slope before practice.
+#' @param max_responses Optional positive integer cap on scheduled responses
+#'   per person before dropout. Excludes over-limit allocations before
+#'   simulation and multiplicity adjustment, recording a responses failure.
 #'
 #' @details
-#' The model draws participant and item effects once per study. Responses
-#' are independent given the random effects. Participant dropout removes
-#' all of that person's trials. Residual learning, fatigue, carryover and
-#' pair-specific dependencies require a different response model. A repeated
+#' The model draws participant and item effects once per study. Without
+#' history, responses are independent given the random effects. Dropout removes
+#' all of that person's trials. The history model conditions on past outcomes
+#' and jointly estimates practice, differential practice, position and memory. A repeated
 #' cycle cannot resolve exact confounding of the grouping factors.
 #'
 #' A design must have full scheduled latent covariance rank. A missing rank
@@ -241,7 +272,7 @@ rank_correlation_designs <- function(designs, checks) {
 #' Both planned and null fixed-effect validity must meet `spec$min_valid_rate`.
 #' Detection under the planned effect must meet `spec$power_min`. All
 #' decision bounds use exact binomial intervals with a Bonferroni adjustment
-#' over the supplied grid, scenarios and active checks at the specified
+#' over the feasible grid, scenarios and active checks at the specified
 #' Monte Carlo confidence. A point estimate above a threshold may still
 #' leave a decision indeterminate. Prespecify the grid and simulation
 #' budget. Exploration across multiple searches requires fresh confirmation.
@@ -263,12 +294,13 @@ rank_correlation_designs <- function(designs, checks) {
 #' # A smoke test. Use a larger simulation budget for decisions.
 #' p <- optimize_correlation(sp, choices, max_error = .25, nsim = 3, seed = 84)
 #' p$designs
-#' @seealso [optimize_sample_size()], [validate_design_point()]
+#' @seealso [optimize_sample_size()], [validate_design_point()], [fit_repeated_responses()]
 #' @export
 optimize_correlation <- function(
   spec, designs, max_error, assurance = .8, max_width = NULL, joint_min = NULL,
   min_coverage = NULL, max_type1 = NULL, costs = c(subj = 0, item = 0, trial = 1),
-  nsim = 500L, seed = 2026L, workers = 1L, keep_estimates = FALSE
+  nsim = 500L, seed = 2026L, workers = 1L, keep_estimates = FALSE,
+  history = NULL, max_responses = NULL
 ) {
   if (uses_box_muller())
     return(isolated_seeded_call("optimize_correlation", environment(), match.call()))
@@ -284,6 +316,8 @@ optimize_correlation <- function(
     d[c("fixed_rhs", "subj_rhs", "item_rhs", "testlet_rhs")] <- NULL
     list(design = d, effect = s$effect_col, alpha = s$alpha, confidence = s$mc_conf_level)
   }
+  histories <- repetition_scenarios(history, specs, des)
+  if (!is.null(max_responses)) max_responses <- validate_positive_int(max_responses, "max_responses")
   common <- comparable(main)
   if (!all(vapply(specs, function(s) identical(common, comparable(s)), logical(1L))))
     cli::cli_abort("Use the same design, target coefficient, alpha and Monte Carlo confidence in each scenario.")
@@ -315,28 +349,41 @@ optimize_correlation <- function(
   nsim <- validate_positive_int(nsim, "nsim")
   seed <- validate_integer_seed(seed)
   workers <- validate_positive_int(workers, "workers")
-  streams <- validation_streams(seed, nsim)
-  blocks <- split_indices(nsim, min(nsim, workers))
   designs$id <- seq_len(nrow(designs))
-  designs$trials <- designs$rank <- designs$parameters <- NA_real_
-  for (id in designs$id) {
-    sc <- correlation_schedule(des, designs[id, ])
+  designs$rank <- designs$parameters <- NA_real_
+  m <- if (is.null(des$items_per_subject)) designs$n_item else des$items_per_subject
+  per_pair <- if (is.null(des$trials_per_pair)) 1L else des$trials_per_pair
+  designs$per_participant <- as.double(m) * per_pair * designs$repeats
+  designs$trials <- as.double(designs$n_subj) * designs$per_participant
+  feasible <- if (is.null(max_responses)) rep(TRUE, nrow(designs)) else
+    designs$per_participant <= max_responses
+  for (id in designs$id[feasible]) {
+    sc <- correlation_schedule(des, designs[id, ], !is.null(histories))
     support <- covariance_support(sc$trials, des, "maximal")
     designs$rank[id] <- support[["rank"]]
     designs$parameters[id] <- support[["parameters"]]
-    designs$trials[id] <- nrow(sc$trials)
+    stopifnot(designs$trials[id] == nrow(sc$trials))
   }
   designs$cost <- costs[["subj"]] * designs$n_subj + costs[["item"]] * designs$n_item +
     costs[["trial"]] * designs$trials
   if (any(!is.finite(designs$cost))) cli::cli_abort("Non-finite total cost.")
-  designs$per_participant <- designs$trials / designs$n_subj
+  if (any(feasible)) {
+    streams <- validation_streams(seed, nsim)
+    blocks <- split_indices(nsim, min(nsim, workers))
+  }
   n_checks <- 4L + length(joint_min) + 3L * length(min_coverage) + length(max_type1)
-  tail <- (1 - main$mc_conf_level) / (2 * nrow(designs) * length(specs) * n_checks)
+  tail <- (1 - main$mc_conf_level) / (2 * max(1L, sum(feasible)) * length(specs) * n_checks)
   estimates <- results <- checks <- list()
   for (scenario in names(specs)) {
     sp <- specs[[scenario]]
     conditions <- list(null = null_target_spec(sp), planned = sp)
     for (id in designs$id) {
+      if (!feasible[id]) {
+        checks[[length(checks) + 1L]] <- data.frame(id = id, scenario = scenario,
+          metric = "responses", hits = NA_integer_, denominator = NA_integer_,
+          rate = NA_real_, lo = NA_real_, hi = NA_real_, limit = max_responses, status = "fail")
+        next
+      }
       if (!isTRUE(designs$rank[id] == designs$parameters[id])) {
         checks[[length(checks) + 1L]] <- data.frame(id = id, scenario = scenario, metric = "rank", hits = NA_integer_,
           denominator = NA_integer_, rate = NA_real_, lo = NA_real_, hi = NA_real_, limit = NA_real_,
@@ -345,7 +392,7 @@ optimize_correlation <- function(
       }
       tasks <- list()
       for (cond in names(conditions)) for (idx in blocks) {
-        tasks[[length(tasks) + 1L]] <- list(spec = conditions[[cond]], row = designs[id, ],
+        tasks[[length(tasks) + 1L]] <- list(spec = conditions[[cond]], row = designs[id, ], history = histories[[scenario]],
           condition = cond, rep_idx = idx, streams = streams[[cond]][idx])
       }
       draws <- do.call(rbind, run_parallel_tasks(tasks, correlation_block, workers, "auto"))
@@ -366,5 +413,6 @@ optimize_correlation <- function(
     estimates = do.call(rbind, estimates), specs = specs,
     settings = list(nsim = nsim, seed = seed, max_error = max_error, max_width = max_width,
       assurance = assurance, joint_min = joint_min, min_coverage = min_coverage,
-      max_type1 = max_type1, costs = costs, tail_probability = tail)))
+      max_type1 = max_type1, costs = costs, tail_probability = tail,
+      history = histories, max_responses = max_responses)))
 }

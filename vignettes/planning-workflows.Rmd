@@ -647,6 +647,58 @@ Check coverage, null detection and validity before accepting the cost
 comparison. Use a fresh seed for confirmation. If a cheaper allocation
 remains indeterminate, the lowest cost has yet to be established.
 
+### What if learners remember previous answers?
+
+The response cap counts every scheduled answer for a person, before
+dropout. A learner who sees 96 words three times gives 288 responses.
+The following example excludes the four-presentation allocation before
+fitting. The order seed gives each learner a new order on each cycle.
+
+```{r history-choices, eval=FALSE}
+assignment <- design_crossed(list(method = c("A", "B")), order_seed = 749)
+initial <- function(r) {
+  g <- calibrate_dgp(assignment, c(.60, .70), chance = 1/3,
+                     subj_sd = c(.8, .32), item_sd = c(.6, .28),
+                     slope_sd_ratio = 0, corr_structure = r)
+  specify_target(g, "method", "logit", analysis_re = "maximal")
+}
+h <- repetition_process(learning = .32, differential = .16,
+                        fatigue = -.15, memory = 1, half_life = 72)
+choices <- data.frame(n_subj = c(192, 240, 288, 144),
+                      n_item = c(96, 144, 144, 96), repeats = c(3, 2, 2, 4))
+targets <- list(positive = initial(.35), zero = initial(0), negative = initial(-.35))
+p <- optimize_correlation(targets, choices, max_error = .25, joint_min = .8,
+                          history = h, max_responses = 300, nsim = 500, seed = 469)
+p$designs
+p$checks
+if (!is.null(p$optimal)) {
+  a <- p$optimal
+  sc <- repeated_schedule(assignment, a$n_subj, a$n_item, a$repeats)
+  # Present in trial_position order within person. Retain both identifiers.
+  # scored <- score_schedule(sc, responses, answers, response_keys = 1:3)
+  # fit_repeated_responses(targets$positive, sc, scored, h)
+}
+```
+
+These assumptions are illustrative. Practice changes the logit above
+chance by .32 per doubling of exposure count at the midpoint of the two
+conditions. The contrast increases by .16 per doubling, including under
+the null of zero initial contrast. The position effect is -.15 per 100
+preceding trials. The prior correct versus incorrect response contrast
+for that word halves every 72 positions. All four slopes are estimated.
+Specify a different `fit_half_life` for a sensitivity analysis. Initial
+accuracy is calibrated before practice or fatigue. The target is the
+initial direct contrast. Later marginal accuracy includes the effects of
+intervening responses.
+
+This example assumes a single session, complete response histories for
+retained learners, and one common decay rate. Responses to a word share
+person and word effects even after the previous response is included.
+The history term may reflect multiple mechanisms, including persistence
+of an error. Neither fatigue nor the causal effect of retrieval can be
+identified from position and correctness alone. With `history = NULL`,
+the earlier stationary model and repeated order remain available.
+
 ### How many learners and words if the effect is uncertain? {#effect-range}
 
 Choose one assessment time and a plausible range of **true** differences in
