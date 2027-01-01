@@ -19,6 +19,7 @@ jobs:
       OMP_NUM_THREADS: '1'
       OPENBLAS_NUM_THREADS: '1'
       MKL_NUM_THREADS: '1'
+      R_TEXI2DVICMD: emulation
       NOT_CRAN: 'false'
       ARCHIVE: glmmplanr_0.2.0.tar.gz
     steps:
@@ -54,6 +55,18 @@ jobs:
           print(sessionInfo())
           print(setNames(vapply(deps, function(x) as.character(packageVersion(x)), ""), deps))
           write.csv(installed.packages()[,c("Package","Version","Built")], "libraries.csv", row.names=FALSE)
+      - name: Verify PDF tools and build the index before the timed check
+        shell: bash
+        run: |
+          set -eo pipefail
+          Rscript -e 'print(Sys.which(c("pdflatex","makeindex","texify","texi2dvi")));print(getOption("texi2dvi"))'
+          Rscript -e 'if (!nzchar(Sys.which("makeindex"))) tinytex::tlmgr_install("makeindex")'
+          command -v makeindex
+          mkdir manual-source
+          tar -xzf "$ARCHIVE" -C manual-source
+          R CMD Rd2pdf --no-preview --no-clean --build-dir=manual-build --output=manual.pdf manual-source/glmmplanr 2>&1 | tee manual.log
+          test -s manual.pdf
+          test -s manual-build/Rd2.ind
       - name: Time R CMD check on the original archive
         shell: bash
         env:
@@ -93,6 +106,10 @@ jobs:
           name: check-${{ matrix.os }}-${{ matrix.r }}
           path: |
             SHA256
+            manual.log
+            manual.pdf
+            manual-build/*.log
+            manual-build/*.ilg
             console.log
             timing.txt
             libraries.csv
