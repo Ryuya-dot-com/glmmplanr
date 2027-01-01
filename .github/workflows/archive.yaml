@@ -13,12 +13,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04]
+        os: [ubuntu-24.04, windows-latest]
         r: [release]
+        include:
+          - os: ubuntu-24.04
+            r: devel
     env:
       OMP_NUM_THREADS: '1'
       OPENBLAS_NUM_THREADS: '1'
       MKL_NUM_THREADS: '1'
+      R_TEXI2DVICMD: emulation
       NOT_CRAN: 'false'
       ARCHIVE: glmmplanr_0.2.0.tar.gz
     steps:
@@ -55,12 +59,25 @@ jobs:
           print(setNames(vapply(deps, function(x) as.character(packageVersion(x)), ""), deps))
           write.csv(installed.packages()[,c("Package","Version","Built")], "libraries.csv", row.names=FALSE)
       - name: Require HTML validation
+        if: runner.os == 'Linux'
         run: |
           if ! command -v tidy; then
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends tidy
           fi
           tidy -version
+      - name: Verify PDF tools and build the index before the timed check
+        shell: bash
+        run: |
+          set -eo pipefail
+          Rscript -e 'print(Sys.which(c("pdflatex","makeindex","texify","texi2dvi")));print(getOption("texi2dvi"))'
+          Rscript -e 'if (!nzchar(Sys.which("makeindex"))) tinytex::tlmgr_install("makeindex")'
+          command -v makeindex
+          mkdir manual-source
+          tar -xzf "$ARCHIVE" -C manual-source
+          R CMD Rd2pdf --no-preview --no-clean --build-dir=manual-build --output=manual.pdf manual-source/glmmplanr 2>&1 | tee manual.log
+          test -s manual.pdf
+          test -s manual-build/Rd2.ind
       - name: Time R CMD check on the original archive
         shell: bash
         env:
@@ -83,6 +100,8 @@ jobs:
           cat timing.txt >> "$GITHUB_STEP_SUMMARY"
           sha256sum -c SHA256
           test "$rc" -eq 0
+          grep -E "checking HTML version of manual .* OK" glmmplanr.Rcheck/00check.log
+          grep -E "checking PDF version of manual .* OK" glmmplanr.Rcheck/00check.log
           grep -q '^\* DONE' glmmplanr.Rcheck/00check.log
           ! grep -Eq '^Status: .*([1-9][0-9]* (ERROR|WARNING))' glmmplanr.Rcheck/00check.log || exit 1
           grep -E 'FAIL 0 .* WARN 0 .* SKIP [0-9]+ .* PASS [1-9]' glmmplanr.Rcheck/tests/testthat.Rout
@@ -93,43 +112,27 @@ jobs:
           stopifnot(as.character(getNamespaceVersion(ns))=="0.2.0",
                     length(getNamespaceExports(ns))==38L)
           cat("Verified glmmplanr 0.2.0 with 38 exports\n")
-      - name: Check child process cleanup in separate R sessions
-        if: always() && hashFiles('glmmplanr.Rcheck/tests/testthat.Rout*') != ''
-        shell: bash
+      - name: Require two live automatic workers and clean shutdown
         env:
           _R_CHECK_LIMIT_CORES_: 'warn'
+        shell: bash
         run: |
           set -eo pipefail
-          cat > probe.R <<'RS'
-          method <- commandArgs(TRUE)[1]
-          cat(R.version.string, method, "\n")
-          kids <- function() {
-            pid <- Sys.getpid()
-            cat("Child processes:", readLines(sprintf("/proc/%d/task/%d/children",pid,pid),warn=FALSE), "\n")
-          }
-          if (method %in% c("base", "after-callr", "before-callr")) {
-            if (method=="after-callr") stopifnot(callr::r(function() TRUE))
-            for (i in 1:8) {
-              x <- parallel::mclapply(1:8, identity, mc.cores=2L, mc.preschedule=FALSE, mc.set.seed=FALSE)
-              stopifnot(identical(x, as.list(1:8)))
-            }
-            if (method=="before-callr") stopifnot(callr::r(function() TRUE))
-          } else {
-            .libPaths(c(normalizePath("glmmplanr.Rcheck"),.libPaths()))
-            library(glmmplanr)
-            stopifnot(length(getNamespaceExports("glmmplanr"))==38L)
-            testthat::test_dir("glmmplanr.Rcheck/tests/testthat", filter=method,
-              load_package="installed", package="glmmplanr", reporter="summary")
-          }
-          kids()
-          Sys.sleep(.5)
-          kids()
-          print(parallel:::children())
+          cat > workers.R <<'RS'
+          .libPaths(c(normalizePath("glmmplanr.Rcheck"), .libPaths()))
+          library(glmmplanr)
+          stopifnot(length(getNamespaceExports("glmmplanr"))==38L)
+          f <- function(x) {Sys.sleep(.10); c(x,Sys.getpid())}
+          z <- glmmplanr:::run_parallel_tasks(as.list(1:16), f, workers=8L,
+            parallel_backend="auto", require_workers=TRUE)
+          x <- do.call(rbind,z)
+          stopifnot(identical(as.integer(x[,1]),1:16),
+                    length(unique(x[,2]))==2L, all(x[,2]!=Sys.getpid()),
+                    !isTRUE(mirai::daemons_set()))
+          cat("Eight workers requested under the check limit, two child processes observed, 16 ordered results, pool closed.\n")
           RS
-          for which in base after-callr before-callr cost-and-precision-upgrades optimize-and-report; do
-            Rscript --vanilla probe.R "$which" 2>&1 | tee "probe-$which.log"
-          done
-          if grep -F 'Error while shutting down parallel' glmmplanr.Rcheck/tests/testthat.Rout; then exit 1; fi
+          Rscript --vanilla workers.R 2>&1 | tee workers.log
+          if grep -F 'Error while shutting down parallel' glmmplanr.Rcheck/tests/testthat.Rout workers.log; then exit 1; fi
       - name: Preserve diagnostics even after failure
         if: always()
         uses: actions/upload-artifact@v6
@@ -137,7 +140,11 @@ jobs:
           name: check-${{ matrix.os }}-${{ matrix.r }}
           path: |
             SHA256
-            probe-*.log
+            manual.log
+            manual.pdf
+            manual-build/*.log
+            manual-build/*.ilg
+            workers.log
             console.log
             timing.txt
             libraries.csv
