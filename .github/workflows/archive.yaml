@@ -1,0 +1,105 @@
+name: Check glmmplanr source archive
+on:
+  push:
+    branches: ['ci/cran-0.2.0-8a57c96']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.os }} / R ${{ matrix.r }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+        r: [release]
+        include:
+          - os: ubuntu-24.04
+            r: devel
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      NOT_CRAN: 'false'
+      ARCHIVE: glmmplanr_0.2.0.tar.gz
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify source and extract dependency metadata
+        shell: bash
+        run: |
+          sha256sum -c SHA256
+          cat SHA256
+          tar -xzf "$ARCHIVE" glmmplanr/DESCRIPTION
+      - uses: r-lib/actions/setup-pandoc@v2
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: ${{ matrix.r }}
+          use-public-rspm: true
+          extra-repositories: https://stan-dev.r-universe.dev/
+      - uses: r-lib/actions/setup-tinytex@v2
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        env:
+          GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          working-directory: glmmplanr
+          dependencies: 'TRUE'
+          extra-packages: any::xml2
+          cache: always
+      - name: Check dependencies and record versions
+        shell: Rscript {0}
+        run: |
+          d <- read.dcf("glmmplanr/DESCRIPTION")
+          deps <- tools::package_dependencies("glmmplanr", db=d, which=c("Imports","LinkingTo","Suggests"))[[1]]
+          print(sessionInfo())
+          print(setNames(vapply(deps, function(x) as.character(packageVersion(x)), ""), deps))
+          write.csv(installed.packages()[,c("Package","Version","Built")], "libraries.csv", row.names=FALSE)
+      - name: Time R CMD check on the original archive
+        shell: bash
+        env:
+          _R_CHECK_CRAN_INCOMING_: 'true'
+          _R_CHECK_CRAN_INCOMING_REMOTE_: 'true'
+          _R_CHECK_CRAN_INCOMING_SKIP_DOI_CHECKS_: 'false'
+          _R_CHECK_CRAN_INCOMING_SKIP_URL_CHECKS_IF_REMOTE_: 'false'
+          _R_CHECK_CRAN_STATUS_SUMMARY_: 'true'
+          _R_CHECK_FORCE_SUGGESTS_: 'true'
+          _R_CHECK_LIMIT_CORES_: 'warn'
+          _R_CHECK_SYSTEM_CLOCK_: 'false'
+          _R_CHECK_TIMINGS_: '0'
+        run: |
+          set -eo pipefail
+          sha256sum -c SHA256
+          start=$(date +%s)
+          rc=0
+          R CMD check --as-cran "$ARCHIVE" 2>&1 | tee console.log || rc=$?
+          echo "Check elapsed seconds: $(( $(date +%s) - start ))" | tee timing.txt
+          cat timing.txt >> "$GITHUB_STEP_SUMMARY"
+          sha256sum -c SHA256
+          test "$rc" -eq 0
+          grep -q '^\* DONE' glmmplanr.Rcheck/00check.log
+          ! grep -Eq '^Status: .*([1-9][0-9]* (ERROR|WARNING))' glmmplanr.Rcheck/00check.log || exit 1
+          grep -E 'FAIL 0 .* WARN 0 .* SKIP [0-9]+ .* PASS [1-9]' glmmplanr.Rcheck/tests/testthat.Rout
+      - name: Verify the installed interface
+        shell: Rscript {0}
+        run: |
+          ns <- loadNamespace("glmmplanr", lib.loc="glmmplanr.Rcheck")
+          stopifnot(as.character(getNamespaceVersion(ns))=="0.2.0",
+                    length(getNamespaceExports(ns))==38L)
+          cat("Verified glmmplanr 0.2.0 with 38 exports\n")
+      - name: Preserve diagnostics even after failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-${{ matrix.os }}-${{ matrix.r }}
+          path: |
+            SHA256
+            console.log
+            timing.txt
+            libraries.csv
+            glmmplanr.Rcheck/00*.*
+            glmmplanr.Rcheck/*timings
+            glmmplanr.Rcheck/tests/*.Rout*
+            glmmplanr.Rcheck/*manual*.log
